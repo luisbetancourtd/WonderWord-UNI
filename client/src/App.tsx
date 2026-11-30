@@ -33,7 +33,7 @@ export function App() {
   // Livre et chapitre actuellement en lecture
   const [activeBookId, setActiveBookId] = useState<string>('le-petit-prince');
   const [activeChapterNumber, setActiveChapterNumber] = useState<number>(1);
-  const [readerInitialMode, setReaderInitialMode] = useState<'study' | 'book'>('study');
+  const [readerInitialMode, setReaderInitialMode] = useState<'study' | 'book'>('book');
 
   // Statistiques globales synchronisées pour la barre latérale
   const [sidebarStats, setSidebarStats] = useState<{ booksCount: number; vocabCount: number }>({

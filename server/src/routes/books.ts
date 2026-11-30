@@ -220,14 +220,14 @@ export default async function bookRoutes(server: FastifyInstance) {
     });
   });
 
-  // 1a. Récupérer le corpus lexical gradué CECR (B1, B2, C1, C2) depuis PostgreSQL
+  // 1a. Récupérer le corpus lexical gradué CECR (A1, A2, B1, B2, C1, C2) depuis PostgreSQL
   server.get('/corpus', async (request) => {
     const { language: rawLang, level } = request.query as {
       language?: string;
       level?: string;
     };
     const language = rawLang === 'de' ? 'de' : 'fr';
-    const allowedLevels = ['B1', 'B2', 'C1', 'C2'];
+    const allowedLevels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
     const whereClause: any = { language };
     if (level && allowedLevels.includes(level.toUpperCase())) {
       whereClause.cefrLevel = level.toUpperCase();
@@ -243,8 +243,9 @@ export default async function bookRoutes(server: FastifyInstance) {
       orderBy: [{ cefrLevel: 'asc' }, { lemma: 'asc' }],
     });
 
-    // Sécurité au premier démarrage si le seed n'avait pas encore peuplé la table
-    if (items.length === 0 && !level) {
+    // Sécurité si le seed n'avait pas encore peuplé la table ou les nouveaux niveaux A1/A2
+    const hasA1 = items.some((i) => i.cefrLevel === 'A1');
+    if ((items.length === 0 || !hasA1) && !level) {
       await seedCorpusLexicon(server.prisma);
       items = await server.prisma.corpusLexicon.findMany({
         where: whereClause,
@@ -257,7 +258,7 @@ export default async function bookRoutes(server: FastifyInstance) {
       });
     }
 
-    const counts = { B1: 0, B2: 0, C1: 0, C2: 0 };
+    const counts = { A1: 0, A2: 0, B1: 0, B2: 0, C1: 0, C2: 0 };
     for (const item of items) {
       if (item.cefrLevel in counts) {
         counts[item.cefrLevel as keyof typeof counts]++;

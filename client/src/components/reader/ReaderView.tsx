@@ -499,10 +499,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     setReaderMode(initialMode);
   }, [initialMode, bookId, chapterNumber]);
 
-  // ── ÉTATS DU MODE 1 : ESTUDIO & TALLER (/reader) ──
-  const [studyText, setStudyText] = useState<string>(STUDY_PRESETS[0].text);
-  const [studyTitle, setStudyTitle] = useState<string>(STUDY_PRESETS[0].title);
-  const [studyAuthor, setStudyAuthor] = useState<string>(STUDY_PRESETS[0].author);
+  // ── ÉTATS DU MODE 1 : STUDIO & ATELIER (/reader) ──
+  const [studyText, setStudyText] = useState<string>('');
+  const [studyTitle, setStudyTitle] = useState<string>('');
+  const [studyAuthor, setStudyAuthor] = useState<string>('');
   const [studyLang, setStudyLang] = useState<SupportedLang>('fr');
   const [showStudyIpa, setShowStudyIpa] = useState<boolean>(true);
   const [showStudyLiaisons, setShowStudyLiaisons] = useState<boolean>(true);
@@ -512,7 +512,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // ── ÉTATS DU MODE 2 : VISOR DE LIBRO COMPLETO (/reader/1) ──
+  // ── ÉTATS DU MODE 2 : LECTEUR D'OUVRAGE COMPLET (/reader/1) ──
   const [chapterData, setChapterData] = useState<ChapterData | null>(null);
   const [availableBooks, setAvailableBooks] = useState<BookSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -529,6 +529,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [masteredWords, setMasteredWords] = useState<Set<string>>(new Set());
   const [corpusItems, setCorpusItems] = useState<CorpusEntryItem[]>([]);
   const [corpusOnlyClickable, setCorpusOnlyClickable] = useState<boolean>(true);
+  const [corpusLevelFilter, setCorpusLevelFilter] = useState<'ALL' | CorpusCefrLevel>('ALL');
 
   // Contrôles de la barre d'outils du livre (Typographie, Seuil FSRS, Audio TTS, Tiroirs)
   const [fontSize, setFontSize] = useState<number>(() => {
@@ -1464,11 +1465,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
         const corpusState = resolveCorpusWordState(clean, lang, corpusMap, masteredWords);
         const isMasteredWord = corpusState.isMastered;
+        const matchesLevelFilter =
+          corpusLevelFilter === 'ALL' || corpusState.cefrLevel === corpusLevelFilter;
+        const isHighlightedCorpusWord =
+          !isMasteredWord && corpusState.inCorpus && matchesLevelFilter;
         const isCorpusActive = corpusMap.size > 0 && corpusOnlyClickable;
         const isClickableWord =
           Boolean(clean) &&
           !isMasteredWord &&
-          (!isCorpusActive || corpusState.inCorpus);
+          (!isCorpusActive || isHighlightedCorpusWord);
 
         const isSelected =
           isClickableWord &&
@@ -1484,18 +1489,20 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           : '';
 
         const corpusUnderlineClass =
-          isClickableWord && corpusState.inCorpus
+          isClickableWord && isHighlightedCorpusWord
             ? corpusState.cefrLevel === 'C2'
-              ? 'border-b border-dotted border-terre/80'
+              ? 'bg-terre-wash/80 text-terre-ink border-b-2 border-terre/75 px-1 rounded-sm'
               : corpusState.cefrLevel === 'C1'
-              ? 'border-b border-dotted border-prune/75'
+              ? 'bg-prune-wash/75 text-prune border-b-2 border-prune/65 px-1 rounded-sm'
               : corpusState.cefrLevel === 'B2'
-              ? 'border-b border-dotted border-bleuet/75'
-              : 'border-b border-dotted border-sauge/75'
+              ? 'bg-soleil-wash/80 text-soleil-ink border-b-2 border-soleil px-1 rounded-sm'
+              : corpusState.cefrLevel === 'B1'
+              ? 'bg-bleuet-wash/80 text-bleuet-ink border-b-2 border-bleuet/70 px-1 rounded-sm'
+              : 'bg-sauge-wash/75 text-sauge border-b-2 border-sauge/55 px-1 rounded-sm'
             : '';
 
         const corpusTitle =
-          isClickableWord && corpusState.inCorpus
+          isClickableWord && isHighlightedCorpusWord
             ? `Corpus ${corpusState.cefrLevel} (${corpusState.lemma}) · Cliquer pour analyser`
             : undefined;
 
@@ -1504,7 +1511,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           tIdx,
           isStudyMode,
           isMasteredWord,
-          corpusState.inCorpus
+          isHighlightedCorpusWord
         );
         const rubyIpa = showRuby ? quickClientIpa(clean, lang, enrichedIpaMap) : '';
 
@@ -2068,22 +2075,22 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               )}
             </div>
 
-            {/* Centre : Sélecteur Corpus B1-C2 & Seuil FSRS */}
+            {/* Centre : Sélecteur Corpus A1-C2 & Seuil FSRS */}
             <div className="flex items-center gap-2 flex-wrap justify-center">
               <button
                 type="button"
                 onClick={() => setCorpusOnlyClickable((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[10.5px] font-bold transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[10.5px] font-bold transition-colors cursor-pointer ${
                   corpusOnlyClickable
                     ? 'bg-prune-wash text-prune border-prune/30'
                     : 'bg-paper-warm text-ink-2 border-rule hover:text-ink'
                 }`}
-                title="Basculer entre les mots cibles du corpus B1–C2 (non appris) et tout le texte cliquable"
+                title="Basculer entre le surlignage des mots fréquents du corpus A1–C2 (non appris) et tout le texte cliquable"
               >
                 <Sparkles size={12} />
                 <span>
                   {corpusOnlyClickable
-                    ? `Corpus B1–C2 (${masteredWords.size} apprises)`
+                    ? `Corpus A1–C2 (${masteredWords.size} apprises)`
                     : 'Mode Libre (tout cliquable)'}
                 </span>
               </button>
@@ -2094,7 +2101,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 <button
                   type="button"
                   onClick={handleCycleFsrsThreshold}
-                  className="bg-sauge hover:bg-sauge-2 text-white rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold transition-colors"
+                  className="bg-sauge hover:bg-sauge-2 text-white rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold transition-colors cursor-pointer"
                   title="Alterner la densité de gloses phonétiques selon la rétention FSRS"
                 >
                   {fsrsThreshold === 0 ? 'API Masqué' : `Rétention < ${fsrsThreshold}%`}
@@ -2136,6 +2143,45 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 A-
               </button>
             </div>
+          </div>
+
+          {/* 1b. BARRE DE SURLIGNAGE DU CORPUS FRÉQUENTIEL CECR (A1–C2) */}
+          <div className="bg-paper-warm border border-rule rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10px] uppercase tracking-wider font-extrabold text-ink-3 mr-1">
+                Surlignage Corpus ({bookLang.toUpperCase()}) :
+              </span>
+              {(
+                [
+                  { id: 'ALL', label: 'Tous A1–C2', activeClass: 'bg-ink text-white', idleClass: 'bg-paper text-ink-2 border-rule' },
+                  { id: 'A1', label: 'A1 · Base', activeClass: 'bg-sauge text-white', idleClass: 'bg-sauge-wash/80 text-sauge border-sauge/40' },
+                  { id: 'A2', label: 'A2 · Usuel', activeClass: 'bg-sauge text-white', idleClass: 'bg-sauge-wash/80 text-sauge border-sauge/40' },
+                  { id: 'B1', label: 'B1 · Seuil', activeClass: 'bg-bleuet-ink text-white', idleClass: 'bg-bleuet-wash/85 text-bleuet-ink border-bleuet/50' },
+                  { id: 'B2', label: 'B2 · Avancé', activeClass: 'bg-soleil text-soleil-ink', idleClass: 'bg-soleil-wash/85 text-soleil-ink border-soleil' },
+                  { id: 'C1', label: 'C1 · Littéraire', activeClass: 'bg-prune text-white', idleClass: 'bg-prune-wash/80 text-prune border-prune/40' },
+                  { id: 'C2', label: 'C2 · Érudit', activeClass: 'bg-terre text-white', idleClass: 'bg-terre-wash/85 text-terre-ink border-terre/50' },
+                ] as const
+              ).map((lvl) => (
+                <button
+                  key={lvl.id}
+                  type="button"
+                  onClick={() => {
+                    setCorpusOnlyClickable(true);
+                    setCorpusLevelFilter(lvl.id);
+                  }}
+                  className={`text-[10.5px] font-bold px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
+                    corpusLevelFilter === lvl.id
+                      ? `${lvl.activeClass} border-transparent shadow-sm scale-[1.03]`
+                      : `${lvl.idleClass} hover:opacity-90`
+                  }`}
+                >
+                  {lvl.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] text-ink-3">
+              Cliquez sur un mot surligné pour ouvrir ses synonymes en immersion ou le marquer « Appris »
+            </span>
           </div>
 
           {/* 2. BARRE FLOTTANTE D'AUDIO TTS */}

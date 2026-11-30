@@ -84,7 +84,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   // Filtres
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedLanguage, setSelectedLanguage] = useState<'ALL' | 'fr' | 'de'>('ALL');
-  const [selectedLevel, setSelectedLevel] = useState<string>('ALL');
+  const selectedLevel = 'ALL';
 
   // 1. Charger uniquement les livres personnels de l'utilisateur ("Mes Livres")
   const fetchMyBooks = async (customQuery?: string) => {
