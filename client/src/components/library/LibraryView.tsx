@@ -419,31 +419,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
       </div>
 
-      {/* 3. FILTRES DE NIVEAU CECR & ACTION DE VIDAGE */}
+      {/* 3. FILTRE NIVEAU GLOBAL & ACTION DE VIDAGE */}
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
           <span className="text-xs text-ink-3 font-semibold mr-2 flex items-center gap-1.5 flex-shrink-0">
             <Filter size={13} /> Niveaux :
           </span>
-          {[
-            { label: 'Tous les niveaux', value: 'ALL' },
-            { label: 'B1 · Intermédiaire', value: 'B1' },
-            { label: 'B2 · Avancé', value: 'B2' },
-            { label: 'C1 · Autonome', value: 'C1' },
-          ].map((lvl) => (
-            <button
-              key={lvl.value}
-              type="button"
-              onClick={() => setSelectedLevel(lvl.value)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all flex-shrink-0 ${
-                selectedLevel === lvl.value
-                  ? 'bg-prune text-white shadow-sm'
-                  : 'bg-paper border border-rule hover:bg-paper-warm text-ink-2'
-              }`}
-            >
-              {lvl.label}
-            </button>
-          ))}
+          <span className="px-3.5 py-1.5 rounded-full text-xs font-medium bg-prune text-white shadow-sm flex-shrink-0">
+            Tous les niveaux (B1–C2)
+          </span>
         </div>
 
         {activeTab === 'my_books' && books.length > 0 && (
