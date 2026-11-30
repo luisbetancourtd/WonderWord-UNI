@@ -1352,7 +1352,31 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     [annotations, currentChapterNum]
   );
 
-  // Déterminer si un mot reçoit une glose <ruby> selon le Seuil FSRS et le Corpus B1–C2
+  // Compteurs en direct des mots de chaque niveau CECR sur la sous-page affichée
+  const pageCorpusCounts = useMemo(() => {
+    const counts = { ALL: 0, A1: 0, A2: 0, B1: 0, B2: 0, C1: 0, C2: 0 };
+    const targetParas =
+      readerMode === 'study'
+        ? studyParagraphs.map((text) => ({ tag: 'p' as const, text }))
+        : visibleParagraphs;
+    const lang = readerMode === 'study' ? studyLang : bookLang;
+
+    for (const para of targetParas) {
+      const tokens = para.text.split(/\s+/);
+      for (const tok of tokens) {
+        const clean = cleanToken(tok);
+        if (!clean) continue;
+        const st = resolveCorpusWordState(clean, lang, corpusMap, masteredWords);
+        if (!st.isMastered && st.inCorpus && st.cefrLevel && st.cefrLevel in counts) {
+          counts[st.cefrLevel]++;
+          counts.ALL++;
+        }
+      }
+    }
+    return counts;
+  }, [readerMode, studyParagraphs, visibleParagraphs, studyLang, bookLang, corpusMap, masteredWords]);
+
+  // Déterminer si un mot reçoit une glose <ruby> selon le Seuil FSRS et le Filtre Corpus A1–C2
   const shouldDisplayRuby = (
     token: string,
     index: number,
@@ -1361,11 +1385,18 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     inCorpus: boolean
   ): boolean => {
     if (isMastered) return false;
-    if (corpusMap.size > 0 && corpusOnlyClickable && !inCorpus) return false;
+    if (corpusOnlyClickable && !inCorpus) return false;
     if (isStudyMode && !showStudyIpa) return false;
     if (!isStudyMode && fsrsThreshold === 0) return false;
 
     const clean = cleanToken(token).toLowerCase();
+    if (clean.length < 3) return false;
+
+    // Lorsqu'un niveau CECR spécifique (A1, A2, B1, B2, C1 ou C2) est sélectionné, afficher la phonétique <ruby> sur tous les mots de ce niveau
+    if (!isStudyMode && corpusLevelFilter !== 'ALL' && inCorpus) {
+      return true;
+    }
+
     if (clean.length < 4) return false;
 
     // Toujours annoter les mots cibles du dictionnaire critique ou du paquet FSRS en cours
@@ -1469,7 +1500,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           corpusLevelFilter === 'ALL' || corpusState.cefrLevel === corpusLevelFilter;
         const isHighlightedCorpusWord =
           !isMasteredWord && corpusState.inCorpus && matchesLevelFilter;
-        const isCorpusActive = corpusMap.size > 0 && corpusOnlyClickable;
+        const isCorpusActive = corpusOnlyClickable;
         const isClickableWord =
           Boolean(clean) &&
           !isMasteredWord &&
@@ -1489,16 +1520,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           : '';
 
         const corpusUnderlineClass =
-          isClickableWord && isHighlightedCorpusWord
-            ? corpusState.cefrLevel === 'C2'
-              ? 'bg-terre-wash/80 text-terre-ink border-b-2 border-terre/75 px-1 rounded-sm'
-              : corpusState.cefrLevel === 'C1'
-              ? 'bg-prune-wash/75 text-prune border-b-2 border-prune/65 px-1 rounded-sm'
-              : corpusState.cefrLevel === 'B2'
-              ? 'bg-soleil-wash/80 text-soleil-ink border-b-2 border-soleil px-1 rounded-sm'
-              : corpusState.cefrLevel === 'B1'
-              ? 'bg-bleuet-wash/80 text-bleuet-ink border-b-2 border-bleuet/70 px-1 rounded-sm'
-              : 'bg-sauge-wash/75 text-sauge border-b-2 border-sauge/55 px-1 rounded-sm'
+          isClickableWord && isHighlightedCorpusWord && corpusState.cefrLevel
+            ? `cefr-word-${corpusState.cefrLevel}`
             : '';
 
         const corpusTitle =
@@ -2153,13 +2176,48 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               </span>
               {(
                 [
-                  { id: 'ALL', label: 'Tous A1–C2', activeClass: 'bg-ink text-white', idleClass: 'bg-paper text-ink-2 border-rule' },
-                  { id: 'A1', label: 'A1 · Base', activeClass: 'bg-sauge text-white', idleClass: 'bg-sauge-wash/80 text-sauge border-sauge/40' },
-                  { id: 'A2', label: 'A2 · Usuel', activeClass: 'bg-sauge text-white', idleClass: 'bg-sauge-wash/80 text-sauge border-sauge/40' },
-                  { id: 'B1', label: 'B1 · Seuil', activeClass: 'bg-bleuet-ink text-white', idleClass: 'bg-bleuet-wash/85 text-bleuet-ink border-bleuet/50' },
-                  { id: 'B2', label: 'B2 · Avancé', activeClass: 'bg-soleil text-soleil-ink', idleClass: 'bg-soleil-wash/85 text-soleil-ink border-soleil' },
-                  { id: 'C1', label: 'C1 · Littéraire', activeClass: 'bg-prune text-white', idleClass: 'bg-prune-wash/80 text-prune border-prune/40' },
-                  { id: 'C2', label: 'C2 · Érudit', activeClass: 'bg-terre text-white', idleClass: 'bg-terre-wash/85 text-terre-ink border-terre/50' },
+                  {
+                    id: 'ALL',
+                    label: `Tous A1–C2 (${pageCorpusCounts.ALL})`,
+                    activeClass: 'bg-ink text-white',
+                    idleClass: 'bg-paper text-ink-2 border-rule',
+                  },
+                  {
+                    id: 'A1',
+                    label: `A1 · Base (${pageCorpusCounts.A1})`,
+                    activeClass: 'bg-sauge text-white',
+                    idleClass: 'bg-sauge-wash text-sauge border-sauge',
+                  },
+                  {
+                    id: 'A2',
+                    label: `A2 · Usuel (${pageCorpusCounts.A2})`,
+                    activeClass: 'bg-sauge-2 text-white',
+                    idleClass: 'bg-sauge-wash text-sauge border-sauge',
+                  },
+                  {
+                    id: 'B1',
+                    label: `B1 · Seuil (${pageCorpusCounts.B1})`,
+                    activeClass: 'bg-bleuet-ink text-white',
+                    idleClass: 'bg-bleuet-wash text-bleuet-ink border-bleuet',
+                  },
+                  {
+                    id: 'B2',
+                    label: `B2 · Avancé (${pageCorpusCounts.B2})`,
+                    activeClass: 'bg-soleil text-soleil-ink',
+                    idleClass: 'bg-soleil-wash text-soleil-ink border-soleil',
+                  },
+                  {
+                    id: 'C1',
+                    label: `C1 · Littéraire (${pageCorpusCounts.C1})`,
+                    activeClass: 'bg-prune text-white',
+                    idleClass: 'bg-prune-wash text-prune border-prune',
+                  },
+                  {
+                    id: 'C2',
+                    label: `C2 · Érudit (${pageCorpusCounts.C2})`,
+                    activeClass: 'bg-terre text-white',
+                    idleClass: 'bg-terre-wash text-terre-ink border-terre',
+                  },
                 ] as const
               ).map((lvl) => (
                 <button
@@ -2167,10 +2225,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   type="button"
                   onClick={() => {
                     setCorpusOnlyClickable(true);
-                    setCorpusLevelFilter(lvl.id);
+                    setCorpusLevelFilter((prev) =>
+                      prev === lvl.id && lvl.id !== 'ALL' ? 'ALL' : lvl.id
+                    );
                   }}
                   className={`text-[10.5px] font-bold px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
-                    corpusLevelFilter === lvl.id
+                    corpusLevelFilter === lvl.id && corpusOnlyClickable
                       ? `${lvl.activeClass} border-transparent shadow-sm scale-[1.03]`
                       : `${lvl.idleClass} hover:opacity-90`
                   }`}
@@ -2180,7 +2240,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               ))}
             </div>
             <span className="text-[11px] text-ink-3">
-              Cliquez sur un mot surligné pour ouvrir ses synonymes en immersion ou le marquer « Appris »
+              Cliquez sur un niveau pour filtrer la page, ou sur un mot surligné pour l’analyser en immersion
             </span>
           </div>
 

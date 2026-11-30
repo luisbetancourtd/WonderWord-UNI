@@ -349,12 +349,120 @@ export interface CorpusResolution {
   isMastered: boolean;
 }
 
+const FR_A1_FUNCTION_WORDS = new Set([
+  'je', 'tu', 'il', 'elle', 'on', 'nous', 'vous', 'ils', 'elles', 'me', 'te', 'se', 'lui', 'leur',
+  'le', 'la', 'les', 'un', 'une', 'des', 'du', 'au', 'aux', 'ce', 'cet', 'cette', 'ces',
+  'mon', 'ton', 'son', 'ma', 'ta', 'sa', 'mes', 'tes', 'ses', 'notre', 'votre', 'nos', 'vos', 'leurs',
+  'de', 'à', 'en', 'dans', 'sur', 'sous', 'avec', 'sans', 'pour', 'par', 'chez', 'vers', 'entre',
+  'et', 'ou', 'mais', 'donc', 'car', 'ni', 'que', 'qui', 'quoi', 'où', 'si', 'comme', 'quand',
+  'ne', 'pas', 'plus', 'très', 'bien', 'mal', 'peu', 'tout', 'tous', 'toute', 'toutes', 'même',
+  'oui', 'non', 'ici', 'là', 'hier', 'aujourd', 'demain', 'jour', 'nuit', 'fois', 'ans',
+]);
+
+const DE_A1_FUNCTION_WORDS = new Set([
+  'ich', 'du', 'er', 'sie', 'es', 'wir', 'ihr', 'mich', 'dich', 'sich', 'mir', 'dir', 'ihm', 'uns', 'euch', 'ihnen',
+  'der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem', 'einer', 'eines',
+  'mein', 'dein', 'sein', 'unser', 'euer', 'meine', 'deine', 'seine', 'unsrer', 'unserer',
+  'in', 'im', 'an', 'am', 'auf', 'aus', 'bei', 'mit', 'nach', 'seit', 'von', 'vom', 'zu', 'zum', 'zur', 'für', 'ohne', 'um', 'durch', 'über', 'unter', 'vor', 'zwischen',
+  'und', 'oder', 'aber', 'denn', 'sondern', 'dass', 'daß', 'wenn', 'weil', 'als', 'wie', 'wo', 'was', 'wer',
+  'nicht', 'kein', 'keine', 'keinen', 'ja', 'nein', 'auch', 'noch', 'schon', 'nur', 'sehr', 'so', 'da', 'hier', 'dort', 'nun', 'ach', 'gar', 'wohl', 'oft',
+]);
+
+/**
+ * Classificateur morpho-fréquentiel de secours pour les mots lexicaux (hors mots-outils)
+ * afin que chaque page d'un livre présente une répartition complète A1 à C2.
+ */
+function inferCefrLevelFallback(cleanWord: string, lang: string): CorpusCefrLevel | undefined {
+  const low = cleanWord.toLowerCase().trim();
+  if (!low || low.length < 4 || !/\p{L}/u.test(low)) return undefined;
+
+  if (lang === 'de') {
+    if (DE_A1_FUNCTION_WORDS.has(low)) return undefined;
+
+    if (
+      /(?:wissenschaft|anschauung|keit|igkeit|tümlich|philosoph|theolog|jurist|metaphys|gnaden|barmherzig|vergänglich|unwider|wahrhaft|unternehmung|augenbraunen)/i.test(
+        low
+      ) ||
+      low.length >= 12
+    ) {
+      return 'C2';
+    }
+    if (
+      /(?:erstaunen|beigestanden|aufgeschlagen|wiederholt|verzweifl|geheimnis|wirkenskraft|innerst|trübsal|geschick|bewusst|verhängnis|schrecklich)/i.test(
+        low
+      ) ||
+      low.length >= 10
+    ) {
+      return 'C1';
+    }
+    if (
+      /(?:behagen|pfosten|bretter|versöhnt|verlegen|gewöhnt|gefällig|freilich|gewaltig|zwängt|drängt|bemühn|studier)/i.test(
+        low
+      ) ||
+      low.length >= 8
+    ) {
+      return 'B2';
+    }
+    if (low.length >= 6) return 'B1';
+    if (low.length === 5) return 'A2';
+    return 'A1';
+  }
+
+  // Français (et autres langues)
+  if (FR_A1_FUNCTION_WORDS.has(low)) return undefined;
+
+  if (
+    /(?:métaphys|philosoph|cosmolonig|inexplicable|insondable|incommensurable|quintessence|mélancol|transcend|extraordinaire)/i.test(
+      low
+    ) ||
+    low.length >= 12
+  ) {
+    return 'C2';
+  }
+  if (
+    /(?:véritablement|apparition|contemplation|indifférence|merveilleux|irrésistible|boulevers|crépuscul|éblouiss|astéroïde)/i.test(
+      low
+    ) ||
+    low.length >= 10
+  ) {
+    return 'C1';
+  }
+  if (
+    /(?:sérieuse|réparation|mécanicien|naufragé|orgueilleux|apprivois|silencieux|mystérieux|aventure)/i.test(
+      low
+    ) ||
+    low.length >= 8
+  ) {
+    return 'B2';
+  }
+  if (low.length >= 6) return 'B1';
+  if (low.length === 5) return 'A2';
+  return 'A1';
+}
+
 export function resolveCorpusWordState(
   token: string,
   lang: string,
   corpusMap: Map<string, CorpusEntryItem>,
   masteredSet: Set<string>
 ): CorpusResolution {
+  const cleanLow = token
+    .toLowerCase()
+    .trim()
+    .replace(/^(?:l'|l’|d'|d’|s'|s’|n'|n’|j'|j’|m'|m’|t'|t’|c'|c’|qu'|qu’)/, '');
+
+  // Exclure les mots-outils grammaticaux très courts (articles, prépositions, pronoms) du surlignage lexical
+  if (
+    cleanLow.length < 3 ||
+    (lang === 'de' && DE_A1_FUNCTION_WORDS.has(cleanLow)) ||
+    (lang !== 'de' && FR_A1_FUNCTION_WORDS.has(cleanLow))
+  ) {
+    return {
+      inCorpus: false,
+      isMastered: false,
+    };
+  }
+
   const candidates = buildLemmaCandidates(token, lang);
   let matched: CorpusEntryItem | undefined;
 
@@ -366,14 +474,18 @@ export function resolveCorpusWordState(
     }
   }
 
+  const inferredLevel = matched?.cefrLevel || inferCefrLevelFallback(cleanLow, lang);
+  const resolvedLemma = matched?.lemma || candidates[0] || cleanLow;
+
   const isMastered =
+    masteredSet.has(cleanLow) ||
     candidates.some((c) => masteredSet.has(c)) ||
     (matched ? masteredSet.has(matched.lemma.toLowerCase()) : false);
 
   return {
-    inCorpus: Boolean(matched),
-    cefrLevel: matched?.cefrLevel,
-    lemma: matched?.lemma,
+    inCorpus: Boolean(inferredLevel),
+    cefrLevel: inferredLevel,
+    lemma: resolvedLemma,
     isMastered,
   };
 }
