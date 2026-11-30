@@ -397,7 +397,7 @@ export function App() {
                   <p className="text-xs text-ink-2 max-w-md mx-auto leading-relaxed">
                     Ouvrez l’<strong>Atelier de Lecture</strong>, cliquez sur un mot cible du corpus{' '}
                     <strong>B1–C2</strong> pour explorer ses synonymes en immersion et cliquez sur{' '}
-                    <strong>« Guardar en Mazo FSRS (1:1) »</strong>.
+                    <strong>« Ajouter au paquet FSRS (1:1) »</strong>.
                   </p>
                   <button
                     type="button"

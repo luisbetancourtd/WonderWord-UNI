@@ -1124,7 +1124,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       bookTitle:
         readerMode === 'study'
           ? studyTitle
-          : `${chapterData?.book.title || 'Le Petit Prince'} · Cap. ${currentChapterNum}`,
+          : `${chapterData?.book.title || 'Le Petit Prince'} · Chap. ${currentChapterNum}`,
     };
     localStorage.setItem('wonderword_shadowing_target', JSON.stringify(payload));
     if (onPracticeShadowing) {
@@ -1609,7 +1609,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       )}
 
       {/* ======================================================================
-          EN-TÊTE ET COMMUTATEUR DE VUES : 1. ESTUDIO & TALLER vs 2. VISOR DE LIBRO
+          EN-TÊTE ET COMMUTATEUR DE VUES : 1. STUDIO & ATELIER vs 2. LECTEUR D'OUVRAGE
          ====================================================================== */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
         <div>
@@ -1617,15 +1617,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             <span className="w-2 h-2 rounded-full bg-sauge" />
             <p className="text-[9.5px] uppercase tracking-[0.22em] font-bold text-sauge m-0">
               {readerMode === 'study'
-                ? 'Taller de Texto & Fonética Viva · Paris 8'
-                : `Biblioteca Oficial · ${langLabelMap[bookLang]} ${chapterData?.book.cefrLevel || 'B1'} · ${
+                ? 'Atelier de Texte & Phonétique Vivante · Paris 8'
+                : `Bibliothèque Officielle · ${langLabelMap[bookLang]} ${chapterData?.book.cefrLevel || 'B1'} · ${
                     chapterData?.book.author || ''
                   }`}
             </p>
           </div>
           <h1 className="font-serif text-[36px] md:text-[40px] font-normal text-ink m-0 leading-tight">
             {readerMode === 'study'
-              ? 'Estudio de Lectura Rápida'
+              ? 'Studio de Lecture Critique'
               : chapterData?.book.title || 'Le Petit Prince'}
           </h1>
           {readerMode === 'book' && availableBooks.length > 1 && (
@@ -1657,7 +1657,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           )}
         </div>
 
-        {/* Sélecteur de Mode (/reader vs /reader/1) fidèle au prototype */}
+        {/* Sélecteur de Mode (/reader vs /reader/1) */}
         <div className="inline-flex items-center bg-black/[0.05] p-1 rounded-full border border-rule gap-1 self-start md:self-auto">
           <button
             type="button"
@@ -1672,7 +1672,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             }`}
           >
             <Edit3 size={14} />
-            <span>1. Estudio & Taller (/reader)</span>
+            <span>1. Studio &amp; Atelier (/reader)</span>
           </button>
           <button
             type="button"
@@ -1687,13 +1687,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             }`}
           >
             <BookOpen size={14} />
-            <span>2. Visor de Libro (/reader/1)</span>
+            <span>2. Lecteur d’Ouvrage (/reader/1)</span>
           </button>
         </div>
       </div>
 
       {/* ======================================================================
-          VISTA 1 : EL ESTUDIO & TALLER DE LECTURA RÁPIDA (/reader)
+          VUE 1 : LE STUDIO & ATELIER DE LECTURE RAPIDE (/reader)
          ====================================================================== */}
       {readerMode === 'study' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
@@ -1726,7 +1726,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               <textarea
                 value={studyText}
                 onChange={(e) => setStudyText(e.target.value)}
-                placeholder="Pega aquí un poema, fragmento de novela o artículo periodístico..."
+                placeholder="Collez ici un poème, un extrait de roman ou un article pour l'analyser phonétiquement…"
                 className="w-full min-h-[260px] p-6 border-none outline-none resize-y bg-transparent text-ink font-serif text-[17.5px] leading-[1.8]"
               />
 
@@ -1757,15 +1757,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     className="text-ink-3 hover:text-terre text-[11.5px] font-semibold flex items-center gap-1 transition-colors"
                   >
                     <Trash2 size={13} />
-                    <span>Limpiar</span>
+                    <span>Effacer</span>
                   </button>
 
                   <span className="text-[11px] text-ink-3 font-mono">
-                    {studyText.length} caracteres · {studyWordCount} palabras
+                    {studyText.length} caractères · {studyWordCount} mots
                   </span>
                 </div>
 
-                {/* Switch Mostrar IPA & Liaisons */}
+                {/* Switch Afficher API & Liaisons */}
                 <div className="flex items-center gap-4">
                   {studyLang === 'fr' && (
                     <label className="flex items-center gap-1.5 cursor-pointer select-none text-[11.5px] font-bold text-ink-2">
@@ -1780,7 +1780,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   )}
 
                   <label className="flex items-center gap-2 cursor-pointer select-none">
-                    <span className="text-[11.5px] font-bold text-ink">Mostrar IPA</span>
+                    <span className="text-[11.5px] font-bold text-ink">Afficher API</span>
                     <button
                       type="button"
                       role="switch"
@@ -1805,7 +1805,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             <div className="bg-paper rounded-[18px] border border-rule p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="text-[9.5px] uppercase tracking-[0.12em] font-extrabold text-ink-3 block mb-1">
-                  Título
+                  Titre
                 </label>
                 <input
                   type="text"
@@ -1817,7 +1817,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               </div>
               <div>
                 <label className="text-[9.5px] uppercase tracking-[0.12em] font-extrabold text-ink-3 block mb-1">
-                  Autor
+                  Auteur
                 </label>
                 <input
                   type="text"
@@ -1865,10 +1865,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               </div>
               <div className="flex-1 min-w-0">
                 <h4 className="text-[13.5px] font-bold text-ink m-0 mb-0.5">
-                  Importar Documento
+                  Importer un document
                 </h4>
                 <p className="text-[11.5px] text-ink-3 m-0 truncate">
-                  Arrastra o selecciona un archivo para procesar fonéticamente en vivo.
+                  Glissez ou sélectionnez un fichier pour le traiter phonétiquement en direct.
                 </p>
               </div>
               <div className="flex gap-1.5 flex-shrink-0">
@@ -1883,7 +1883,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               </div>
             </div>
 
-            {/* 3 Boutons d'Action (Previsualizar / Guardar en Biblioteca / Abrir en Visor Completo) */}
+            {/* 3 Boutons d'Action (Prévisualiser / Enregistrer dans Bibliothèque / Ouvrir dans le Lecteur) */}
             <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap">
               <button
                 type="button"
@@ -1892,7 +1892,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 className="flex-1 bg-prune hover:bg-prune-2 text-white rounded-full py-3 px-5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all disabled:opacity-60"
               >
                 <Eye size={15} />
-                <span>{isPrevisualizingIpa ? 'Procesando IPA…' : 'Previsualizar'}</span>
+                <span>{isPrevisualizingIpa ? 'Analyse API…' : 'Prévisualiser'}</span>
               </button>
 
               <button
@@ -1902,14 +1902,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 className="flex-1 bg-paper hover:bg-paper-warm border border-rule text-ink rounded-full py-3 px-5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all disabled:opacity-60"
               >
                 <BookmarkPlus size={15} className="text-sauge" />
-                <span>{isSavingStudyBook ? 'Guardando…' : 'Guardar en Biblioteca'}</span>
+                <span>{isSavingStudyBook ? 'Enregistrement…' : 'Enregistrer en Bibliothèque'}</span>
               </button>
 
               <button
                 type="button"
                 disabled={isSavingStudyBook}
                 onClick={() => handleSaveStudyToLibrary(true)}
-                title="Abrir en Visor Completo de Lectura (/reader/1)"
+                title="Ouvrir dans le Lecteur d'Ouvrage complet (/reader/1)"
                 className="bg-paper-2 hover:bg-sauge hover:text-white border border-rule text-ink rounded-full py-3 px-4 flex items-center justify-center transition-colors shadow-sm"
               >
                 <ExternalLink size={16} />
@@ -1917,31 +1917,31 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
           </div>
 
-          {/* ── PANNEAU DROIT : VISOR DE PAPEL EN TIEMPO REAL ── */}
+          {/* ── PANNEAU DROIT : APERÇU SUR PAPIER EN TEMPS RÉEL ── */}
           <div className="bg-paper rounded-[24px] border border-rule p-9 md:p-11 shadow-xl relative min-h-[540px] flex flex-col justify-between">
             <div>
-              {/* En-tête du Visor de Papel */}
+              {/* En-tête de l'aperçu */}
               <div className="border-b border-rule-soft pb-4 mb-6">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[9.5px] uppercase tracking-[0.16em] font-extrabold text-sauge">
-                    Previsualización en Papel de Acuarela
+                    Aperçu sur Papier Pressé Aquarelle
                   </span>
                   <span className="text-[9.5px] font-extrabold bg-sauge-wash text-sauge px-2.5 py-0.5 rounded-full">
                     {langLabelMap[studyLang]}
                   </span>
                 </div>
                 <h2 className="font-serif text-[26px] font-normal text-ink mt-1.5 mb-0.5 leading-snug">
-                  {studyTitle || 'Texto sin título'}
+                  {studyTitle || 'Texte sans titre'}
                 </h2>
                 <p className="text-[12.5px] text-ink-3 m-0">
-                  {studyAuthor ? `Por ${studyAuthor}` : 'Autor Desconocido'}
+                  {studyAuthor ? `Par ${studyAuthor}` : 'Auteur inconnu'}
                 </p>
               </div>
 
               {/* Contenu rendu en direct avec Phonétique Ruby & Liaisons */}
               {studyParagraphs.length === 0 ? (
                 <p className="text-ink-3 italic text-center py-16 font-serif text-base">
-                  El visor de papel está vacío. Pega o escribe texto a la izquierda para formatear fonéticamente en tiempo real.
+                  L’aperçu sur papier est vide. Collez ou saisissez un texte à gauche pour le formater phonétiquement en temps réel.
                 </p>
               ) : (
                 <div
@@ -1959,10 +1959,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               )}
             </div>
 
-            {/* Pied du Visor en Temps Réel */}
+            {/* Pied de l'aperçu en temps réel */}
             <div className="mt-9 pt-4 border-t border-rule-soft flex items-center justify-between gap-4 text-[11.5px] text-ink-3 flex-wrap">
               <span>
-                Haz clic en cualquier palabra para inspeccionar fonética y añadir a FSRS
+                Cliquez sur n’importe quel mot pour inspecter sa phonétique et l’ajouter au paquet FSRS
               </span>
               <button
                 type="button"
@@ -1970,7 +1970,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 className="text-sauge hover:text-sauge-2 font-bold inline-flex items-center gap-1.5 transition-colors"
               >
                 {isTtsPlaying ? <Pause size={14} /> : <Volume2 size={14} />}
-                <span>{isTtsPlaying ? 'Detener audio' : 'Escuchar'}</span>
+                <span>{isTtsPlaying ? 'Arrêter l’audio' : 'Écouter'}</span>
               </button>
             </div>
           </div>
@@ -1978,13 +1978,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       )}
 
       {/* ======================================================================
-          VISTA 2 : EL VISOR DE LIBRO COMPLETO (/reader/1)
+          VUE 2 : LE LECTEUR D'OUVRAGE COMPLET (/reader/1)
          ====================================================================== */}
       {readerMode === 'book' && (
         <div className="max-w-[1060px] mx-auto w-full space-y-6">
           {/* 1. BARRE D'OUTILS PREMIUM DU LECTEUR (/reader/1) */}
           <div className="bg-paper border border-rule rounded-[20px] p-3 px-5 flex items-center justify-between gap-4 shadow-sm flex-wrap">
-            {/* Gauche : Índice, Marcadores, Subrayar */}
+            {/* Gauche : Sommaire, Signets, Surligner */}
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
@@ -1996,10 +1996,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     ? 'bg-sauge-wash text-sauge border-sauge'
                     : 'border-rule-soft hover:bg-paper-warm text-ink-2 hover:text-ink'
                 }`}
-                title="Índice de Capítulos"
+                title="Sommaire des Chapitres"
               >
                 <List size={14} />
-                <span>Índice ({chapterData?.book.totalChapters || 1})</span>
+                <span>Sommaire ({chapterData?.book.totalChapters || 1})</span>
               </button>
 
               <button
@@ -2014,10 +2014,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     ? 'bg-sauge-wash text-sauge border-sauge'
                     : 'border-rule-soft hover:bg-paper-warm text-ink-2 hover:text-ink'
                 }`}
-                title="Marcadores y Notas"
+                title="Signets et Notes"
               >
                 <Bookmark size={14} />
-                <span>Marcadores ({annotations.length})</span>
+                <span>Signets ({annotations.length})</span>
               </button>
 
               <button
@@ -2027,7 +2027,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   setIsHighlightMode(next);
                   if (next) {
                     showToast(
-                      'Modo Subrayado Activo: selecciona cualquier fragmento con el ratón para resaltarlo.'
+                      'Mode Surlignage actif : sélectionnez un passage à la souris pour le surligner.'
                     );
                   }
                 }}
@@ -2036,10 +2036,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     ? 'bg-soleil text-soleil-ink border-soleil font-bold shadow-sm'
                     : 'border-rule-soft hover:bg-paper-warm text-ink-2 hover:text-ink'
                 }`}
-                title="Modo Resaltado"
+                title="Mode Surlignage"
               >
                 <Highlighter size={14} />
-                <span>Subrayar</span>
+                <span>Surligner</span>
               </button>
 
               {isHighlightMode && (
@@ -2061,14 +2061,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                           ? 'scale-125 ring-2 ring-ink'
                           : 'opacity-70 hover:opacity-100'
                       }`}
-                      title={`Pigmento ${c.id}`}
+                      title={`Pigment ${c.id}`}
                     />
                   ))}
                 </div>
               )}
             </div>
 
-            {/* Centre : Sélecteur Corpus B1-C2 & Umbral FSRS */}
+            {/* Centre : Sélecteur Corpus B1-C2 & Seuil FSRS */}
             <div className="flex items-center gap-2 flex-wrap justify-center">
               <button
                 type="button"
@@ -2090,14 +2090,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
               <div className="flex items-center gap-2 bg-paper-warm px-3.5 py-1 rounded-full border border-rule">
                 <SlidersHorizontal size={13} className="text-sauge" />
-                <span className="text-[11px] font-bold text-ink-2">Filtro FSRS:</span>
+                <span className="text-[11px] font-bold text-ink-2">Filtre FSRS :</span>
                 <button
                   type="button"
                   onClick={handleCycleFsrsThreshold}
                   className="bg-sauge hover:bg-sauge-2 text-white rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold transition-colors"
-                  title="Alternar densidad de glosas fonéticas según retención FSRS"
+                  title="Alterner la densité de gloses phonétiques selon la rétention FSRS"
                 >
-                  {fsrsThreshold === 0 ? 'IPA Oculto' : `Retención < ${fsrsThreshold}%`}
+                  {fsrsThreshold === 0 ? 'API Masqué' : `Rétention < ${fsrsThreshold}%`}
                 </button>
               </div>
             </div>
@@ -2112,7 +2112,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     ? 'bg-sauge-wash text-sauge border-sauge'
                     : 'border-rule-soft hover:bg-paper-warm text-ink-2 hover:text-ink'
                 }`}
-                title="Reproductor de Audio TTS Natural"
+                title="Lecteur Audio TTS Naturel"
               >
                 <Headphones size={14} />
                 <span>Audio V.O.</span>
@@ -2122,7 +2122,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 type="button"
                 onClick={() => handleAdjustFontSize(1)}
                 className="px-3 py-1.5 rounded-full border border-rule-soft hover:bg-paper-warm text-xs font-bold text-ink-2 hover:text-ink transition-colors"
-                title="Aumentar tamaño de letra"
+                title="Augmenter la taille de police"
               >
                 A+
               </button>
@@ -2131,7 +2131,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 type="button"
                 onClick={() => handleAdjustFontSize(-1)}
                 className="px-3 py-1.5 rounded-full border border-rule-soft hover:bg-paper-warm text-xs font-bold text-ink-2 hover:text-ink transition-colors"
-                title="Disminuir tamaño de letra"
+                title="Réduire la taille de police"
               >
                 A-
               </button>
@@ -2146,7 +2146,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   type="button"
                   onClick={handleToggleChapterTts}
                   className="w-9 h-9 rounded-full bg-sauge hover:bg-sauge-2 text-white flex items-center justify-center shadow transition-transform active:scale-95"
-                  title={isTtsPlaying ? 'Pausar lectura' : 'Reproducir capítulo'}
+                  title={isTtsPlaying ? 'Mettre en pause' : 'Lire le chapitre'}
                 >
                   {isTtsPlaying ? <Pause size={15} /> : <Play size={15} />}
                 </button>
@@ -2155,17 +2155,17 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     type="button"
                     onClick={handleStopChapterTts}
                     className="w-8 h-8 rounded-full bg-paper border border-rule text-ink-2 flex items-center justify-center hover:text-ink"
-                    title="Detener"
+                    title="Arrêter"
                   >
                     <Square size={12} />
                   </button>
                 )}
                 <div>
                   <p className="text-[12.5px] font-bold text-ink m-0">
-                    Lectura Natural · Voz {langLabelMap[bookLang]}
+                    Lecture Naturelle · Voix {langLabelMap[bookLang]}
                   </p>
                   <p className="text-[11px] text-ink-3 m-0">
-                    {chapterData?.chapter.title || `Chapitre ${currentChapterNum}`} · Sub-pág.{' '}
+                    {chapterData?.chapter.title || `Chapitre ${currentChapterNum}`} · Sous-page{' '}
                     {currentSubPage}/{totalSubPages} · {ttsProgress}%
                   </p>
                 </div>
@@ -2201,7 +2201,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           {selectedPassage && !isHighlightMode && (
             <div className="bg-paper-warm border border-rule rounded-xl p-3 px-4 flex items-center justify-between gap-4 text-xs animate-in fade-in">
               <div className="truncate text-ink-2">
-                <strong className="text-ink">Selección :</strong> «{' '}
+                <strong className="text-ink">Sélection :</strong> «{' '}
                 {selectedPassage.slice(0, 90)}
                 {selectedPassage.length > 90 ? '…' : ''} »
               </div>
@@ -2212,7 +2212,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   className="px-3 py-1 rounded-full bg-paper border border-rule text-ink font-semibold hover:bg-sauge-wash hover:text-sauge transition-colors inline-flex items-center gap-1"
                 >
                   <Volume2 size={12} />
-                  <span>Escuchar</span>
+                  <span>Écouter</span>
                 </button>
                 <button
                   type="button"
@@ -2222,7 +2222,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   className="px-3 py-1 rounded-full bg-soleil text-soleil-ink font-bold hover:opacity-90 transition-opacity inline-flex items-center gap-1"
                 >
                   <Highlighter size={12} />
-                  <span>Subrayar</span>
+                  <span>Surligner</span>
                 </button>
                 <button
                   type="button"
@@ -2235,13 +2235,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
           )}
 
-          {/* 3. LIENZO PRINCIPAL DEL LIBRO */}
+          {/* 3. TOILE PRINCIPALE DE L'OUVRAGE */}
           <article className="bg-paper border border-rule rounded-[24px] p-10 md:p-14 shadow-xl min-h-[540px] flex flex-col justify-between relative">
             {loading ? (
               <div className="py-28 text-center space-y-3">
                 <div className="w-8 h-8 border-2 border-prune border-t-transparent rounded-full animate-spin mx-auto" />
                 <p className="text-xs text-ink-2 font-medium">
-                  Cargando edición crítica…
+                  Chargement de l’édition critique…
                 </p>
               </div>
             ) : (
@@ -2258,19 +2258,19 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                           value={currentChapterNum}
                           onChange={(e) => handleSelectChapterNumber(Number(e.target.value))}
                           className="bg-paper-warm border border-rule rounded-full px-3 py-1 text-[11px] font-bold text-ink outline-none cursor-pointer"
-                          title="Cambiar de capítulo directamente"
+                          title="Changer directement de chapitre"
                         >
                           {(chapterData?.book.chapters && chapterData.book.chapters.length > 0
                             ? chapterData.book.chapters
                             : Array.from({ length: totalChaptersCount }, (_, i) => ({
                                 id: String(i + 1),
                                 number: i + 1,
-                                title: `Cap. ${i + 1}`,
+                                title: `Chap. ${i + 1}`,
                                 wordCount: 0,
                               }))
                           ).map((ch) => (
                             <option key={ch.number} value={ch.number}>
-                              Cap. {ch.number} / {totalChaptersCount} — {ch.title}
+                              Chap. {ch.number} / {totalChaptersCount} — {ch.title}
                             </option>
                           ))}
                         </select>
@@ -2279,26 +2279,26 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] font-mono text-ink-3 mr-1">
-                        Pág. {currentSubPage}/{totalSubPages} · Cap. {currentChapterNum}/{totalChaptersCount}
+                        Page {currentSubPage}/{totalSubPages} · Chap. {currentChapterNum}/{totalChaptersCount}
                       </span>
                       <button
                         type="button"
                         disabled={!canGoPrevPage}
                         onClick={handlePrevPageOrChapter}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-rule-soft hover:bg-paper-warm text-[11px] font-semibold text-ink-2 hover:text-ink disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
-                        title="Página o capítulo anterior"
+                        title="Page ou chapitre précédent"
                       >
                         <ChevronLeft size={13} />
-                        <span>Ant.</span>
+                        <span>Préc.</span>
                       </button>
                       <button
                         type="button"
                         disabled={!canGoNextPage}
                         onClick={handleNextPageOrChapter}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-rule-soft hover:bg-paper-warm text-[11px] font-semibold text-ink-2 hover:text-ink disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
-                        title="Siguiente página o capítulo"
+                        title="Page ou chapitre suivant"
                       >
-                        <span>Sig.</span>
+                        <span>Suiv.</span>
                         <ChevronRight size={13} />
                       </button>
                     </div>
@@ -2319,14 +2319,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   </div>
                 </div>
 
-                {/* PIE DE PÁGINA FIDÈLE AU PROTOTYPE */}
+                {/* PIED DE PAGE DU LECTEUR */}
                 <footer className="mt-12 pt-5 border-t border-rule-soft flex items-center justify-between gap-4 text-[12.5px] text-ink-3 flex-wrap">
                   <div className="flex items-center gap-3 flex-wrap">
                     <span className="text-[10px] uppercase tracking-[0.12em] font-extrabold bg-sauge-wash text-sauge px-2.5 py-1 rounded-full">
-                      {masteredVocabPercent}% Vocabulario Dominado
+                      {masteredVocabPercent}% Vocabulaire Maîtrisé
                     </span>
                     <span>
-                      Sub-página {currentSubPage} de {totalSubPages} · Cap. {currentChapterNum} de{' '}
+                      Sous-page {currentSubPage} sur {totalSubPages} · Chap. {currentChapterNum} sur{' '}
                       {totalChaptersCount}
                     </span>
                     <span>·</span>
@@ -2346,10 +2346,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       <ChevronLeft size={14} />
                       <span>
                         {currentSubPage > 1
-                          ? 'Sub-pág. anterior'
+                          ? 'Sous-page préc.'
                           : currentChapterNum > 1
-                          ? `Cap. ${currentChapterNum - 1}`
-                          : 'Anterior'}
+                          ? `Chap. ${currentChapterNum - 1}`
+                          : 'Précédent'}
                       </span>
                     </button>
 
@@ -2361,10 +2361,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     >
                       <span>
                         {currentSubPage < totalSubPages
-                          ? `Siguiente pág. (${currentSubPage + 1}/${totalSubPages})`
+                          ? `Page suiv. (${currentSubPage + 1}/${totalSubPages})`
                           : currentChapterNum < totalChaptersCount
-                          ? `Siguiente Cap. (${currentChapterNum + 1}/${totalChaptersCount})`
-                          : 'Fin del libro'}
+                          ? `Chapitre suiv. (${currentChapterNum + 1}/${totalChaptersCount})`
+                          : 'Fin de l’ouvrage'}
                       </span>
                       <ChevronRight size={14} />
                     </button>
@@ -2377,12 +2377,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       )}
 
       {/* ======================================================================
-          DRAWER LATERAL : ÍNDICE DE CAPÍTULOS (TOC)
+          TIROIR LATÉRAL : SOMMAIRE DES CHAPITRES (TOC)
          ====================================================================== */}
       {activeDrawer === 'toc' && (
         <div className="fixed left-0 lg:left-[252px] top-14 bottom-0 w-80 bg-paper border-r border-rule shadow-2xl z-50 p-6 flex flex-col animate-in slide-in-from-left">
           <div className="flex items-center justify-between pb-4 mb-4 border-b border-rule">
-            <h3 className="font-serif text-xl text-ink m-0">Índice de Capítulos</h3>
+            <h3 className="font-serif text-xl text-ink m-0">Sommaire des Chapitres</h3>
             <button
               type="button"
               onClick={() => setActiveDrawer('none')}
@@ -2407,7 +2407,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   }`}
                 >
                   <div className="truncate">
-                    {ch.title} {isCurrent ? '· Actual' : ''}
+                    {ch.title} {isCurrent ? '· En cours' : ''}
                   </div>
                   <div className="text-[11px] opacity-75 font-mono mt-0.5">
                     {ch.wordCount} mots
@@ -2420,12 +2420,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       )}
 
       {/* ======================================================================
-          DRAWER LATERAL : MARCADORES Y ANOTACIONES
+          TIROIR LATÉRAL : SIGNETS ET ANNOTATIONS
          ====================================================================== */}
       {activeDrawer === 'bookmarks' && (
         <div className="fixed left-0 lg:left-[252px] top-14 bottom-0 w-80 bg-paper border-r border-rule shadow-2xl z-50 p-6 flex flex-col animate-in slide-in-from-left">
           <div className="flex items-center justify-between pb-4 mb-4 border-b border-rule">
-            <h3 className="font-serif text-xl text-ink m-0">Marcadores & Notas</h3>
+            <h3 className="font-serif text-xl text-ink m-0">Signets &amp; Notes</h3>
             <button
               type="button"
               onClick={() => setActiveDrawer('none')}
@@ -2438,14 +2438,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           {/* Ajout rapide d'un signet */}
           <div className="pb-4 mb-4 border-b border-rule-soft space-y-2">
             <label className="block text-[10px] uppercase tracking-wider font-bold text-ink-3">
-              Nuevo marcador · Cap. {currentChapterNum} (Sub-pág. {currentSubPage})
+              Nouveau signet · Chap. {currentChapterNum} (Sous-page {currentSubPage})
             </label>
             <div className="flex gap-2">
               <input
                 type="text"
                 value={newBookmarkNote}
                 onChange={(e) => setNewBookmarkNote(e.target.value)}
-                placeholder="Nota fonética o literaria…"
+                placeholder="Note phonétique ou littéraire…"
                 className="flex-1 bg-paper-warm border border-rule rounded-xl px-3 py-2 text-xs text-ink outline-none focus:border-prune"
               />
               <button
@@ -2454,7 +2454,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   handleCreateAnnotation(
                     'bookmark',
                     chapterData?.chapter.title || `Chapitre ${currentChapterNum}`,
-                    newBookmarkNote || `Sub-pág. ${currentSubPage}`
+                    newBookmarkNote || `Sous-page ${currentSubPage}`
                   )
                 }
                 className="px-3 py-2 rounded-xl bg-prune hover:bg-prune-2 text-white text-xs font-bold flex items-center gap-1 flex-shrink-0"
@@ -2468,7 +2468,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             {annotations.length === 0 ? (
               <div className="text-center py-10 space-y-2 text-ink-3">
                 <Bookmark size={26} className="mx-auto opacity-50" />
-                <p className="text-xs">Ningún marcador ni fragmento subrayado en este libro.</p>
+                <p className="text-xs">Aucun signet ni passage surligné dans cet ouvrage.</p>
               </div>
             ) : (
               annotations.map((item) => (
@@ -2484,14 +2484,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                         item.type === 'highlight' ? 'text-sauge' : 'text-terre'
                       }`}
                     >
-                      Cap. {item.chapterNumber} ·{' '}
-                      {item.type === 'highlight' ? 'Subrayado' : 'Nota Fonética'}
+                      Chap. {item.chapterNumber} ·{' '}
+                      {item.type === 'highlight' ? 'Surlignage' : 'Note Phonétique'}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteAnnotation(item.id)}
                       className="text-ink-3 hover:text-terre p-0.5 opacity-70 group-hover:opacity-100"
-                      title="Eliminar"
+                      title="Supprimer"
                     >
                       <Trash2 size={12} />
                     </button>
@@ -2512,7 +2512,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       )}
 
       {/* ======================================================================
-          WORDPANEL FLOTANTE (FIDÈLE À PROTOTYPE/LECTOR.HTML)
+          PANNEAU D'INSPECTION FLOTTANT (WORDPANEL)
          ====================================================================== */}
       {selectedWord && (
         <div className="fixed right-8 bottom-8 w-[360px] max-w-[calc(100vw-2rem)] bg-paper rounded-[24px] border border-rule shadow-2xl p-6 z-50 animate-in fade-in slide-in-from-bottom-4">
@@ -2549,7 +2549,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               type="button"
               onClick={() => speakText(selectedWord.word, activeLang, 0.9)}
               className="w-7 h-7 rounded-full bg-soleil-wash hover:bg-soleil text-soleil-ink inline-flex items-center justify-center transition-colors"
-              title="Escuchar pronunciación nativa"
+              title="Écouter la prononciation native"
             >
               <Volume2 size={13} />
             </button>
@@ -2638,10 +2638,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               {savedToFsrs ? <Check size={13} /> : <Sparkles size={13} />}
               <span>
                 {savedToFsrs
-                  ? 'Guardado en Mazo FSRS (1:1)'
+                  ? 'Enregistré dans le paquet FSRS (1:1)'
                   : savingFsrs
-                  ? 'Guardando…'
-                  : 'Guardar en Mazo FSRS (1:1)'}
+                  ? 'Enregistrement…'
+                  : 'Ajouter au paquet FSRS (1:1)'}
               </span>
             </button>
 
@@ -2661,7 +2661,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               onClick={handleSendToShadowing}
               className="w-full bg-paper-2 hover:bg-paper-warm border border-rule text-ink rounded-full py-2 px-4 text-[11px] font-semibold transition-colors"
             >
-              Practicar en Shadowing
+              Pratiquer en Shadowing
             </button>
           </div>
         </div>

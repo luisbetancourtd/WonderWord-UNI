@@ -186,7 +186,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         body: JSON.stringify({
           word: 'les hommes',
           ipa: '/le.z‿ɔm/',
-          translation: 'los hombres (liaison obligatoria /z/)',
+          translation: 'les hommes (liaison obligatoire /z/)',
           definition:
             'Syntagme nominal masculin pluriel illustrant la liaison obligatoire en français entre l’article défini « les » et un nom à initiale vocalique ou h muet.',
           grammatical: 'Syntagme nominal · Liaison /z/',
@@ -491,7 +491,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     onClick={() => onNavigate('reader')}
                     className="bg-paper-warm hover:bg-paper-2 border border-rule text-ink text-xs font-bold uppercase tracking-wider px-6 py-2.5 rounded-full transition-all cursor-pointer"
                   >
-                    Ouvrir le Studio &amp; Taller (/reader)
+                    Ouvrir le Studio &amp; Atelier (/reader)
                   </button>
                 </div>
               </div>

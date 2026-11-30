@@ -231,7 +231,7 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
           </div>
           <h1 className="font-serif text-4xl text-ink mb-2">WonderWord</h1>
           <p className="text-ink-2/70 text-sm tracking-wide uppercase font-sans">
-            Inmersión Literaria & Fonética Viva
+            Immersion Littéraire &amp; Phonétique Vivante
           </p>
         </div>
 

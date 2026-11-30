@@ -113,7 +113,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onLogout}
-            title="Se déconnecter (Cerrar sesión)"
+            title="Se déconnecter"
             className="text-rail-ink-2 hover:text-soleil p-1.5 rounded-full hover:bg-white/10 transition-colors cursor-pointer"
           >
             <LogOut size={15} />
