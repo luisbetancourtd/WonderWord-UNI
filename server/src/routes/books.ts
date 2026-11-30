@@ -807,22 +807,47 @@ export default async function bookRoutes(server: FastifyInstance) {
     };
   });
 
+  /**
+   * Recherche tolérante d'un livre par UUID, slug exact, préfixe de slug ou identifiant de catalogue
+   */
+  async function findBookTolerant(idOrSlug: string, includeFullChapters = false) {
+    const cleanId = decodeURIComponent(idOrSlug || '').trim();
+    if (!cleanId) return null;
+
+    const curated = findCuratedCatalogEntry(cleanId, cleanId);
+    const orFilters: any[] = [
+      { id: cleanId },
+      { slug: cleanId },
+      { slug: { startsWith: cleanId } },
+      { title: { equals: cleanId, mode: 'insensitive' } },
+    ];
+    if (curated) {
+      orFilters.push({ title: { equals: curated.title, mode: 'insensitive' } });
+    }
+
+    return server.prisma.book.findFirst({
+      where: { OR: orFilters },
+      include: {
+        chapters: includeFullChapters
+          ? { orderBy: { number: 'asc' } }
+          : {
+              select: {
+                id: true,
+                number: true,
+                title: true,
+                wordCount: true,
+              },
+              orderBy: { number: 'asc' },
+            },
+      },
+    });
+  }
+
   // 3. Obtenir un livre spécifique avec tous ses chapitres
   server.get('/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
 
-    let book = await server.prisma.book.findFirst({
-      where: {
-        OR: [{ id }, { slug: id }],
-      },
-      include: {
-        chapters: {
-          orderBy: {
-            number: 'asc',
-          },
-        },
-      },
-    });
+    let book = await findBookTolerant(id, true);
 
     if (!book) {
       return reply.status(404).send({ message: 'Livre introuvable' });
@@ -836,26 +861,9 @@ export default async function bookRoutes(server: FastifyInstance) {
   // 4. Obtenir le contenu textuel d'un chapitre spécifique (avec le sommaire complet du livre)
   server.get('/:id/chapters/:number', async (request, reply) => {
     const { id, number } = request.params as { id: string; number: string };
-    const chapterNumber = parseInt(number, 10);
+    const requestedNumber = parseInt(number, 10) || 1;
 
-    let book = await server.prisma.book.findFirst({
-      where: {
-        OR: [{ id }, { slug: id }],
-      },
-      include: {
-        chapters: {
-          select: {
-            id: true,
-            number: true,
-            title: true,
-            wordCount: true,
-          },
-          orderBy: {
-            number: 'asc',
-          },
-        },
-      },
-    });
+    let book = await findBookTolerant(id, false);
 
     if (!book) {
       return reply.status(404).send({ message: 'Livre introuvable' });
@@ -863,14 +871,26 @@ export default async function bookRoutes(server: FastifyInstance) {
 
     book = await healBookChaptersIfTruncated(book);
 
-    const chapter = await server.prisma.chapter.findUnique({
+    const safeChapterNum = Math.max(
+      1,
+      Math.min(requestedNumber, book.totalChapters || 1)
+    );
+
+    let chapter = await server.prisma.chapter.findUnique({
       where: {
         bookId_number: {
           bookId: book.id,
-          number: chapterNumber,
+          number: safeChapterNum,
         },
       },
     });
+
+    if (!chapter) {
+      chapter = await server.prisma.chapter.findFirst({
+        where: { bookId: book.id },
+        orderBy: { number: 'asc' },
+      });
+    }
 
     if (!chapter) {
       return reply.status(404).send({ message: 'Chapitre introuvable' });

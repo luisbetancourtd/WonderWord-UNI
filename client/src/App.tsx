@@ -138,15 +138,22 @@ export function App() {
       setProfileNativeLang(user.nativeLang || 'fr');
       setProfileTargetLang(user.targetLang || 'de');
 
-      // Charger les compteurs initiaux
+      // Charger les compteurs initiaux et synchroniser le dernier livre lu / importé
       Promise.all([
         apiFetch<BookSummary[]>('/books/my-library').catch(() => [] as BookSummary[]),
         apiFetch<VocabCardItem[]>('/books/vocabulary').catch(() => [] as VocabCardItem[]),
       ]).then(([books, cards]) => {
+        const safeBooks = books || [];
         setSidebarStats({
-          booksCount: (books || []).length,
+          booksCount: safeBooks.length,
           vocabCount: (cards || []).length,
         });
+        if (safeBooks.length > 0) {
+          const latest = safeBooks[0];
+          setActiveBookId(latest.slug || latest.id);
+          setActiveChapterNumber(latest.currentChapter || 1);
+          setReaderInitialMode('book');
+        }
       });
     }
   }, [user]);
@@ -196,6 +203,15 @@ export function App() {
     setActiveChapterNumber(chapterNumber);
     setReaderInitialMode('book');
     setCurrentView('reader');
+  };
+
+  const handleBookImported = (bookId: string, totalMyBooks?: number) => {
+    setActiveBookId(bookId);
+    setActiveChapterNumber(1);
+    setReaderInitialMode('book');
+    if (typeof totalMyBooks === 'number') {
+      setSidebarStats((prev) => ({ ...prev, booksCount: totalMyBooks }));
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -293,7 +309,11 @@ export function App() {
             />
           )}
           {currentView === 'library' && (
-            <LibraryView onNavigate={handleNavigate} onSelectBook={handleSelectBook} />
+            <LibraryView
+              onNavigate={handleNavigate}
+              onSelectBook={handleSelectBook}
+              onBookImported={handleBookImported}
+            />
           )}
           {currentView === 'reader' && (
             <ReaderView

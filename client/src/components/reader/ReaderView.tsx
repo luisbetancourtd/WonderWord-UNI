@@ -514,6 +514,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   // ── ÉTATS DU MODE 2 : VISOR DE LIBRO COMPLETO (/reader/1) ──
   const [chapterData, setChapterData] = useState<ChapterData | null>(null);
+  const [availableBooks, setAvailableBooks] = useState<BookSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentChapterNum, setCurrentChapterNum] = useState(chapterNumber);
   const [currentSubPage, setCurrentSubPage] = useState(1);
@@ -571,6 +572,25 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     setCurrentChapterNum(chapterNumber);
     setCurrentSubPage(1);
   }, [chapterNumber, bookId]);
+
+  // Charger la liste des livres de l'utilisateur pour permettre de changer d'ouvrage directement depuis le lecteur
+  useEffect(() => {
+    Promise.all([
+      apiFetch<BookSummary[]>('/books/my-library').catch(() => [] as BookSummary[]),
+      apiFetch<BookSummary[]>('/books').catch(() => [] as BookSummary[]),
+    ]).then(([myBooks, allBooks]) => {
+      const merged: BookSummary[] = [];
+      const seen = new Set<string>();
+      for (const b of [...(myBooks || []), ...(allBooks || [])]) {
+        const key = (b.slug || b.id || '').toLowerCase();
+        if (key && !seen.has(key)) {
+          seen.add(key);
+          merged.push(b);
+        }
+      }
+      setAvailableBooks(merged);
+    });
+  }, [bookId]);
 
   // Charger les cartes de vocabulaire de l'utilisateur + le corpus gradué CECR (B1–C2)
   useEffect(() => {
@@ -1304,6 +1324,24 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
   };
 
+  // Navigation au clavier (Flèche gauche / Flèche droite) dans le Visor de Libro
+  useEffect(() => {
+    if (readerMode !== 'book') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleNextPageOrChapter();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handlePrevPageOrChapter();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [readerMode, currentSubPage, totalSubPages, currentChapterNum, totalChaptersCount]);
+
   // Surlignages actifs sur ce chapitre
   const chapterHighlights = useMemo(
     () =>
@@ -1590,6 +1628,33 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               ? 'Estudio de Lectura Rápida'
               : chapterData?.book.title || 'Le Petit Prince'}
           </h1>
+          {readerMode === 'book' && availableBooks.length > 1 && (
+            <div className="mt-2.5 flex items-center gap-2 flex-wrap">
+              <span className="text-[10.5px] uppercase tracking-wider font-bold text-ink-3">
+                Ouvrage actif :
+              </span>
+              <select
+                value={chapterData?.book.slug || bookId}
+                onChange={(e) => {
+                  const nextSlug = e.target.value;
+                  const target = availableBooks.find(
+                    (b) => b.slug === nextSlug || b.id === nextSlug
+                  );
+                  if (onSelectBook) {
+                    onSelectBook(nextSlug, target?.currentChapter || 1);
+                  }
+                }}
+                className="bg-paper border border-rule rounded-full px-3.5 py-1 text-xs font-bold text-prune outline-none cursor-pointer shadow-sm"
+                title="Changer de livre directement dans le lecteur"
+              >
+                {availableBooks.map((b) => (
+                  <option key={b.slug || b.id} value={b.slug || b.id}>
+                    {b.language === 'de' ? '🇩🇪' : '🇫🇷'} {b.title} ({b.totalChapters || 1} chap.)
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         {/* Sélecteur de Mode (/reader vs /reader/1) fidèle au prototype */}

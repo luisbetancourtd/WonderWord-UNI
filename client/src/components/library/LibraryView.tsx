@@ -7,6 +7,7 @@ import { BookBackCoverModal } from './BookBackCoverModal';
 interface LibraryViewProps {
   onNavigate: (view: ViewType) => void;
   onSelectBook?: (bookId: string, chapterNumber?: number) => void;
+  onBookImported?: (bookId: string, totalMyBooks?: number) => void;
 }
 
 const BookCoverMini: React.FC<{
@@ -55,7 +56,11 @@ const BookCoverMini: React.FC<{
   );
 };
 
-export const LibraryView: React.FC<LibraryViewProps> = ({ onNavigate, onSelectBook }) => {
+export const LibraryView: React.FC<LibraryViewProps> = ({
+  onNavigate,
+  onSelectBook,
+  onBookImported,
+}) => {
   // Navigation entre onglets : 'my_books' (Mes Livres) vs 'discover' (Découvrir)
   const [activeTab, setActiveTab] = useState<'my_books' | 'discover'>('my_books');
 
@@ -93,6 +98,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onNavigate, onSelectBo
 
       const data = await apiFetch<BookSummary[]>(`/books/my-library?${params.toString()}`);
       setBooks(data);
+      return data;
     } catch (err) {
       console.error('Erreur chargement bibliothèque personnelle:', err);
       setBooks([]);
@@ -268,7 +274,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onNavigate, onSelectBo
             : b
         )
       );
-      await fetchMyBooks();
+      const updatedMyBooks = await fetchMyBooks();
+      if (onBookImported) {
+        onBookImported(importedSlug, updatedMyBooks ? updatedMyBooks.length : undefined);
+      }
 
       // Ouvrir directement dans le lecteur si demandé
       if (openReader && response.book && onSelectBook) {

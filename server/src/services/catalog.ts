@@ -658,12 +658,25 @@ export async function fetchAndSanitizeBookContent(item: {
     // Extraire l'identifiant numérique Gutenberg (fonctionne pour gutenberg:ID et patrimoine:* avec downloadUrl)
     const idMatch =
       item.id.match(/gutenberg:(\d+)/i) ||
-      (item.downloadUrl || '').match(/(?:epub|ebooks)\/(\d+)/i);
+      (item.downloadUrl || '').match(/(?:epub|ebooks)\/(\d+)/i) ||
+      (item.downloadUrl || '').match(/\/(\d+)(?:-[08])?\.txt/i);
     const gutenbergId = idMatch ? idMatch[1] : '';
+
+    // Chemin d'arborescence standard des miroirs Gutenberg (ex: 4650 -> 4/6/5/4650, 800 -> 8/0/800)
+    const mirrorDir =
+      gutenbergId.length > 1
+        ? `${gutenbergId.slice(0, -1).split('').join('/')}/${gutenbergId}`
+        : `0/${gutenbergId}`;
 
     const candidateUrls = [
       ...(gutenbergId
         ? [
+            `https://mirror.csclub.uwaterloo.ca/gutenberg/${mirrorDir}/${gutenbergId}-0.txt`,
+            `https://mirror.csclub.uwaterloo.ca/gutenberg/${mirrorDir}/${gutenbergId}-8.txt`,
+            `https://mirror.csclub.uwaterloo.ca/gutenberg/${mirrorDir}/${gutenbergId}.txt`,
+            `https://mirror.csclub.uwaterloo.ca/gutenberg/cache/epub/${gutenbergId}/pg${gutenbergId}.txt`,
+            `https://gutenberg.pglaf.org/${mirrorDir}/${gutenbergId}-0.txt`,
+            `https://gutenberg.pglaf.org/${mirrorDir}/${gutenbergId}-8.txt`,
             `https://gutenberg.pglaf.org/cache/epub/${gutenbergId}/pg${gutenbergId}.txt`,
             `https://gutenberg.pglaf.org/cache/epub/${gutenbergId}/pg${gutenbergId}.txt.utf-8`,
           ]
@@ -682,14 +695,24 @@ export async function fetchAndSanitizeBookContent(item: {
     for (const url of candidateUrls) {
       try {
         const controller = new AbortController();
-        const tid = setTimeout(() => controller.abort(), 8000);
+        const tid = setTimeout(() => controller.abort(), 5000);
         const resp = await fetch(url, {
-          headers: { 'User-Agent': 'WonderWord-UNI-Paris8/1.0' },
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+            Accept: 'text/plain,*/*',
+          },
           signal: controller.signal,
         });
         if (resp.ok) {
-          const text = await resp.text();
+          const buf = await resp.arrayBuffer();
           clearTimeout(tid);
+          let text = '';
+          try {
+            text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+          } catch {
+            text = new TextDecoder('windows-1252').decode(buf);
+          }
           if (text && text.length > 500 && !/<html|<!doctype html/i.test(text.slice(0, 300))) {
             rawText = text;
             break;

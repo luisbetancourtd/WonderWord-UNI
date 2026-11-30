@@ -423,48 +423,46 @@ async function main() {
     },
   });
 
-  await Promise.allSettled(
-    singleChapterSeeded.map(async (sb) => {
-      const curated = findCuratedCatalogEntry(sb.title, sb.slug);
-      if (!curated) return;
-      try {
-        const content = await fetchAndSanitizeBookContent({
-          id: curated.id,
-          source: curated.source,
-          title: sb.title,
-          author: sb.author,
-          language: sb.language,
-          genre: sb.genre,
-          year: sb.year,
-          downloadUrl: curated.downloadUrl,
-        });
-        if (content.chapters.length > 1) {
-          const totalWords = content.chapters.reduce((sum, ch) => sum + ch.wordCount, 0);
-          await prisma.chapter.deleteMany({ where: { bookId: sb.id } });
-          await prisma.book.update({
-            where: { id: sb.id },
-            data: {
-              totalChapters: content.chapters.length,
-              totalWords,
-              chapters: {
-                create: content.chapters.map((ch) => ({
-                  number: ch.number,
-                  title: ch.title,
-                  contentHtml: ch.contentHtml,
-                  wordCount: ch.wordCount,
-                })),
-              },
+  for (const sb of singleChapterSeeded) {
+    const curated = findCuratedCatalogEntry(sb.title, sb.slug);
+    if (!curated) continue;
+    try {
+      const content = await fetchAndSanitizeBookContent({
+        id: curated.id,
+        source: curated.source,
+        title: sb.title,
+        author: sb.author,
+        language: sb.language,
+        genre: sb.genre,
+        year: sb.year,
+        downloadUrl: curated.downloadUrl,
+      });
+      if (content.chapters.length > 1) {
+        const totalWords = content.chapters.reduce((sum, ch) => sum + ch.wordCount, 0);
+        await prisma.chapter.deleteMany({ where: { bookId: sb.id } });
+        await prisma.book.update({
+          where: { id: sb.id },
+          data: {
+            totalChapters: content.chapters.length,
+            totalWords,
+            chapters: {
+              create: content.chapters.map((ch) => ({
+                number: ch.number,
+                title: ch.title,
+                contentHtml: ch.contentHtml,
+                wordCount: ch.wordCount,
+              })),
             },
-          });
-          console.log(
-            `📖 Texte intégral chargé pour « ${sb.title} » (${content.chapters.length} chapitres, ${totalWords} mots).`
-          );
-        }
-      } catch (err) {
-        console.warn(`⚠️ Enrichissement différé pour « ${sb.title} »:`, err);
+          },
+        });
+        console.log(
+          `📖 Texte intégral chargé pour « ${sb.title} » (${content.chapters.length} chapitres, ${totalWords} mots).`
+        );
       }
-    })
-  );
+    } catch (err) {
+      console.warn(`⚠️ Enrichissement différé pour « ${sb.title} »:`, err);
+    }
+  }
 
   const insertedCorpus = await seedCorpusLexicon(prisma);
   console.log(`✅ Catalogue alimenté (8 chefs-d'œuvre B1–C1) + CorpusLexicon B1–C2 (${insertedCorpus} nouveaux lemmes).`);
