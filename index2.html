@@ -1242,6 +1242,17 @@
 }</pre>
           </div>
         </div>
+        <h3 style="font-family:'Libre Caslon Text', serif; font-size:20px; margin: 28px 0 12px; color:var(--ink);">
+          3. Corpus Échantillon A1–C2 par Page, Immersion Monolingue &amp; Exclusion Globale FSRS (Projection à +10 000 Lemmes)
+        </h3>
+        <p>
+          Pour éviter la surcharge cognitive tout en accompagnant la lecture intégrale d'œuvres patrimoniales (comme les 23 chapitres de <em>Faust</em> ou les 28 chapitres de <em>Candide</em>), l'Atelier intègre un <strong>surlignage fréquentiel A1–C2 strictement dédupliqué par sous-page</strong> (jusqu'à 5 mots-clés cibles par niveau sur la page active) couplé à une <strong>exclusion globale des mots appris</strong> :
+        </p>
+        <ul style="margin: 10px 0 20px 24px; color:var(--ink-2); font-size:15px; line-height:1.7;">
+          <li><strong>Exclusion transversale des mots acquis (<code>status = 'mastered'</code>) :</strong> Dès qu'un lecteur marque un mot comme <em>« Appris »</em> (depuis le panneau d'inspection du livre ou depuis son paquet FSRS), son lemme est enregistré en base PostgreSQL et <strong>cesse immédiatement d'être surligné ou cliquable sur toutes les pages, tous les chapitres et tous les livres</strong> de la langue cible.</li>
+          <li><strong>Immersion monolingue prioritaire :</strong> Le panneau d'inspection affiche en premier lieu des <strong>synonymes plus simples dans la même langue</strong> et une définition monolingue (via les APIs <em>Wiktionary</em> et <em>OpenThesaurus</em>), tandis que la traduction reste repliée comme simple filet de secours.</li>
+          <li><strong>Recul méthodologique — Corpus Échantillon vs Corpus Fréquentiel Complet (+10 000 lemmes/langue) :</strong> En linguistique de corpus (bases <em>Lexique 3.83</em> pour le français et <em>DeReWo / IDS Mannheim</em> pour l'allemand), une couverture exhaustive des paliers <strong>A1 à C2</strong> requiert un minimum de <strong>10 000 à 15 000 lemmes par langue</strong>. Notre table PostgreSQL <code>corpus_lexicon</code> embarque aujourd'hui un <strong>Corpus Échantillon de Démonstration de 2 810 lemmes</strong> (1 894 FR / 916 DE) complété par le résolveur morphologique <code>corpusMatch.ts</code>. L'architecture indexée (<code>@@index([language, cefrLevel])</code>) est d'ores et déjà dimensionnée pour l'ingestion directe des +10 000 lemmes par langue dans la feuille de route du projet.</li>
+        </ul>
       </div>
     </section>
 

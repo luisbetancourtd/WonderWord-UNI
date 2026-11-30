@@ -2147,12 +2147,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     ? 'bg-prune-wash text-prune border-prune/30'
                     : 'bg-paper-warm text-ink-2 border-rule hover:text-ink'
                 }`}
-                title="Basculer entre le surlignage des mots fréquents du corpus A1–C2 (non appris) et tout le texte cliquable"
+                title="Basculer entre le surlignage des mots fréquents du corpus échantillon A1–C2 (non appris) et tout le texte cliquable"
               >
                 <Sparkles size={12} />
                 <span>
                   {corpusOnlyClickable
-                    ? `Corpus A1–C2 (${masteredWords.size} apprises)`
+                    ? `Corpus Échantillon A1–C2 (${masteredWords.size} apprises)`
                     : 'Mode Libre (tout cliquable)'}
                 </span>
               </button>
@@ -2210,8 +2210,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           {/* 1b. BARRE DE SURLIGNAGE DU CORPUS FRÉQUENTIEL CECR PAR PAGE (A1–C2) */}
           <div className="bg-paper-warm border border-rule rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[10px] uppercase tracking-wider font-extrabold text-ink-3 mr-1">
-                Page {currentSubPage}/{totalSubPages} · Corpus ({bookLang.toUpperCase()}) :
+              <span
+                className="text-[10px] uppercase tracking-wider font-extrabold text-ink-3 mr-1"
+                title="Corpus échantillon de démonstration (~2 810 lemmes FR/DE indexés en base + classificateur morphologique), conçu pour évoluer vers un corpus fréquentiel complet de +10 000 lemmes/langue (Lexique3 / DeReWo)."
+              >
+                Page {currentSubPage}/{totalSubPages} · Corpus Échantillon ({bookLang.toUpperCase()}) :
               </span>
               {(
                 [
