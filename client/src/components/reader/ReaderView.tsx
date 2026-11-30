@@ -1352,28 +1352,63 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     [annotations, currentChapterNum]
   );
 
-  // Compteurs en direct des mots de chaque niveau CECR sur la sous-page affichée
-  const pageCorpusCounts = useMemo(() => {
+  // Sélection ciblée et dédupliquée des mots-clés A1–C2 strictement pour la SOUS-PAGE courante (max 6 mots/niveau/page)
+  const { pageCorpusCounts, pageSelectedTokenKeys } = useMemo(() => {
     const counts = { ALL: 0, A1: 0, A2: 0, B1: 0, B2: 0, C1: 0, C2: 0 };
+    const MAX_PER_LEVEL_ON_PAGE = 5;
+    const seenLemmasOnPage = new Set<string>();
+    const selectedKeys = new Set<string>();
+
     const targetParas =
       readerMode === 'study'
         ? studyParagraphs.map((text) => ({ tag: 'p' as const, text }))
         : visibleParagraphs;
     const lang = readerMode === 'study' ? studyLang : bookLang;
 
-    for (const para of targetParas) {
-      const tokens = para.text.split(/\s+/);
-      for (const tok of tokens) {
+    // Passe 1 : Prioriser les mots présents dans le lexique PostgreSQL (corpusMap) sur cette page
+    targetParas.forEach((para, pIdx) => {
+      const tokens = para.text.split(/(\s+)/);
+      tokens.forEach((tok, tIdx) => {
+        if (/^\s+$/.test(tok)) return;
         const clean = cleanToken(tok);
-        if (!clean) continue;
+        if (!clean || clean.length < 4) return;
         const st = resolveCorpusWordState(clean, lang, corpusMap, masteredWords);
-        if (!st.isMastered && st.inCorpus && st.cefrLevel && st.cefrLevel in counts) {
+        if (st.isMastered || !st.inCorpus || !st.cefrLevel) return;
+        const lemmaKey = (st.lemma || clean).toLowerCase();
+        if (seenLemmasOnPage.has(lemmaKey)) return;
+
+        const isDirectDictHit = corpusMap.has(lemmaKey) || corpusMap.has(clean.toLowerCase());
+        if (isDirectDictHit && counts[st.cefrLevel] < MAX_PER_LEVEL_ON_PAGE) {
+          seenLemmasOnPage.add(lemmaKey);
+          selectedKeys.add(`${pIdx}:${tIdx}`);
           counts[st.cefrLevel]++;
           counts.ALL++;
         }
-      }
-    }
-    return counts;
+      });
+    });
+
+    // Passe 2 : Compléter les niveaux ayant moins de MAX_PER_LEVEL_ON_PAGE mots sur cette page
+    targetParas.forEach((para, pIdx) => {
+      const tokens = para.text.split(/(\s+)/);
+      tokens.forEach((tok, tIdx) => {
+        if (/^\s+$/.test(tok) || selectedKeys.has(`${pIdx}:${tIdx}`)) return;
+        const clean = cleanToken(tok);
+        if (!clean || clean.length < 4) return;
+        const st = resolveCorpusWordState(clean, lang, corpusMap, masteredWords);
+        if (st.isMastered || !st.inCorpus || !st.cefrLevel) return;
+        const lemmaKey = (st.lemma || clean).toLowerCase();
+        if (seenLemmasOnPage.has(lemmaKey)) return;
+
+        if (counts[st.cefrLevel] < MAX_PER_LEVEL_ON_PAGE) {
+          seenLemmasOnPage.add(lemmaKey);
+          selectedKeys.add(`${pIdx}:${tIdx}`);
+          counts[st.cefrLevel]++;
+          counts.ALL++;
+        }
+      });
+    });
+
+    return { pageCorpusCounts: counts, pageSelectedTokenKeys: selectedKeys };
   }, [readerMode, studyParagraphs, visibleParagraphs, studyLang, bookLang, corpusMap, masteredWords]);
 
   // Déterminer si un mot reçoit une glose <ruby> selon le Seuil FSRS et le Filtre Corpus A1–C2
@@ -1496,10 +1531,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
         const corpusState = resolveCorpusWordState(clean, lang, corpusMap, masteredWords);
         const isMasteredWord = corpusState.isMastered;
+        const isSelectedForThisPage = pageSelectedTokenKeys.has(`${pIdx}:${tIdx}`);
         const matchesLevelFilter =
           corpusLevelFilter === 'ALL' || corpusState.cefrLevel === corpusLevelFilter;
         const isHighlightedCorpusWord =
-          !isMasteredWord && corpusState.inCorpus && matchesLevelFilter;
+          !isMasteredWord &&
+          isSelectedForThisPage &&
+          corpusState.inCorpus &&
+          matchesLevelFilter;
         const isCorpusActive = corpusOnlyClickable;
         const isClickableWord =
           Boolean(clean) &&
@@ -2168,11 +2207,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
           </div>
 
-          {/* 1b. BARRE DE SURLIGNAGE DU CORPUS FRÉQUENTIEL CECR (A1–C2) */}
+          {/* 1b. BARRE DE SURLIGNAGE DU CORPUS FRÉQUENTIEL CECR PAR PAGE (A1–C2) */}
           <div className="bg-paper-warm border border-rule rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-[10px] uppercase tracking-wider font-extrabold text-ink-3 mr-1">
-                Surlignage Corpus ({bookLang.toUpperCase()}) :
+                Page {currentSubPage}/{totalSubPages} · Corpus ({bookLang.toUpperCase()}) :
               </span>
               {(
                 [
