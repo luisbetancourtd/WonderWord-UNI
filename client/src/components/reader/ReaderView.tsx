@@ -1202,31 +1202,89 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       rawHtml.matchAll(/<(p|blockquote)[^>]*>([\s\S]*?)<\/\1>/gi)
     );
 
+    let initialParas: { tag: 'p' | 'blockquote'; text: string }[] = [];
+
     if (matches.length > 0) {
-      return matches
-        .map((m) => ({
-          tag: m[1].toLowerCase() as 'p' | 'blockquote',
-          text: decodeEntities(
-            m[2].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
-          ),
-        }))
-        .filter((p) => p.text.length > 0);
+      for (const m of matches) {
+        const tag = m[1].toLowerCase() as 'p' | 'blockquote';
+        const inner = m[2];
+        // Si le paragraphe contient des strophes séparées par <br>, découper toutes les 4 lignes pour la pagination
+        if (/<br\s*\/?>/i.test(inner)) {
+          const lines = inner
+            .split(/<br\s*\/?>/i)
+            .map((l) => decodeEntities(l.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()))
+            .filter(Boolean);
+          for (let i = 0; i < lines.length; i += 4) {
+            initialParas.push({
+              tag,
+              text: lines.slice(i, i + 4).join(' / '),
+            });
+          }
+        } else {
+          const cleaned = decodeEntities(
+            inner.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+          );
+          if (cleaned) {
+            initialParas.push({ tag, text: cleaned });
+          }
+        }
+      }
+    } else {
+      initialParas = decodeEntities(rawHtml.replace(/<[^>]*>/g, '\n'))
+        .split(/\n+/)
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .map((text) => ({ tag: 'p' as const, text }));
     }
 
-    return decodeEntities(rawHtml.replace(/<[^>]*>/g, '\n'))
-      .split(/\n+/)
-      .map((t) => t.trim())
-      .filter(Boolean)
-      .map((text) => ({ tag: 'p' as const, text }));
+    // Si certains paragraphes sont très longs (> 85 mots), les subdiviser par phrases pour garantir une pagination fluide
+    const balanced: { tag: 'p' | 'blockquote'; text: string }[] = [];
+    for (const p of initialParas) {
+      const wordCount = p.text.split(/\s+/).filter(Boolean).length;
+      if (wordCount <= 85) {
+        balanced.push(p);
+        continue;
+      }
+      const sentences = p.text.split(/(?<=[.!?…»"])\s+/).filter(Boolean);
+      if (sentences.length <= 1) {
+        balanced.push(p);
+        continue;
+      }
+      let buf: string[] = [];
+      let bufWords = 0;
+      for (const s of sentences) {
+        const sw = s.split(/\s+/).filter(Boolean).length;
+        buf.push(s);
+        bufWords += sw;
+        if (bufWords >= 55) {
+          balanced.push({ tag: p.tag, text: buf.join(' ') });
+          buf = [];
+          bufWords = 0;
+        }
+      }
+      if (buf.length > 0) {
+        balanced.push({ tag: p.tag, text: buf.join(' ') });
+      }
+    }
+
+    return balanced;
   }, [chapterData?.chapter.contentHtml]);
 
-  // Pagination en sous-pages confortables (4 paragraphes par sous-page) comme dans prototype/lector.html
-  const PARAGRAPHS_PER_SUBPAGE = 4;
+  // Pagination en sous-pages confortables (3 paragraphes par sous-page pour une lecture aérée et fluide)
+  const PARAGRAPHS_PER_SUBPAGE = 3;
   const totalSubPages = Math.max(1, Math.ceil(parsedParagraphs.length / PARAGRAPHS_PER_SUBPAGE));
   const visibleParagraphs = useMemo(() => {
     const start = (currentSubPage - 1) * PARAGRAPHS_PER_SUBPAGE;
     return parsedParagraphs.slice(start, start + PARAGRAPHS_PER_SUBPAGE);
   }, [parsedParagraphs, currentSubPage]);
+
+  const totalChaptersCount = Math.max(
+    chapterData?.book.totalChapters || 1,
+    chapterData?.book.chapters?.length || 1
+  );
+
+  const canGoPrevPage = currentSubPage > 1 || currentChapterNum > 1;
+  const canGoNextPage = currentSubPage < totalSubPages || currentChapterNum < totalChaptersCount;
 
   const handlePrevPageOrChapter = () => {
     if (currentSubPage > 1) {
@@ -1241,7 +1299,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     if (currentSubPage < totalSubPages) {
       setCurrentSubPage((p) => p + 1);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else if (chapterData && currentChapterNum < chapterData.book.totalChapters) {
+    } else if (currentChapterNum < totalChaptersCount) {
       handleSelectChapterNumber(currentChapterNum + 1);
     }
   };
@@ -2124,14 +2182,61 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             ) : (
               <>
                 <div>
-                  {/* Titre discret du chapitre */}
+                  {/* Titre discret du chapitre + Navigation rapide de page et chapitre en haut */}
                   <div className="mb-7 pb-4 border-b border-rule-soft flex items-center justify-between gap-4 flex-wrap">
-                    <span className="text-xs font-serif italic text-ink-2">
-                      {chapterData?.chapter.title || `Chapitre ${currentChapterNum}`}
-                    </span>
-                    <span className="text-[11px] font-mono text-ink-3">
-                      Cap. {currentChapterNum} de {chapterData?.book.totalChapters || 1}
-                    </span>
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <span className="text-xs font-serif italic text-ink-2">
+                        {chapterData?.chapter.title || `Chapitre ${currentChapterNum}`}
+                      </span>
+                      {totalChaptersCount > 1 && (
+                        <select
+                          value={currentChapterNum}
+                          onChange={(e) => handleSelectChapterNumber(Number(e.target.value))}
+                          className="bg-paper-warm border border-rule rounded-full px-3 py-1 text-[11px] font-bold text-ink outline-none cursor-pointer"
+                          title="Cambiar de capítulo directamente"
+                        >
+                          {(chapterData?.book.chapters && chapterData.book.chapters.length > 0
+                            ? chapterData.book.chapters
+                            : Array.from({ length: totalChaptersCount }, (_, i) => ({
+                                id: String(i + 1),
+                                number: i + 1,
+                                title: `Cap. ${i + 1}`,
+                                wordCount: 0,
+                              }))
+                          ).map((ch) => (
+                            <option key={ch.number} value={ch.number}>
+                              Cap. {ch.number} / {totalChaptersCount} — {ch.title}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-mono text-ink-3 mr-1">
+                        Pág. {currentSubPage}/{totalSubPages} · Cap. {currentChapterNum}/{totalChaptersCount}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!canGoPrevPage}
+                        onClick={handlePrevPageOrChapter}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-rule-soft hover:bg-paper-warm text-[11px] font-semibold text-ink-2 hover:text-ink disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
+                        title="Página o capítulo anterior"
+                      >
+                        <ChevronLeft size={13} />
+                        <span>Ant.</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canGoNextPage}
+                        onClick={handleNextPageOrChapter}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-rule-soft hover:bg-paper-warm text-[11px] font-semibold text-ink-2 hover:text-ink disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
+                        title="Siguiente página o capítulo"
+                      >
+                        <span>Sig.</span>
+                        <ChevronRight size={13} />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Prose interactive */}
@@ -2157,7 +2262,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     </span>
                     <span>
                       Sub-página {currentSubPage} de {totalSubPages} · Cap. {currentChapterNum} de{' '}
-                      {chapterData?.book.totalChapters || 1}
+                      {totalChaptersCount}
                     </span>
                     <span>·</span>
                     <span>
@@ -2169,25 +2274,33 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      disabled={currentSubPage <= 1 && currentChapterNum <= 1}
+                      disabled={!canGoPrevPage}
                       onClick={handlePrevPageOrChapter}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-rule-soft hover:bg-paper-warm hover:border-rule text-xs font-semibold text-ink-2 hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-rule-soft hover:bg-paper-warm hover:border-rule text-xs font-semibold text-ink-2 hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
                     >
                       <ChevronLeft size={14} />
-                      <span>Anterior</span>
+                      <span>
+                        {currentSubPage > 1
+                          ? 'Sub-pág. anterior'
+                          : currentChapterNum > 1
+                          ? `Cap. ${currentChapterNum - 1}`
+                          : 'Anterior'}
+                      </span>
                     </button>
 
                     <button
                       type="button"
-                      disabled={Boolean(
-                        currentSubPage >= totalSubPages &&
-                          chapterData &&
-                          currentChapterNum >= chapterData.book.totalChapters
-                      )}
+                      disabled={!canGoNextPage}
                       onClick={handleNextPageOrChapter}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-rule-soft hover:bg-paper-warm hover:border-rule text-xs font-semibold text-ink-2 hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-prune hover:bg-prune-2 text-white text-xs font-bold shadow-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
                     >
-                      <span>Siguiente</span>
+                      <span>
+                        {currentSubPage < totalSubPages
+                          ? `Siguiente pág. (${currentSubPage + 1}/${totalSubPages})`
+                          : currentChapterNum < totalChaptersCount
+                          ? `Siguiente Cap. (${currentChapterNum + 1}/${totalChaptersCount})`
+                          : 'Fin del libro'}
+                      </span>
                       <ChevronRight size={14} />
                     </button>
                   </div>

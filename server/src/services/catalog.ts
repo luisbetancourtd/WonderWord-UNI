@@ -237,18 +237,150 @@ const CURATED_CATALOG: CatalogBookItem[] = [
     description: 'Klassische deutsche Kinder- und Hausmärchen. Sprachlich klar, rhythmisch und didaktisch ideal für den Wortschatzerwerb frankophoner Germanistik-Studierender.',
     excerpt: "Vor einem großen Walde wohnte ein armer Holzhacker mit seiner Frau und seinen zwei Kindern; das Bübchen hieß Hänsel und das Mädchen Gretel. Er hatte wenig zu beißen und zu brechen...",
   },
+  // Classiques pré-initialisés dans seed.ts avec leurs sources intégrales Gutenberg / DraCor
+  {
+    id: 'dracor:ger:goethe-faust-eine-tragoedie',
+    source: 'DraCor',
+    title: 'Faust : Der Tragödie erster Teil',
+    author: 'Johann Wolfgang von Goethe',
+    language: 'de',
+    cefrLevel: 'C1',
+    year: 1808,
+    genre: 'Klassisches Drama & Tragödie',
+    coverColor: 'prune',
+    coverUrl: 'https://covers.openlibrary.org/b/id/6499459-M.jpg',
+    downloadUrl: 'https://www.gutenberg.org/cache/epub/2229/pg2229.txt.utf-8',
+    description: 'Sommet de la dramaturgie et de la poésie philosophique allemande. Le docteur Faust, désespéré par les limites du savoir humain, conclut un pacte avec Méphistophélès.',
+    excerpt: 'Habe nun, ach! Philosophie, Juristerei und Medizin, und leider auch Theologie durchaus studiert, mit heißem Bemühn. Da steh ich nun, ich armer Tor! Und bin so klug als wie zuvor...',
+  },
+  {
+    id: 'patrimoine:fr:voltaire-candide',
+    source: 'Patrimoine',
+    title: "Candide ou l'Optimisme",
+    author: 'Voltaire',
+    language: 'fr',
+    cefrLevel: 'B2',
+    year: 1759,
+    genre: 'Conte philosophique & Satire',
+    coverColor: 'prune',
+    coverUrl: 'https://covers.openlibrary.org/b/id/12736044-M.jpg',
+    downloadUrl: 'https://www.gutenberg.org/cache/epub/4650/pg4650.txt.utf-8',
+    description: 'Le jeune Candide est chassé du paradisiaque château de Thunder-ten-tronckh et parcourt un monde ravagé par les guerres, les catastrophes et le fanatisme religieux.',
+    excerpt: "Il y avait en Westphalie, dans le château de monsieur le baron de Thunder-ten-tronckh, un jeune garçon à qui la nature avait donné les mœurs les plus douces...",
+  },
+  {
+    id: 'patrimoine:fr:verne-20000-lieues',
+    source: 'Patrimoine',
+    title: 'Vingt Mille Lieues sous les mers',
+    author: 'Jules Verne',
+    language: 'fr',
+    cefrLevel: 'B1',
+    year: 1870,
+    genre: 'Aventure & Science-fiction classique',
+    coverColor: 'bleuet',
+    coverUrl: 'https://covers.openlibrary.org/b/id/6573517-M.jpg',
+    downloadUrl: 'https://www.gutenberg.org/cache/epub/5097/pg5097.txt.utf-8',
+    description: "L'expédition du professeur Aronnax à la poursuite d'un mystérieux monstre marin les mène à bord du Nautilus, le sous-marin révolutionnaire du fascinant Capitaine Nemo.",
+    excerpt: "L'année 1866 fut marquée par un événement bizarre, un phénomène inexpliqué et inexplicable qui n'a certainement été oublié de personne...",
+  },
+  {
+    id: 'patrimoine:fr:verne-80-jours',
+    source: 'Patrimoine',
+    title: 'Le Tour du monde en 80 jours',
+    author: 'Jules Verne',
+    language: 'fr',
+    cefrLevel: 'B1',
+    year: 1872,
+    genre: 'Aventure géographique',
+    coverColor: 'sauge',
+    coverUrl: 'https://covers.openlibrary.org/b/id/6976035-M.jpg',
+    downloadUrl: 'https://www.gutenberg.org/cache/epub/800/pg800.txt.utf-8',
+    description: "Phileas Fogg, gentleman londonien à la ponctualité maniaque, parie vingt mille livres avec ses pairs du Reform Club qu'il fera le tour de la terre en quatre-vingts jours seulement.",
+    excerpt: "En l'année 1872, la maison portant le numéro 7 de Saville-row, Burlington Gardens était habitée par Phileas Fogg, esq., l'un des membres les plus singuliers du Reform Club...",
+  },
+  {
+    id: 'patrimoine:fr:baudelaire-fleurs-du-mal',
+    source: 'Patrimoine',
+    title: 'Les Fleurs du Mal',
+    author: 'Charles Baudelaire',
+    language: 'fr',
+    cefrLevel: 'C1',
+    year: 1857,
+    genre: 'Poésie symboliste',
+    coverColor: 'terre',
+    coverUrl: 'https://covers.openlibrary.org/b/id/8236412-M.jpg',
+    downloadUrl: 'https://www.gutenberg.org/cache/epub/6099/pg6099.txt.utf-8',
+    description: "Chef-d'œuvre de la poésie moderne française explorant la tension entre le Spleen et l'Idéal, la beauté cachée dans la douleur et la mélancolie urbaine.",
+    excerpt: "Souvent, pour s'amuser, les hommes d'équipage prennent des albatros, vastes oiseaux des mers, qui suivent, indolents compagnons de voyage, le navire glissant sur les gouffres amers...",
+  },
+  {
+    id: 'patrimoine:de:kafka-verwandlung',
+    source: 'Patrimoine',
+    title: 'Die Verwandlung',
+    author: 'Franz Kafka',
+    language: 'de',
+    cefrLevel: 'B1',
+    year: 1915,
+    genre: 'Erzählung & Absurde Literatur',
+    coverColor: 'terre',
+    coverUrl: 'https://covers.openlibrary.org/b/id/12820198-M.jpg',
+    downloadUrl: 'https://www.gutenberg.org/cache/epub/22367/pg22367.txt.utf-8',
+    description: 'Gregor Samsa, commis voyageur dévoué à sa famille, se réveille un matin métamorphosé en un monstrueux insecte.',
+    excerpt: 'Als Gregor Samsa eines Morgens aus unruhigen Träumen erwachte, fand er sich in seinem Bett zu einem ungeheuren Ungeziefer verwandelt...',
+  },
+  {
+    id: 'patrimoine:de:grimm-rotkaeppchen',
+    source: 'Patrimoine',
+    title: 'Kinder- und Hausmärchen (Rotkäppchen)',
+    author: 'Brüder Grimm',
+    language: 'de',
+    cefrLevel: 'B1',
+    year: 1812,
+    genre: 'Volksmärchen',
+    coverColor: 'sauge',
+    coverUrl: 'https://covers.openlibrary.org/b/id/8236293-M.jpg',
+    downloadUrl: 'https://www.gutenberg.org/cache/epub/77905/pg77905.txt.utf-8',
+    description: 'Le recueil fondamental des contes populaires allemands collectés par Jacob et Wilhelm Grimm.',
+    excerpt: 'Es war einmal eine kleine süße Dirne, die hatte jedermann lieb, der sie nur ansah, am allerliebsten aber ihre Großmutter...',
+  },
 ];
+
+const SLUG_TO_CURATED_ID: Record<string, string> = {
+  'faust-goethe': 'dracor:ger:goethe-faust-eine-tragoedie',
+  candide: 'patrimoine:fr:voltaire-candide',
+  'vingt-mille-lieues': 'patrimoine:fr:verne-20000-lieues',
+  'tour-du-monde': 'patrimoine:fr:verne-80-jours',
+  'fleurs-du-mal': 'patrimoine:fr:baudelaire-fleurs-du-mal',
+  'die-verwandlung': 'patrimoine:de:kafka-verwandlung',
+  'grimms-maerchen': 'patrimoine:de:grimm-rotkaeppchen',
+};
+
+function normalizeCatalogTitleKey(str?: string): string {
+  return (str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
 
 /**
  * Retourne l'entrée patrimoniale correspondante pour résoudre son URL source lors d'une ré-importation.
  */
-export function findCuratedCatalogEntry(title?: string, id?: string): CatalogBookItem | undefined {
-  const normalizedTitle = (title || '').toLowerCase().trim();
-  return CURATED_CATALOG.find(
-    (entry) =>
-      (id && entry.id === id) ||
-      (normalizedTitle && entry.title.toLowerCase().trim() === normalizedTitle)
-  );
+export function findCuratedCatalogEntry(title?: string, idOrSlug?: string): CatalogBookItem | undefined {
+  const mappedId = idOrSlug && SLUG_TO_CURATED_ID[idOrSlug] ? SLUG_TO_CURATED_ID[idOrSlug] : idOrSlug;
+  const cleanSlugPrefix = (idOrSlug || '').replace(/-\d{4}$/, '');
+  const mappedPrefixId = SLUG_TO_CURATED_ID[cleanSlugPrefix];
+  const normTitle = normalizeCatalogTitleKey(title);
+
+  return CURATED_CATALOG.find((entry) => {
+    if (mappedId && entry.id === mappedId) return true;
+    if (mappedPrefixId && entry.id === mappedPrefixId) return true;
+    const entryNorm = normalizeCatalogTitleKey(entry.title);
+    if (normTitle && entryNorm === normTitle) return true;
+    if (normTitle && normTitle.startsWith('faust') && entryNorm.startsWith('faust')) return true;
+    return false;
+  });
 }
 
 async function getDracorCorpusDramas(corpus: string): Promise<any[]> {
@@ -498,12 +630,31 @@ export async function fetchAndSanitizeBookContent(item: {
     const parts = item.id.split(':');
     const corpus = parts[1];
     const playName = parts[2];
-    const resp = await fetch(`https://dracor.org/api/corpora/${corpus}/play/${playName}/spoken-text`, {
-      headers: { 'User-Agent': 'WonderWord-UNI-Paris8/1.0' },
-    });
-    if (!resp.ok) throw new Error('Impossible de télécharger la pièce depuis DraCor.');
-    rawText = await resp.text();
-  } else if (item.id.startsWith('gutenberg:') || item.downloadUrl) {
+    try {
+      const controller = new AbortController();
+      const tid = setTimeout(() => controller.abort(), 8000);
+      const resp = await fetch(`https://dracor.org/api/corpora/${corpus}/play/${playName}/spoken-text`, {
+        headers: { 'User-Agent': 'WonderWord-UNI-Paris8/1.0' },
+        signal: controller.signal,
+      });
+      if (resp.ok) {
+        const text = await resp.text();
+        clearTimeout(tid);
+        if (text && text.length > 500 && !/<html|<!doctype html/i.test(text.slice(0, 300))) {
+          rawText = text;
+        }
+      } else {
+        clearTimeout(tid);
+      }
+    } catch {
+      // Fallback vers downloadUrl si disponible
+    }
+    if (!rawText && !item.downloadUrl) {
+      throw new Error('Impossible de télécharger la pièce depuis DraCor.');
+    }
+  }
+
+  if (!rawText && (item.id.startsWith('gutenberg:') || item.downloadUrl)) {
     // Extraire l'identifiant numérique Gutenberg (fonctionne pour gutenberg:ID et patrimoine:* avec downloadUrl)
     const idMatch =
       item.id.match(/gutenberg:(\d+)/i) ||
@@ -536,13 +687,15 @@ export async function fetchAndSanitizeBookContent(item: {
           headers: { 'User-Agent': 'WonderWord-UNI-Paris8/1.0' },
           signal: controller.signal,
         });
-        clearTimeout(tid);
         if (resp.ok) {
           const text = await resp.text();
-          if (text && text.length > 500) {
+          clearTimeout(tid);
+          if (text && text.length > 500 && !/<html|<!doctype html/i.test(text.slice(0, 300))) {
             rawText = text;
             break;
           }
+        } else {
+          clearTimeout(tid);
         }
       } catch {
         // Essayer l'URL suivante
@@ -566,7 +719,7 @@ export async function fetchAndSanitizeBookContent(item: {
     if (endMatch && endMatch.index !== undefined) {
       rawText = rawText.slice(0, endMatch.index);
     }
-  } else {
+  } else if (!rawText) {
     throw new Error("Source textuelle introuvable pour l'importation.");
   }
 

@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { seedCorpusLexicon } from './services/corpusLexicon.js';
+import { findCuratedCatalogEntry, fetchAndSanitizeBookContent } from './services/catalog.js';
 
 const prisma = new PrismaClient();
 
@@ -403,6 +404,67 @@ async function main() {
       },
     },
   });
+
+  // Auto-enrichissement des classiques pré-semés qui n'auraient encore qu'un seul chapitre court
+  const singleChapterSeeded = await prisma.book.findMany({
+    where: {
+      totalChapters: { lte: 1 },
+      slug: {
+        in: [
+          'faust-goethe',
+          'candide',
+          'vingt-mille-lieues',
+          'tour-du-monde',
+          'fleurs-du-mal',
+          'die-verwandlung',
+          'grimms-maerchen',
+        ],
+      },
+    },
+  });
+
+  await Promise.allSettled(
+    singleChapterSeeded.map(async (sb) => {
+      const curated = findCuratedCatalogEntry(sb.title, sb.slug);
+      if (!curated) return;
+      try {
+        const content = await fetchAndSanitizeBookContent({
+          id: curated.id,
+          source: curated.source,
+          title: sb.title,
+          author: sb.author,
+          language: sb.language,
+          genre: sb.genre,
+          year: sb.year,
+          downloadUrl: curated.downloadUrl,
+        });
+        if (content.chapters.length > 1) {
+          const totalWords = content.chapters.reduce((sum, ch) => sum + ch.wordCount, 0);
+          await prisma.chapter.deleteMany({ where: { bookId: sb.id } });
+          await prisma.book.update({
+            where: { id: sb.id },
+            data: {
+              totalChapters: content.chapters.length,
+              totalWords,
+              chapters: {
+                create: content.chapters.map((ch) => ({
+                  number: ch.number,
+                  title: ch.title,
+                  contentHtml: ch.contentHtml,
+                  wordCount: ch.wordCount,
+                })),
+              },
+            },
+          });
+          console.log(
+            `📖 Texte intégral chargé pour « ${sb.title} » (${content.chapters.length} chapitres, ${totalWords} mots).`
+          );
+        }
+      } catch (err) {
+        console.warn(`⚠️ Enrichissement différé pour « ${sb.title} »:`, err);
+      }
+    })
+  );
 
   const insertedCorpus = await seedCorpusLexicon(prisma);
   console.log(`✅ Catalogue alimenté (8 chefs-d'œuvre B1–C1) + CorpusLexicon B1–C2 (${insertedCorpus} nouveaux lemmes).`);

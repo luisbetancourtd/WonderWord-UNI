@@ -10,6 +10,120 @@ import { analyzeLiteraryWord, SupportedLanguage } from '../services/linguistics.
 import { seedCorpusLexicon } from '../services/corpusLexicon.js';
 
 export default async function bookRoutes(server: FastifyInstance) {
+  /**
+   * Auto-réparation d'un ouvrage en base s'il ne contient qu'un court extrait (ex: 1 seul chapitre issu du seed initial)
+   * ou un texte tronqué, en téléchargeant l'intégralité de l'œuvre depuis DraCor / Project Gutenberg.
+   */
+  async function healBookChaptersIfTruncated(
+    book: any,
+    hint?: {
+      id?: string;
+      source?: string;
+      downloadUrl?: string;
+      coverUrl?: string;
+      genre?: string;
+      year?: number;
+    }
+  ) {
+    if (!book) return book;
+
+    const curatedMatch =
+      findCuratedCatalogEntry(book.title, hint?.id) ||
+      findCuratedCatalogEntry(book.title, book.slug) ||
+      findCuratedCatalogEntry(book.title, book.id);
+
+    const resolvedSourceId =
+      (hint?.id && (hint.id.startsWith('dracor:') || hint.id.startsWith('gutenberg:')))
+        ? hint.id
+        : curatedMatch?.id || hint?.id || book.slug || '';
+    const resolvedSource = curatedMatch?.source || hint?.source || 'Patrimoine';
+    const resolvedDownloadUrl = hint?.downloadUrl || curatedMatch?.downloadUrl;
+
+    const canRefetchSource =
+      Boolean(resolvedDownloadUrl) ||
+      resolvedSourceId.startsWith('dracor:') ||
+      resolvedSourceId.startsWith('gutenberg:');
+
+    if (!canRefetchSource) return book;
+
+    let hasLegacyDefect = false;
+    let actualChapter1Words = book.totalWords || 0;
+    if (book.totalChapters <= 1) {
+      const ch1 = await server.prisma.chapter.findFirst({
+        where: { bookId: book.id, number: 1 },
+        select: { contentHtml: true, wordCount: true },
+      });
+      const sample = ch1?.contentHtml || '';
+      const plainWords = sample
+        .replace(/<[^>]*>/g, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean).length;
+      actualChapter1Words = plainWords || ch1?.wordCount || 0;
+      hasLegacyDefect =
+        plainWords < 450 ||
+        /Life and Letters of Thomas Henry Huxley|Mornings in the College Chapel|eBook of The Robbers|Household Tales by Brothers Grimm/i.test(
+          sample
+        ) ||
+        /&quot;|&#0*39;/.test(sample);
+    }
+
+    const needsRefresh =
+      book.totalWords <= 1800 ||
+      book.totalChapters <= 1 ||
+      actualChapter1Words < 450 ||
+      (book.totalChapters === 30 && book.totalWords > 60000) ||
+      hasLegacyDefect;
+
+    if (!needsRefresh) return book;
+
+    try {
+      const content = await fetchAndSanitizeBookContent({
+        id: resolvedSourceId,
+        source: resolvedSource,
+        title: book.title,
+        author: book.author,
+        language: book.language === 'de' ? 'de' : 'fr',
+        genre: hint?.genre || book.genre,
+        year: hint?.year || book.year,
+        downloadUrl: resolvedDownloadUrl,
+      });
+
+      if (!content.chapters || content.chapters.length === 0) return book;
+
+      const totalWords = content.chapters.reduce((sum, ch) => sum + ch.wordCount, 0);
+      await server.prisma.chapter.deleteMany({ where: { bookId: book.id } });
+      const updatedBook = await server.prisma.book.update({
+        where: { id: book.id },
+        data: {
+          cefrLevel: content.computedCefrLevel,
+          publisher: `${resolvedSource} (Édition Numérique Intégrale)`,
+          totalChapters: content.chapters.length,
+          totalWords,
+          ...(hint?.coverUrl && !book.coverImage && { coverImage: hint.coverUrl }),
+          chapters: {
+            create: content.chapters.map((ch) => ({
+              number: ch.number,
+              title: ch.title,
+              contentHtml: ch.contentHtml,
+              wordCount: ch.wordCount,
+            })),
+          },
+        },
+        include: {
+          chapters: {
+            select: { id: true, number: true, title: true, wordCount: true },
+            orderBy: { number: 'asc' },
+          },
+        },
+      });
+      return updatedBook;
+    } catch (err) {
+      console.warn(`Impossible de rafraîchir le texte intégral pour « ${book.title} »:`, err);
+      return book;
+    }
+  }
+
   // 1. Lister tous les livres du catalogue avec filtres de recherche et niveau CECR
   server.get('/', async (request) => {
     const { search, level, lang } = request.query as { search?: string; level?: string; lang?: string };
@@ -378,78 +492,22 @@ export default async function bookRoutes(server: FastifyInstance) {
 
     // Résoudre la source canonique (utile si l'ouvrage vient déjà de la base locale sans downloadUrl)
     const curatedMatch = findCuratedCatalogEntry(title, id);
-    const resolvedSourceId = curatedMatch?.id || id || '';
+    const resolvedSourceId =
+      (id && (id.startsWith('dracor:') || id.startsWith('gutenberg:')))
+        ? id
+        : curatedMatch?.id || id || '';
     const resolvedSource = curatedMatch?.source || source || 'Catalogue Public';
-    const resolvedDownloadUrl = curatedMatch?.downloadUrl || downloadUrl;
+    const resolvedDownloadUrl = downloadUrl || curatedMatch?.downloadUrl;
 
-    // Si un livre importé précédemment a un texte cassé, tronqué, un plafond à 30 chapitres ou des entités brutes, le rafraîchir
-    let hasLegacyDefect = false;
     if (book) {
-      const ch1 = await server.prisma.chapter.findFirst({
-        where: { bookId: book.id, number: 1 },
-        select: { contentHtml: true },
+      book = await healBookChaptersIfTruncated(book, {
+        id: resolvedSourceId,
+        source: resolvedSource,
+        downloadUrl: resolvedDownloadUrl,
+        coverUrl,
+        genre,
+        year,
       });
-      const sample = ch1?.contentHtml || '';
-      hasLegacyDefect =
-        /Life and Letters of Thomas Henry Huxley|Mornings in the College Chapel|eBook of The Robbers|Household Tales by Brothers Grimm/i.test(
-          sample
-        ) || /&quot;|&#0*39;/.test(sample);
-    }
-
-    const canRefetchSource =
-      Boolean(resolvedDownloadUrl) ||
-      resolvedSourceId.startsWith('dracor:') ||
-      resolvedSourceId.startsWith('gutenberg:');
-
-    const needsRefresh =
-      book &&
-      (book.totalWords <= 160 ||
-        (book.totalChapters === 1 && book.totalWords > 2500) ||
-        (book.totalChapters === 30 && book.totalWords > 60000) ||
-        hasLegacyDefect) &&
-      canRefetchSource;
-
-    if (book && needsRefresh) {
-      try {
-        const content = await fetchAndSanitizeBookContent({
-          id: resolvedSourceId,
-          source: resolvedSource,
-          title,
-          author,
-          language: language === 'de' ? 'de' : 'fr',
-          genre,
-          year,
-          downloadUrl: resolvedDownloadUrl,
-        });
-        const totalWords = content.chapters.reduce((sum, ch) => sum + ch.wordCount, 0);
-        await server.prisma.chapter.deleteMany({ where: { bookId: book.id } });
-        book = await server.prisma.book.update({
-          where: { id: book.id },
-          data: {
-            cefrLevel: content.computedCefrLevel,
-            publisher: `${resolvedSource} (Édition Numérique Libre)`,
-            totalChapters: content.chapters.length,
-            totalWords,
-            ...(coverUrl && !book.coverImage && { coverImage: coverUrl }),
-            chapters: {
-              create: content.chapters.map((ch) => ({
-                number: ch.number,
-                title: ch.title,
-                contentHtml: ch.contentHtml,
-                wordCount: ch.wordCount,
-              })),
-            },
-          },
-          include: {
-            chapters: {
-              select: { id: true, number: true, title: true, wordCount: true },
-              orderBy: { number: 'asc' },
-            },
-          },
-        });
-      } catch (err) {
-        console.warn('Impossible de rafraîchir le texte complet:', err);
-      }
     }
 
     if (!book) {
@@ -753,7 +811,7 @@ export default async function bookRoutes(server: FastifyInstance) {
   server.get('/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
 
-    const book = await server.prisma.book.findFirst({
+    let book = await server.prisma.book.findFirst({
       where: {
         OR: [{ id }, { slug: id }],
       },
@@ -770,6 +828,8 @@ export default async function bookRoutes(server: FastifyInstance) {
       return reply.status(404).send({ message: 'Livre introuvable' });
     }
 
+    book = await healBookChaptersIfTruncated(book);
+
     return book;
   });
 
@@ -778,7 +838,7 @@ export default async function bookRoutes(server: FastifyInstance) {
     const { id, number } = request.params as { id: string; number: string };
     const chapterNumber = parseInt(number, 10);
 
-    const book = await server.prisma.book.findFirst({
+    let book = await server.prisma.book.findFirst({
       where: {
         OR: [{ id }, { slug: id }],
       },
@@ -800,6 +860,8 @@ export default async function bookRoutes(server: FastifyInstance) {
     if (!book) {
       return reply.status(404).send({ message: 'Livre introuvable' });
     }
+
+    book = await healBookChaptersIfTruncated(book);
 
     const chapter = await server.prisma.chapter.findUnique({
       where: {
