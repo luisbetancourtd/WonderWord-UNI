@@ -329,13 +329,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             Bibliothèque Littéraire
           </h1>
           <p className="text-sm text-ink-2 mt-2 max-w-xl">
-            Corpus d'œuvres patrimoniales francophones et germanophones annotées pour la lecture critique, l'enrichissement lexical et l'analyse acoustique.
+            Explorez des classiques en français et en allemand prêts à lire, écouter et annoter à votre rythme.
           </p>
         </div>
 
         {/* Barre de recherche unifiée */}
         <form onSubmit={handleSearchSubmit} className="relative w-full md:w-80">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-terre/50" />
+          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3" />
           <input
             type="text"
             placeholder={
@@ -345,7 +345,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-paper border border-rule rounded-full py-2.5 pl-10 pr-9 text-xs text-ink focus:outline-none focus:border-prune/50 focus:ring-1 focus:ring-prune/50 shadow-sm"
+            className="w-full bg-paper border border-rule rounded-full py-2.5 pl-10 pr-9 text-xs text-ink focus:outline-none focus:border-prune shadow-sm"
           />
           {searchQuery && (
             <button
@@ -453,19 +453,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </div>
           ) : books.length === 0 ? (
             <div className="py-20 text-center space-y-4 bg-paper border border-rule rounded-2xl p-8">
-              <BookOpen size={36} className="text-terre/40 mx-auto" />
+              <BookOpen size={36} className="text-sauge mx-auto" />
               <h3 className="font-serif text-xl text-ink">
-                Votre bibliothèque personnelle (« Mes Livres ») est vide
+                Votre bibliothèque personnelle est encore vide
               </h3>
-              <p className="text-xs text-ink-2 max-w-md mx-auto">
-                Vous n’avez encore ajouté aucun livre à votre collection personnelle. Explorez le catalogue public dans l’onglet « Découvrir (+70 000 Ouvrages) » pour choisir et importer vos premiers livres.
+              <p className="text-xs text-ink-2 max-w-md mx-auto leading-relaxed">
+                Vous n’avez pas encore ajouté de livre. Ouvrez l’onglet « Découvrir » pour importer gratuitement vos premiers classiques en français ou en allemand.
               </p>
               <button
                 type="button"
                 onClick={() => setActiveTab('discover')}
-                className="bg-sauge hover:bg-sauge-2 text-white text-xs font-bold uppercase tracking-wider px-6 py-2.5 rounded-full shadow-sm"
+                className="bg-sauge hover:bg-sauge-2 text-white text-xs font-bold uppercase tracking-wider px-6 py-2.5 rounded-full shadow-sm cursor-pointer"
               >
-                Explorer le Catalogue Public
+                Découvrir des livres gratuits
               </button>
             </div>
           ) : (

@@ -1192,10 +1192,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         return next;
       });
       onStatsChange?.();
-      showToast(`« ${selectedWord.word} » ajouté à votre paquet FSRS (1:1) !`);
+      showToast(`« ${selectedWord.word} » ajouté à vos cartes de révision !`);
     } catch (err) {
       console.error('Erreur sauvegarde FSRS:', err);
-      showToast('Erreur lors de la sauvegarde dans les cartes FSRS.');
+      showToast('Erreur lors de l’ajout à vos cartes.');
     } finally {
       setSavingFsrs(false);
     }
@@ -1881,14 +1881,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               setActiveDrawer('none');
               setReaderMode('study');
             }}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all ${
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
               readerMode === 'study'
                 ? 'bg-paper text-prune shadow-md'
                 : 'text-ink-2 hover:text-ink'
             }`}
           >
             <Edit3 size={14} />
-            <span>1. Studio &amp; Atelier (/reader)</span>
+            <span>1. Studio &amp; Atelier</span>
           </button>
           <button
             type="button"
@@ -1896,14 +1896,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               setActiveDrawer('none');
               setReaderMode('book');
             }}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all ${
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
               readerMode === 'book'
                 ? 'bg-paper text-prune shadow-md'
                 : 'text-ink-2 hover:text-ink'
             }`}
           >
             <BookOpen size={14} />
-            <span>2. Lecteur d’Ouvrage (/reader/1)</span>
+            <span>2. Lecteur d’Ouvrage</span>
           </button>
         </div>
       </div>
@@ -2011,7 +2011,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   )}
 
                   <label className="flex items-center gap-2 cursor-pointer select-none">
-                    <span className="text-[11.5px] font-bold text-ink">Afficher API</span>
+                    <span className="text-[11.5px] font-bold text-ink">Prononciation (API)</span>
                     <button
                       type="button"
                       role="switch"
@@ -2140,7 +2140,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 type="button"
                 disabled={isSavingStudyBook}
                 onClick={() => handleSaveStudyToLibrary(true)}
-                title="Enregistrer ce texte et l’ouvrir dans le Lecteur d’Ouvrage complet (/reader/1)"
+                title="Enregistrer ce texte et l’ouvrir dans le Lecteur d’Ouvrage"
                 className="bg-paper-2 hover:bg-sauge hover:text-white border border-rule text-ink rounded-full py-3 px-4 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors shadow-sm disabled:opacity-60"
               >
                 <ExternalLink size={15} />
@@ -2156,7 +2156,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               <div className="border-b border-rule-soft pb-4 mb-6">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[9.5px] uppercase tracking-[0.16em] font-extrabold text-sauge">
-                    Aperçu sur Papier Pressé Aquarelle
+                    Aperçu de lecture en direct
                   </span>
                   <span className="text-[9.5px] font-extrabold bg-sauge-wash text-sauge px-2.5 py-0.5 rounded-full">
                     {langLabelMap[studyLang]}
@@ -2166,14 +2166,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   {studyTitle || 'Texte sans titre'}
                 </h2>
                 <p className="text-[12.5px] text-ink-3 m-0">
-                  {studyAuthor ? `Par ${studyAuthor}` : 'Auteur inconnu'}
+                  {studyAuthor ? `Par ${studyAuthor}` : 'Auteur non renseigné'}
                 </p>
               </div>
 
               {/* Contenu rendu en direct avec Phonétique Ruby & Liaisons */}
               {studyParagraphs.length === 0 ? (
                 <p className="text-ink-3 italic text-center py-16 font-serif text-base">
-                  L’aperçu sur papier est vide. Collez ou saisissez un texte à gauche pour le formater phonétiquement en temps réel.
+                  Votre page est prête. Collez ou écrivez un texte à gauche pour afficher sa prononciation en direct.
                 </p>
               ) : (
                 <div
@@ -2193,7 +2193,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             {/* Pied de l'aperçu en temps réel */}
             <div className="mt-9 pt-4 border-t border-rule-soft flex items-center justify-between gap-3 text-[11.5px] text-ink-3 flex-wrap">
               <span>
-                Cliquez sur n’importe quel mot pour inspecter sa phonétique et l’ajouter au paquet FSRS
+                Cliquez sur un mot pour voir son explication, l’écouter ou l’ajouter à vos cartes
               </span>
               <div className="flex items-center gap-2 flex-wrap">
                 <select
@@ -2368,7 +2368,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               )}
             </div>
 
-            {/* Centre : Sélecteur Corpus A1-C2 & Seuil FSRS */}
+            {/* Centre : Sélecteur Corpus A1-C2 & Densité phonétique */}
             <div className="flex items-center gap-2 flex-wrap justify-center">
               <button
                 type="button"
@@ -2378,26 +2378,34 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     ? 'bg-prune-wash text-prune border-prune'
                     : 'bg-paper-warm text-ink-2 border-rule hover:text-ink'
                 }`}
-                title="Basculer entre le surlignage des mots fréquents du corpus échantillon A1–C2 (non appris) et tout le texte cliquable"
+                title="Basculer entre le soulignement des mots clés par niveau (A1–C2) et le clic libre sur tous les mots"
               >
                 <Sparkles size={12} />
                 <span>
                   {corpusOnlyClickable
-                    ? `Corpus Échantillon A1–C2 (${masteredWords.size} apprises)`
-                    : 'Mode Libre (tout cliquable)'}
+                    ? `Mots clés A1–C2 (${masteredWords.size} appris)`
+                    : 'Mode libre (tout cliquable)'}
                 </span>
               </button>
 
               <div className="flex items-center gap-2 bg-paper-warm px-3.5 py-1 rounded-full border border-rule">
                 <SlidersHorizontal size={13} className="text-sauge" />
-                <span className="text-[11px] font-bold text-ink-2">Filtre FSRS :</span>
+                <span className="text-[11px] font-bold text-ink-2">Aides API :</span>
                 <button
                   type="button"
                   onClick={handleCycleFsrsThreshold}
                   className="bg-sauge hover:bg-sauge-2 text-white rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold transition-colors cursor-pointer"
-                  title="Alterner la densité de gloses phonétiques selon la rétention FSRS"
+                  title="Régler le nombre de prononciations affichées au-dessus des mots"
                 >
-                  {fsrsThreshold === 0 ? 'API Masqué' : `Rétention < ${fsrsThreshold}%`}
+                  {fsrsThreshold === 0
+                    ? 'Masquées'
+                    : fsrsThreshold === 80
+                    ? 'Légères'
+                    : fsrsThreshold === 90
+                    ? 'Standard'
+                    : fsrsThreshold === 95
+                    ? 'Fréquentes'
+                    : 'Maximales'}
                 </button>
               </div>
 
@@ -2458,9 +2466,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             <div className="flex items-center gap-1.5 flex-wrap">
               <span
                 className="text-[10px] uppercase tracking-wider font-extrabold text-ink-3 mr-1"
-                title="Corpus échantillon de démonstration (~2 810 lemmes FR/DE indexés en base + classificateur morphologique), conçu pour évoluer vers un corpus fréquentiel complet de +10 000 lemmes/langue (Lexique3 / DeReWo)."
+                title="Échantillon lexical gradué (~2 810 lemmes FR/DE en base + analyseur grammatical)"
               >
-                Page {currentSubPage}/{totalSubPages} · Corpus Échantillon ({bookLang.toUpperCase()}) :
+                Page {currentSubPage}/{totalSubPages} · Niveau des mots ({bookLang.toUpperCase()}) :
               </span>
               {(
                 [
@@ -3071,13 +3079,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowTranslationRescue((prev) => !prev)}
-                      className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-ink-3 hover:text-prune transition-colors"
+                      className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-ink-3 hover:text-prune transition-colors cursor-pointer"
                     >
                       <Eye size={12} />
                       <span>
                         {showTranslationRescue
                           ? 'Masquer la traduction'
-                          : 'Afficher la traduction (secours)'}
+                          : 'Voir la traduction'}
                       </span>
                     </button>
                     {showTranslationRescue && (
@@ -3096,7 +3104,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               type="button"
               disabled={savingFsrs || savedToFsrs}
               onClick={handleAddWordToFsrs}
-              className={`w-full rounded-full py-2.5 px-4 text-[11px] font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5 ${
+              className={`w-full rounded-full py-2.5 px-4 text-[11px] font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
                 savedToFsrs
                   ? 'bg-sauge-wash text-sauge cursor-default'
                   : 'bg-sauge hover:bg-sauge-2 text-white shadow-sm'
@@ -3105,10 +3113,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               {savedToFsrs ? <Check size={13} /> : <Sparkles size={13} />}
               <span>
                 {savedToFsrs
-                  ? 'Enregistré dans le paquet FSRS (1:1)'
+                  ? 'Ajouté à mes cartes'
                   : savingFsrs
                   ? 'Enregistrement…'
-                  : 'Ajouter au paquet FSRS (1:1)'}
+                  : 'Ajouter à mes cartes'}
               </span>
             </button>
 
@@ -3116,19 +3124,19 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               type="button"
               disabled={savingFsrs}
               onClick={handleMarkWordMastered}
-              className="w-full rounded-full py-2 px-4 text-[11px] font-bold border border-sauge bg-sauge-wash hover:bg-sauge hover:text-white text-sauge transition-colors flex items-center justify-center gap-1.5"
-              title="Marque ce mot comme appris pour qu’il ne soit plus cliquable dans les prochains chapitres et livres"
+              className="w-full rounded-full py-2 px-4 text-[11px] font-bold border border-sauge bg-sauge-wash hover:bg-sauge hover:text-white text-sauge transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              title="Ce mot ne sera plus souligné dans vos prochains chapitres et livres"
             >
               <Check size={13} />
-              <span>Marquer apprise (masquer partout)</span>
+              <span>Déjà connu (ne plus souligner)</span>
             </button>
 
             <button
               type="button"
               onClick={handleSendToShadowing}
-              className="w-full bg-paper-2 hover:bg-paper-warm border border-rule text-ink rounded-full py-2 px-4 text-[11px] font-semibold transition-colors"
+              className="w-full bg-paper-2 hover:bg-paper-warm border border-rule text-ink rounded-full py-2 px-4 text-[11px] font-semibold transition-colors cursor-pointer"
             >
-              Pratiquer en Shadowing
+              Répéter à l’oral (Shadowing)
             </button>
           </div>
         </div>

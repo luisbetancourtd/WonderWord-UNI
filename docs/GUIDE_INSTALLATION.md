@@ -1,139 +1,150 @@
-# Guide d’Installation & de Déploiement — WonderWord-UNI
+# Guide d’Installation — WonderWord-UNI
 
-Ce guide couvre le lancement rapide en **1 commande avec Docker Compose**, l’installation en **développement local séparé** (Frontend, Backend Node, PostgreSQL et Microservice Python/Praat), ainsi que le **déploiement en production** avec Nginx, SSL et GitHub Actions.
+Ce guide explique pas à pas comment installer et lancer **WonderWord-UNI** sur votre ordinateur (en 2 commandes avec Docker, ou service par service pour développer), ainsi que son fonctionnement sur serveur de production.
 
 ---
 
-## 1. Prérequis
+## 1. De quoi avez-vous besoin ?
 
-### Pour le lancement rapide via Docker (Recommandé)
-- **Git** (`>= 2.30`)
-- **Docker Desktop** (Windows / macOS) ou **Docker Engine + Docker Compose v2** (Linux)
-- Au moins **2 Go de RAM** libre et **3 Go d’espace disque** (images Node 24 Alpine, PostgreSQL 17 Alpine et Python 3.12 Slim avec Praat/ffmpeg/espeak-ng).
+### Option recommandée : avec Docker (le plus simple)
+Vous n’avez pas besoin d’installer Node.js, PostgreSQL ou Python sur votre machine : Docker s’occupe de tout.
+- **Git**
+- **Docker Desktop** (sur Windows ou macOS) ou **Docker Engine + Docker Compose** (sur Linux)
+- Environ **2 Go de mémoire vive (RAM)** disponible et **3 Go d’espace disque**.
 
-### Clés API optionnelles mais recommandées (fichier `.env` à la racine)
+### Clés API (optionnelles mais conseillées)
+L’application peut fonctionner **sans aucune clé externe** (elle utilise alors automatiquement la synthèse vocale du navigateur et `espeak-ng` pour la phonétique).
+
+Pour activer les **voix haute définition Gemini** et la **reconnaissance vocale précise** dans le Studio de Shadowing, créez un fichier `.env` à la racine du projet :
+
 ```env
-# Clé Google AI Studio (active les voix neuronales HD Gemini TTS et la transcription ASR du Shadowing)
-# Sans cette clé, l'application fonctionne intégralement avec bascule automatique sur Web Speech API et espeak-ng !
+# Clé Google AI Studio (voix HD + transcription vocale du Shadowing)
 GEMINI_API_KEY=votre_cle_google_ai_studio
 
-# Clé Resend (envoi d'e-mails transactionnels de vérification et mot de passe oublié)
+# Clé Resend (optionnelle : envoi réel des e-mails de confirmation et de mot de passe oublié)
 RESEND_API_KEY=re_votre_cle_resend
 
-# Secret de signature JWT
+# Clé secrète pour signer les sessions utilisateurs (JWT)
 JWT_SECRET=changez-ce-secret-en-production
 ```
 
+> Astuce : si `RESEND_API_KEY` n’est pas renseignée en local, l’application affiche directement un bouton pratique à l’écran pour valider votre compte ou réinitialiser votre mot de passe sans bloquer vos tests.
+
 ---
 
-## 2. Lancement Complet avec Docker Compose (2 Commandes)
+## 2. Démarrer tout le projet en 2 commandes (Docker)
+
+Ouvrez un terminal et lancez :
 
 ```bash
-# 1. Cloner le dépôt et se placer à la racine
+# 1. Télécharger le projet
 git clone https://github.com/luisbetancourtd/WonderWord-UNI.git
 cd WonderWord-UNI
 
-# (Optionnel) Créer un fichier .env avec votre GEMINI_API_KEY
-# echo "GEMINI_API_KEY=..." > .env
-
-# 2. Construire et démarrer les 4 conteneurs en arrière-plan
+# 2. Construire et démarrer les 4 services en arrière-plan
 docker compose up -d --build
 ```
 
-### Que se passe-t-il automatiquement au démarrage ?
-1. **`wonderword-postgres`** démarre PostgreSQL 17 et valide son `healthcheck` (`pg_isready`).
-2. **`wonderword-phonetics`** démarre le laboratoire FastAPI / Praat (`parselmouth` + `espeak-ng` + `ffmpeg`) sur le réseau interne (`8001`).
-3. **`wonderword-server`** exécute `server/docker-entrypoint.sh` :
-   - synchronise le schéma Prisma (`npx prisma db push`),
-   - alimente le catalogue patrimonial initial et les **2 810 lemmes A1–C2** franco-allemands (`src/seed.ts`),
-   - lance l’API Fastify sur le port `5000`.
-4. **`wonderword-client`** compile la SPA React/Vite et la sert via Nginx sur le port `3000`.
+### Que fait cette commande automatiquement ?
+1. **`wonderword-postgres`** lance la base de données PostgreSQL 17.
+2. **`wonderword-phonetics`** démarre le service Python / Praat d’analyse de la voix (port interne `8001`).
+3. **`wonderword-server`** crée automatiquement les tables de la base de données, charge le catalogue de départ ainsi que les **2 810 mots fréquents français et allemands (A1–C2)**, puis ouvre l’API sur le port `5000`.
+4. **`wonderword-client`** compile l’interface React et la rend accessible sur le port `3000`.
 
-### Vérification des services locaux
-- **Application Web :** [http://localhost:3000](http://localhost:3000)
-- **Santé API Node :** [http://localhost:5000/api/health](http://localhost:5000/api/health)
-- **Santé Laboratoire Praat :** [http://localhost:5000/api/phonetics/health](http://localhost:5000/api/phonetics/health)
-- **Statut Voix HD Gemini :** [http://localhost:5000/api/tts/status](http://localhost:5000/api/tts/status)
+### Ouvrir et vérifier l’application
+Une fois le démarrage terminé (comptez environ 30 à 60 secondes la première fois) :
+- **Application complète :** [http://localhost:3000](http://localhost:3000)
+- **État du serveur API :** [http://localhost:5000/api/health](http://localhost:5000/api/health)
+- **État du moteur Praat :** [http://localhost:5000/api/phonetics/health](http://localhost:5000/api/phonetics/health)
+- **État des voix HD :** [http://localhost:5000/api/tts/status](http://localhost:5000/api/tts/status)
 
-Pour arrêter les conteneurs :
+Pour tout arrêter proprement (sans perdre vos livres ni vos cartes) :
 ```bash
 docker compose down
 ```
 
 ---
 
-## 3. Installation en Développement Local (Sans Docker)
+## 3. Installer sans Docker (pour modifier le code en direct)
 
-Si vous souhaitez développer et modifier le code à chaud (*hot-reload*) :
+Si vous souhaitez modifier l’interface ou le serveur avec rechargement instantané :
 
-### Prérequis locaux
-- **Node.js** `>= 22` et `npm`
-- **PostgreSQL** `>= 15` (base `wonderword` accessible via `DATABASE_URL`)
+### Logiciels requis
+- **Node.js** `22` ou supérieur (avec `npm`)
+- **PostgreSQL** `15` ou supérieur (une base nommée `wonderword` qui tourne en local)
 - **Python** `3.11` ou `3.12`
-- Binaires système recommandés pour le labo phonétique : `ffmpeg` et `espeak-ng`
+- Conseillé pour l’audio : `ffmpeg` et `espeak-ng` installés sur votre système.
 
-### Étape A — Microservice Python / Praat (Port `8001`)
+### Étape A — Lancer le service Python / Praat (port `8001`)
+Depuis la racine du projet :
+
 ```bash
-# Depuis la racine du dépôt
 python -m venv .venv-phonetics
 
-# Activation et installation (Linux / macOS)
+# Sur Linux ou macOS :
 .venv-phonetics/bin/pip install -r phonetics/requirements.txt
 .venv-phonetics/bin/uvicorn app.main:app --app-dir phonetics --reload --port 8001
 
-# Ou sous Windows PowerShell :
+# Sur Windows (PowerShell) :
 .\.venv-phonetics\Scripts\python.exe -m pip install -r phonetics/requirements.txt
 .\.venv-phonetics\Scripts\python.exe -m uvicorn app.main:app --app-dir phonetics --reload --port 8001
 ```
 
-### Étape B — Backend Fastify & Prisma (Port `5000`)
+### Étape B — Lancer le serveur Node / Fastify (port `5000`)
+Dans un deuxième terminal :
+
 ```bash
 cd server
 npm install
 
-# Configurer DATABASE_URL, JWT_SECRET et GEMINI_API_KEY dans server/.env
+# Vérifiez que server/.env contient votre DATABASE_URL PostgreSQL et JWT_SECRET
 npx prisma generate
 npx prisma db push
 npx tsx src/seed.ts
 
-# Démarrer en mode watch
 npm run dev
 ```
 
-### Étape C — Frontend React & Vite (Port `5173`)
+### Étape C — Lancer l’interface React / Vite (port `5173`)
+Dans un troisième terminal :
+
 ```bash
 cd client
 npm install
 npm run dev
 ```
 
+Ouvrez ensuite [http://localhost:5173](http://localhost:5173) dans votre navigateur.
+
 ---
 
-## 4. Exécution des Suites de Tests & Vérification du Typage
+## 4. Lancer les tests et vérifier le projet
+
+Avant d’envoyer une modification, vous pouvez vérifier que tout fonctionne avec ces trois commandes :
 
 ```bash
-# 1. Tests unitaires acoustiques Python / Praat (15 tests : voyelles FR/DE, normalisation F3/F0, DTW, WER, garde-fous silence)
+# 1. Lancer les 15 tests automatiques du moteur vocal Python / Praat
 python -m unittest discover -s phonetics/tests -v
 
-# 2. Vérification TypeScript stricte et build de production du client React
+# 2. Vérifier le code TypeScript et compiler l'interface React
 npm --prefix client run build
 
-# 3. Vérification du schéma Prisma côté serveur
+# 3. Vérifier le modèle de base de données Prisma
 npm --prefix server run db:generate
 ```
 
 ---
 
-## 5. Déploiement en Production (VM Linux, Nginx SSL & GitHub Actions)
+## 5. Mise en ligne sur serveur Linux (Production)
 
-### Configuration Reverse-Proxy Nginx sur l’hôte
-Sur la VM Linux de production (`https://wonderword.luisbetancourt.fr`), Nginx route le trafic HTTPS (certificat Let’s Encrypt / Certbot) vers les conteneurs locaux :
+En production ([https://wonderword.luisbetancourt.fr](https://wonderword.luisbetancourt.fr)), l’application tourne sur une machine virtuelle Linux avec **Docker Compose** derrière un serveur **Nginx** sécurisé en HTTPS (certificat Let’s Encrypt).
 
+### Configuration Nginx (exemple prêt à l’emploi)
 ```nginx
 server {
     server_name wonderword.luisbetancourt.fr;
 
-    # Autoriser l'envoi des enregistrements WAV PCM vers le laboratoire Praat
+    # Permet d'envoyer les enregistrements vocaux WAV au service d'analyse
     client_max_body_size 16m;
 
     location /api/ {
@@ -154,9 +165,8 @@ server {
 }
 ```
 
-### Pipeline CI/CD Automatisé (`.github/workflows/deploy.yml`)
-À chaque `git push origin main`, GitHub Actions se connecte en SSH à la VM Azure :
-1. Exécute `git pull origin main` (avec boucle de 3 tentatives tolérante aux micro-coupures DNS).
-2. Injecte les secrets GitHub (`RESEND_API_KEY`, `GEMINI_API_KEY`) dans `.env`.
-3. Reconstruit et relance sans perte de données (`pgdata` et `ttscache` sur volumes persistants) les 4 conteneurs via `docker compose up -d --build`.
-4. Nettoie les images orphelines (`docker image prune -f`).
+### Déploiement automatique avec GitHub Actions
+Le fichier [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) met à jour le site automatiquement à chaque `git push origin main` :
+1. Connexion SSH sécurisée au serveur Azure.
+2. Récupération du dernier code (`git pull` avec 3 essais automatiques en cas de micro-coupure réseau).
+3. Mise à jour des clés secrètes dans `.env` et reconstruction des 4 conteneurs (`docker compose up -d --build`). Vos données PostgreSQL (`pgdata`) et le cache des voix HD (`ttscache`) sont conservés dans des volumes dédiés et ne sont jamais effacés lors d’une mise à jour.

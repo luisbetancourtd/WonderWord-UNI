@@ -246,13 +246,13 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
               <strong className="text-ink font-semibold">{verificationNotice.email}</strong>.
             </p>
             {verificationNotice.verifyUrl && (
-              <div className="p-3.5 bg-[#f4ecdc]/70 border border-terre/20 rounded-xl space-y-2.5 text-left">
-                <p className="text-xs text-terre font-semibold">Accès Direct Évaluateur / Test Immédiat :</p>
+              <div className="p-3.5 bg-[#f4ecdc] border border-rule rounded-xl space-y-2.5 text-left">
+                <p className="text-xs text-terre-ink font-semibold">Lien direct d’activation :</p>
                 <a
                   href={verificationNotice.verifyUrl}
                   className="block text-center text-xs bg-prune hover:bg-prune-2 text-white font-medium px-4 py-2.5 rounded-full transition-colors"
                 >
-                  Valider l'email et entrer dans l'application
+                  Confirmer mon adresse e-mail et entrer
                 </a>
                 {pendingSession && (
                   <button
@@ -260,7 +260,7 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
                     onClick={() => onAuthSuccess(pendingSession.token, pendingSession.user)}
                     className="w-full text-center text-xs bg-sauge hover:bg-sauge-2 text-white font-medium px-4 py-2 rounded-full transition-colors cursor-pointer"
                   >
-                    Entrer immédiatement en tant que « {pendingSession.user.displayName} »
+                    Entrer directement comme « {pendingSession.user.displayName} »
                   </button>
                 )}
               </div>
@@ -291,13 +291,13 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
               Si un compte est associé à <strong className="text-ink font-semibold">{forgotNotice.email}</strong>, un lien sécurisé de réinitialisation vous a été envoyé.
             </p>
             {forgotNotice.resetUrl && (
-              <div className="p-3 bg-[#f4ecdc]/70 border border-terre/20 rounded-xl space-y-2 text-left">
-                <p className="text-xs text-terre font-semibold">Accès Direct Évaluateur / Simulation :</p>
+              <div className="p-3 bg-[#f4ecdc] border border-rule rounded-xl space-y-2 text-left">
+                <p className="text-xs text-terre-ink font-semibold">Lien direct de réinitialisation :</p>
                 <a
                   href={forgotNotice.resetUrl}
                   className="block text-center text-xs bg-terre hover:bg-terre-ink text-white font-medium px-4 py-2.5 rounded-full transition-colors"
                 >
-                  Réinitialiser le mot de passe immédiatement
+                  Choisir un nouveau mot de passe maintenant
                 </a>
               </div>
             )}

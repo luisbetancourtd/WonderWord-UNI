@@ -651,18 +651,18 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
       )}
 
       {/* ======================================================================
-          EN-TÊTE & COMMUTATEUR SESSION FSRS / GESTION DU PAQUET
+          EN-TÊTE & COMMUTATEUR SESSION / TOUTES LES CARTES
          ====================================================================== */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-5 border-b border-rule">
         <div>
           <div className="flex items-center gap-2 mb-1.5">
             <span className="w-2 h-2 rounded-full bg-sauge" />
             <p className="text-[10px] uppercase tracking-[0.22em] font-bold text-sauge m-0">
-              Algorithme FSRS-4.5 · Répétition Espacée en Contexte 1:1
+              Révision espacée intelligente · Français &amp; Allemand
             </p>
           </div>
           <h1 className="font-serif text-[36px] md:text-[40px] font-normal text-ink m-0 leading-tight">
-            Vocabulaire &amp; FSRS de {user.displayName}
+            Vocabulaire de {user.displayName}
           </h1>
         </div>
 
@@ -678,7 +678,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
               }`}
             >
               <Brain size={14} />
-              <span>Session FSRS ({metrics.dueCount})</span>
+              <span>Réviser ({metrics.dueCount})</span>
             </button>
             <button
               type="button"
@@ -693,7 +693,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
               }`}
             >
               <Layers size={14} />
-              <span>Gestion du Paquet ({metrics.total})</span>
+              <span>Toutes mes cartes ({metrics.total})</span>
             </button>
           </div>
 
@@ -709,7 +709,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
       </div>
 
       {/* ======================================================================
-          4 INDICATEURS FSRS-4.5 EN TEMPS RÉEL
+          4 INDICATEURS DE MÉMORISATION EN TEMPS RÉEL
          ====================================================================== */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-paper border border-rule rounded-2xl p-5 shadow-sm flex flex-col justify-between gap-2">
@@ -721,34 +721,32 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
             <span className="font-serif text-4xl text-ink tabular-nums leading-none">
               {metrics.dueCount}
             </span>
-            <span className="text-xs text-ink-3">
-              {metrics.dueCount === 1 ? 'carte due' : 'cartes dues'}
-            </span>
+            <span className="text-xs text-ink-3">à revoir</span>
           </div>
           <div className="text-[11px] text-ink-2">
-            {metrics.learningCount} nouvelles/apprentissage · {metrics.reviewCount} révision
+            {metrics.learningCount} en découverte · {metrics.reviewCount} en révision
           </div>
         </div>
 
         <div className="bg-paper border border-rule rounded-2xl p-5 shadow-sm flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-extrabold text-ink-3">
-            <span>Rétention Moyenne R(t)</span>
+            <span>Mémorisation estimée</span>
             <TrendingUp size={14} className="text-sauge" />
           </div>
           <div className="flex items-baseline gap-2">
             <span className="font-serif text-4xl text-sauge tabular-nums leading-none">
               {metrics.avgRetrievability > 0 ? `${metrics.avgRetrievability}%` : '—'}
             </span>
-            <span className="text-xs text-ink-3">cible 90%</span>
+            <span className="text-xs text-ink-3">objectif 90%</span>
           </div>
           <div className="text-[11px] text-ink-2">
-            Courbe d’oubli FSRS-4.5 active
+            Calculée selon vos dernières réponses
           </div>
         </div>
 
         <div className="bg-paper border border-rule rounded-2xl p-5 shadow-sm flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-extrabold text-ink-3">
-            <span>Stabilité Moyenne S</span>
+            <span>Ancrage moyen</span>
             <Sparkles size={14} className="text-prune" />
           </div>
           <div className="flex items-baseline gap-2">
@@ -757,13 +755,13 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
             </span>
           </div>
           <div className="text-[11px] text-ink-2">
-            Intervalle moyen avant 90% de rappel
+            Durée moyenne avant la prochaine révision
           </div>
         </div>
 
         <div className="bg-paper border border-rule rounded-2xl p-5 shadow-sm flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-extrabold text-ink-3">
-            <span>Mots Maîtrisés</span>
+            <span>Mots maîtrisés</span>
             <Award size={14} className="text-soleil-ink" />
           </div>
           <div className="flex items-baseline gap-2">
@@ -789,20 +787,20 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
       {loading ? (
         <div className="bg-paper border border-rule rounded-2xl p-16 text-center space-y-3">
           <div className="w-8 h-8 border-2 border-prune border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs text-ink-2">Chargement de votre moteur FSRS-4.5…</p>
+          <p className="text-xs text-ink-2">Chargement de vos cartes de vocabulaire…</p>
         </div>
       ) : activeTab === 'review' ? (
-        /* ── ONGLET 1 : SESSION DE RÉVISION FSRS (FLASHCARDS 1:1) ── */
+        /* ── ONGLET 1 : SESSION DE RÉVISION ── */
         <div className="space-y-6">
           {cards.length === 0 ? (
             <div className="bg-paper border border-rule rounded-[24px] p-12 text-center space-y-4 shadow-sm">
               <Brain size={40} className="text-sauge mx-auto" />
               <h2 className="font-serif text-2xl text-ink m-0">
-                Votre paquet FSRS est encore vide
+                Votre liste de vocabulaire est encore vide
               </h2>
               <p className="text-xs text-ink-2 max-w-md mx-auto leading-relaxed">
-                Capturez des mots depuis l’<strong>Atelier de Lecture</strong> en 1 clic, ou ajoutez
-                un premier mot directement depuis l’onglet <strong>Gestion du Paquet</strong>.
+                Cliquez sur un mot pendant votre lecture pour l’enregistrer en un clic, ou ajoutez
+                un mot directement depuis l’onglet <strong>Toutes mes cartes</strong>.
               </p>
               <div className="flex items-center justify-center gap-3 flex-wrap pt-1">
                 <button
@@ -848,7 +846,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                         onChange={(e) => setClozeMode(e.target.checked)}
                         className="accent-prune cursor-pointer"
                       />
-                      <span>Mode Cloze (texte à trous)</span>
+                      <span>Texte à trous (masquer le mot)</span>
                     </label>
 
                     <button
@@ -901,18 +899,21 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2.5 text-[11px] font-mono text-ink-3">
-                    <span title="Stabilité mémoire FSRS (jours)">
-                      S={currentSessionCard.stability > 0 ? `${currentSessionCard.stability}j` : '0'}
+                  <div className="flex items-center gap-2.5 text-[11px] text-ink-3">
+                    <span title="Durée estimée d'ancrage en mémoire">
+                      Ancrage :{' '}
+                      {currentSessionCard.stability > 0
+                        ? `${currentSessionCard.stability} j`
+                        : 'Nouveau'}
                     </span>
-                    <span>·</span>
-                    <span title="Difficulté intrinsèque FSRS (1 à 10)">
-                      D={currentSessionCard.difficulty.toFixed(1)}
-                    </span>
-                    <span>·</span>
-                    <span title="Rétention estimée aujourd'hui">
-                      R={currentSessionCard.reps > 0 ? `${currentSessionCard.retrievability}%` : 'Nouveau'}
-                    </span>
+                    {currentSessionCard.reps > 0 && (
+                      <>
+                        <span>·</span>
+                        <span title="Probabilité estimée de vous en souvenir aujourd'hui">
+                          Mémoire : {currentSessionCard.retrievability}%
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -921,7 +922,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                   {clozeMode && !isFlipped && currentSessionCard.contextSentence ? (
                     <div className="space-y-2">
                       <p className="text-[10.5px] uppercase tracking-[0.18em] font-bold text-prune">
-                        Retrouvez le terme masqué en contexte
+                        Devinez le mot manquant dans la phrase
                       </p>
                       <div className="font-ipa text-lg text-sauge font-bold">
                         Indice API : {currentSessionCard.ipa}
@@ -1029,8 +1030,8 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                             <Eye size={13} />
                             <span>
                               {showRescueTranslation
-                                ? 'Masquer la traduction de secours'
-                                : 'Afficher la traduction (secours)'}
+                                ? 'Masquer la traduction'
+                                : 'Voir la traduction'}
                             </span>
                           </button>
                           {showRescueTranslation && (
@@ -1042,10 +1043,10 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                       )}
                     </div>
 
-                    {/* LES 4 BOUTONS AUTHENTIQUES FSRS-4.5 AVEC INTERVALLES CALCULÉS */}
+                    {/* LES 4 BOUTONS DE RÉVISION AVEC INTERVALLES CALCULÉS */}
                     <div className="space-y-2.5">
                       <p className="text-[10.5px] uppercase tracking-wider font-extrabold text-ink-3 text-center m-0">
-                        Évaluez la qualité de votre rappel (planification FSRS-4.5)
+                        Comment vous souvenez-vous de ce mot ?
                       </p>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         {(
@@ -1143,27 +1144,27 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
               <div className="space-y-2">
                 <h2 className="font-serif text-3xl font-normal text-ink m-0">
                   {sessionStats.reviewed > 0
-                    ? 'Session FSRS terminée avec succès !'
+                    ? 'Révision du jour terminée !'
                     : metrics.dueCount > 0
                     ? `${metrics.dueCount} carte${metrics.dueCount > 1 ? 's' : ''} prête${
                         metrics.dueCount > 1 ? 's' : ''
-                      } pour révision`
-                    : 'Toutes vos révisions du jour sont à jour'}
+                      } à réviser`
+                    : 'Toutes vos révisions du jour sont terminées'}
                 </h2>
                 <p className="text-xs text-ink-2 max-w-lg mx-auto leading-relaxed">
                   {sessionStats.reviewed > 0
-                    ? `Vous avez complété ${sessionStats.reviewed} rappel${
+                    ? `Vous avez révisé ${sessionStats.reviewed} carte${
                         sessionStats.reviewed > 1 ? 's' : ''
-                      } FSRS-4.5${
+                      }${
                         sessionStats.newlyMastered > 0
-                          ? ` dont ${sessionStats.newlyMastered} mot${
+                          ? `, dont ${sessionStats.newlyMastered} mot${
                               sessionStats.newlyMastered > 1 ? 's' : ''
-                            } promu${sessionStats.newlyMastered > 1 ? 's' : ''} Maîtrisé ✓.`
-                          : '. Vos intervalles ont été recalculés selon votre courbe d’oubli.'
+                            } désormais maîtrisé${sessionStats.newlyMastered > 1 ? 's' : ''} ✓.`
+                          : '. Vos prochaines dates de révision ont été ajustées automatiquement.'
                       }`
                     : metrics.dueCount > 0
-                    ? 'Lancez votre session de répétition espacée FSRS-4.5 pour consolider votre rétention à 90%.'
-                    : 'Aucune carte n’arrive à échéance pour l’instant. Vous pouvez tout de même réviser en avance ou enrichir votre paquet dans l’Atelier.'}
+                    ? 'Lancez votre session pour réviser vos mots au meilleur moment.'
+                    : 'Aucune carte n’est à revoir pour l’instant. Vous pouvez tout de même réviser en avance ou ajouter de nouveaux mots pendant votre lecture.'}
                 </p>
               </div>
 
@@ -1570,7 +1571,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                             card.translation.trim().toLowerCase() !==
                               card.word.trim().toLowerCase() && (
                               <p className="text-[11px] font-semibold text-prune m-0">
-                                Secours : {card.translation}
+                                Traduction : {card.translation}
                               </p>
                             )}
 
@@ -1580,14 +1581,14 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                             </blockquote>
                           )}
 
-                          {/* Barre télémétrie FSRS-4.5 par carte */}
+                          {/* Barre d'état de mémorisation par carte */}
                           <div className="bg-paper-warm rounded-xl px-3.5 py-2.5 border border-rule-soft space-y-1.5">
                             <div className="flex items-center justify-between text-[10.5px] font-semibold gap-2 flex-wrap">
                               <span className={card.isDue ? 'text-terre-ink font-bold' : 'text-ink-2'}>
                                 {formatNextReviewLabel(card)}
                               </span>
-                              <span className="font-mono text-ink-3">
-                                R={isMastered ? '99%' : card.reps > 0 ? `${card.retrievability}%` : 'Nouveau'} · S={card.stability}j · D={card.difficulty.toFixed(1)}
+                              <span className="text-ink-3">
+                                Mémoire : {isMastered ? '99%' : card.reps > 0 ? `${card.retrievability}%` : 'Nouveau'} · Ancrage : {card.stability} j
                               </span>
                             </div>
                             <div className="w-full h-1.5 bg-paper-2 rounded-full overflow-hidden">

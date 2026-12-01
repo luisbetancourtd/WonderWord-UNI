@@ -201,10 +201,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           body: JSON.stringify({
             word: 'les hommes',
             ipa: '/le.z‿ɔm/',
-            translation: 'les hommes (liaison obligatoire /z/)',
+            translation: 'les hommes (liaison en /z/)',
             definition:
-              'Syntagme nominal masculin pluriel illustrant la liaison obligatoire en français entre l’article défini « les » et un nom à initiale vocalique ou h muet.',
-            grammatical: 'Syntagme nominal · Liaison /z/',
+              'Groupe nominal masculin pluriel. Devant une voyelle ou un h muet, le « s » final de « les » se prononce /z/.',
+            grammatical: 'Groupe nominal · Liaison en /z/',
             contextSentence:
               "Souvent, pour s'amuser, les hommes d'équipage prennent des albatros, vastes oiseaux des mers.",
             language: 'fr',
@@ -321,7 +321,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="flex items-center gap-3.5 mb-6">
               <span className="text-[10px] uppercase tracking-[0.22em] font-bold text-sauge relative">
                 Lecture en cours
-                <span className="absolute -bottom-1 left-0 right-0 h-0.5 bg-sauge/20" />
+                <span className="absolute -bottom-1 left-0 right-0 h-0.5 bg-sauge-wash" />
               </span>
               <span className="flex-1 h-px bg-rule" />
             </div>
@@ -425,7 +425,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {/* Carte "Reprendre ici" avec gloses <ruby> */}
                   <div className="bg-paper p-5 rounded-2xl border border-rule shadow-sm">
                     <p className="text-[9px] uppercase tracking-widest font-bold text-ink-3 mb-2.5">
-                      Reprendre la lecture (Aperçu Phonétique IPA)
+                      Reprendre la lecture (avec prononciation)
                     </p>
                     <p className="font-serif text-[19px] leading-[2.2] text-ink m-0">
                       {currentExcerptTokens.words.map((w, idx) => {
@@ -468,7 +468,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       onClick={() =>
                         speakExcerpt(currentExcerptTokens.text, currentExcerptTokens.lang)
                       }
-                      className="text-[11px] font-bold uppercase tracking-widest text-sauge hover:text-sauge-2 border-b border-sauge/40 pb-0.5 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                      className="text-[11px] font-bold uppercase tracking-widest text-sauge hover:text-sauge-2 border-b border-sauge pb-0.5 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Volume2 size={14} />
                       <span>Écouter l’extrait</span>
@@ -478,7 +478,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       onClick={() => onNavigate('shadowing')}
                       className="text-[11px] font-bold uppercase tracking-widest text-ink-2 border-b border-rule hover:border-ink pb-0.5 transition-colors cursor-pointer"
                     >
-                      Studio Phonétique
+                      Pratiquer à l’oral
                     </button>
                   </div>
                 </div>
@@ -490,9 +490,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   Votre bibliothèque personnelle est prête, {displayUserName}
                 </h3>
                 <p className="text-xs text-ink-2 max-w-md mx-auto leading-relaxed">
-                  Importez votre premier classique depuis le catalogue public (Gutenberg, DraCor,
-                  Patrimoine Paris 8) ou ouvrez le Studio pour analyser vos propres textes et
-                  fichiers <code>.EPUB</code> / <code>.PDF</code>.
+                  Choisissez un premier livre en français ou en allemand dans le catalogue gratuit,
+                  ou ouvrez l’Atelier pour coller vos propres textes et fichiers{' '}
+                  <code>.EPUB</code> / <code>.PDF</code>.
                 </p>
                 <div className="flex items-center justify-center gap-3 flex-wrap pt-1">
                   <button
@@ -500,14 +500,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     onClick={() => onNavigate('library')}
                     className="bg-prune hover:bg-prune-2 text-white text-xs font-bold uppercase tracking-wider px-6 py-2.5 rounded-full shadow transition-all cursor-pointer"
                   >
-                    Explorer le Catalogue (Découvrir)
+                    Découvrir des livres
                   </button>
                   <button
                     type="button"
                     onClick={() => onNavigate('reader')}
                     className="bg-paper-warm hover:bg-paper-2 border border-rule text-ink text-xs font-bold uppercase tracking-wider px-6 py-2.5 rounded-full transition-all cursor-pointer"
                   >
-                    Ouvrir le Studio &amp; Atelier (/reader)
+                    Ouvrir le Studio &amp; Atelier
                   </button>
                 </div>
               </div>
@@ -518,9 +518,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <section className="bg-paper p-6 rounded-2xl border border-rule shadow-sm relative overflow-hidden">
             <div className="flex items-center gap-2 mb-3">
               <span className="text-[9.5px] uppercase tracking-widest font-bold text-bleuet-ink bg-soleil-wash px-2.5 py-0.5 rounded">
-                Mot du jour
+                Astuce prononciation
               </span>
-              <span className="text-xs text-ink-3">· Liaison obligatoire en français</span>
+              <span className="text-xs text-ink-3">· La liaison en français</span>
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
@@ -536,10 +536,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
                 <p className="font-ipa text-sauge text-[14.5px] mt-1 font-bold">/le.z‿ɔm/</p>
                 <p className="text-[13px] text-ink-2 mt-2 leading-relaxed max-w-xl">
-                  « Les hommes ». Le <em>s</em> final muet se prononce{' '}
-                  <span className="font-bold text-terre">/z/</span> lors de l’enchaînement avec la
-                  voyelle initiale suivante (liaison obligatoire marquée dans l’Atelier par{' '}
-                  <strong className="text-terre">‿</strong>).
+                  Dans « les hommes », le <em>s</em> final ne reste pas muet : il se lie au mot
+                  suivant avec le son <span className="font-bold text-terre">/z/</span> (signalé
+                  pendant votre lecture par le signe <strong className="text-terre">‿</strong>).
                 </p>
               </div>
 
@@ -559,12 +558,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   onClick={handleSaveMotDuJourToFsrs}
                   className={`text-[11px] font-semibold px-4 py-2 rounded-full transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                     motDuJourSaved
-                      ? 'bg-sauge-wash text-sauge border border-sauge/30'
+                      ? 'bg-sauge-wash text-sauge border border-sauge'
                       : 'bg-sauge hover:bg-sauge-2 text-white shadow-sm'
                   }`}
                 >
                   {motDuJourSaved ? <Check size={13} /> : <Sparkles size={13} />}
-                  <span>{motDuJourSaved ? 'Dans votre paquet FSRS' : 'Ajouter au paquet FSRS'}</span>
+                  <span>{motDuJourSaved ? 'Ajouté à mes cartes' : 'Ajouter à mes cartes'}</span>
                 </button>
 
                 <button
@@ -573,7 +572,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="bg-paper hover:bg-paper-warm border border-rule text-ink-2 hover:text-ink text-[11px] font-semibold px-4 py-1.5 rounded-full transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Mic size={12} className="text-terre" />
-                  <span>Pratiquer en Shadowing</span>
+                  <span>Répéter à l’oral</span>
                 </button>
               </div>
             </div>
@@ -585,7 +584,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           {/* Carte de Répétition Espacée connectée à PostgreSQL (FSRS-4.5) */}
           <div className="bg-paper p-7 rounded-2xl border border-rule shadow-sm">
             <span className="inline-block bg-soleil text-soleil-ink text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full mb-4">
-              Cartes du jour (FSRS-4.5)
+              Révisions du jour
             </span>
 
             <div className="flex items-baseline gap-2 mb-2">
@@ -601,19 +600,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             <p className="text-[13px] text-ink-2 mb-6">
               {fsrsStats.due > 0
-                ? `Lancez votre session FSRS-4.5 (${fsrsStats.total} cartes au total) pour consolider votre rétention cible à 90%.`
+                ? `Lancez votre révision du jour (${fsrsStats.total} cartes enregistrées) pour ancrer vos mots durablement.`
                 : fsrsStats.total > 0
-                ? `Toutes vos révisions du jour sont à jour (${fsrsStats.total} cartes dans votre paquet).`
-                : 'Cliquez sur n’importe quel mot dans l’Atelier de Lecture pour l’ajouter en 1 clic à votre paquet FSRS.'}
+                ? `Toutes vos révisions du jour sont terminées (${fsrsStats.total} cartes enregistrées).`
+                : 'Cliquez sur n’importe quel mot pendant votre lecture pour l’enregistrer en un clic dans vos cartes.'}
             </p>
 
             <div className="space-y-2.5 text-[12.5px] border-t border-rule-soft pt-4 mb-6">
               <div className="flex justify-between text-ink-2">
-                <span>Nouvelles &amp; apprentissage</span>
+                <span>Nouvelles &amp; en cours</span>
                 <span className="font-bold text-ink tabular-nums">{fsrsStats.learning}</span>
               </div>
               <div className="flex justify-between text-ink-2">
-                <span>En révision espacée</span>
+                <span>En révision régulière</span>
                 <span className="font-bold text-ink tabular-nums">{fsrsStats.review}</span>
               </div>
               <div className="flex justify-between text-ink-2">
@@ -628,10 +627,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               className="w-full bg-sauge hover:bg-sauge-2 text-white font-bold text-[12px] uppercase tracking-wider py-3 rounded-full transition-all shadow cursor-pointer"
             >
               {fsrsStats.due > 0
-                ? `Lancer la session (${fsrsStats.due} dues)`
+                ? `Lancer la révision (${fsrsStats.due} à voir)`
                 : fsrsStats.total > 0
-                ? 'Ouvrir mon paquet FSRS'
-                : 'Voir le module Vocabulaire FSRS'}
+                ? 'Ouvrir mes cartes'
+                : 'Voir mes cartes de vocabulaire'}
             </button>
           </div>
 
@@ -741,7 +740,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               >
                 <div className="flex items-center justify-between">
                   <Mic size={17} className="text-bleuet-ink" />
-                  <span className="font-serif text-xs text-ink-2">Praat/DTW</span>
+                  <span className="font-serif text-xs text-ink-2">Prononciation</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-ink">Shadowing</span>
@@ -759,7 +758,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <span className="font-serif text-sm text-ink-2">{vocabCards.length}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-ink">Cartes FSRS</span>
+                  <span className="text-xs font-bold text-ink">Vocabulaire</span>
                   <ArrowUpRight size={13} className="text-ink-3" />
                 </div>
               </button>

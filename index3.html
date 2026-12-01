@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>WonderWord-UNI — Livraison 04 (Finale) : FSRS-4.5, Liaisons, TTS HD, Laboratoire Praat & Documentation</title>
-  <meta name="description" content="Carnet de bord académique final de WonderWord-UNI (Livraison 4) - Architecture 4 conteneurs, FSRS-4.5 DSR, moteur de liaison française, voix HD Gemini, laboratoire acoustique Praat/DTW, diagrammes Mermaid et documentation complète." />
+  <title>WonderWord-UNI — Livraison 04 (Finale) : Révisions FSRS, Liaisons, Voix HD, Studio Praat &amp; Documentation</title>
+  <meta name="description" content="Carnet de bord final du projet WonderWord-UNI (Livraison 4) : présentation claire de l'application franco-allemande, révisions espacées FSRS-4.5, liaisons françaises, voix HD, analyse vocale Praat/DTW, schémas Mermaid et guides complets." />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -204,7 +204,7 @@
       font-size: 16px;
       color: var(--rail-ink-2);
       max-width: 860px;
-      line-height: 1.6;
+      line-height: 1.65;
     }
     .header-pills {
       display: flex;
@@ -280,7 +280,7 @@
     }
     .editorial-card p {
       color: var(--ink-2);
-      font-size: 15px;
+      font-size: 15.5px;
       margin-bottom: 15px;
     }
     .editorial-card p:last-child { margin-bottom: 0; }
@@ -289,7 +289,7 @@
       font-size: 20px;
       font-weight: 400;
       color: var(--ink);
-      margin: 18px 0 10px;
+      margin: 20px 0 10px;
     }
     .editorial-card h3:first-child { margin-top: 0; }
 
@@ -335,10 +335,6 @@
       font-size: 14.5px;
       color: var(--ink-2);
     }
-    .callout-box.warn {
-      border-left-color: var(--terre);
-      background: #fdf5f0;
-    }
 
     .specs-table {
       width: 100%;
@@ -380,7 +376,7 @@
       border: 1px solid var(--rule);
       border-radius: 18px;
       padding: 24px 20px;
-      margin: 20px 0;
+      margin: 22px 0;
       overflow-x: auto;
     }
     .mermaid-caption {
@@ -389,10 +385,15 @@
       text-transform: uppercase;
       letter-spacing: 0.1em;
       color: var(--prune);
-      margin-bottom: 14px;
+      margin-bottom: 10px;
       display: flex;
       align-items: center;
       gap: 8px;
+    }
+    .mermaid-desc {
+      font-size: 14px !important;
+      color: var(--ink-2);
+      margin-bottom: 14px !important;
     }
 
     .terminal-box {
@@ -449,7 +450,7 @@
       font-weight: 400;
     }
     .doc-link-card span {
-      font-size: 13px;
+      font-size: 13.5px;
       color: var(--ink-2);
     }
     .doc-link-card em {
@@ -464,10 +465,10 @@
     ul.clean-list {
       padding-left: 20px;
       color: var(--ink-2);
-      font-size: 15px;
+      font-size: 15.5px;
       margin: 12px 0;
     }
-    ul.clean-list li { margin-bottom: 8px; }
+    ul.clean-list li { margin-bottom: 9px; }
 
     footer.site-footer {
       border-top: 1px solid var(--rule);
@@ -494,7 +495,7 @@
 
   <div class="paper-texture"></div>
 
-  <!-- Barre de navigation inter-livraisons -->
+  <!-- Barre de navigation entre les 4 carnets -->
   <div class="delivery-switcher">
     <div class="switcher-badge">
       <i data-lucide="layers" width="15" height="15"></i>
@@ -516,44 +517,44 @@
       </a>
       <a href="index3.html" class="switcher-btn active">
         <i data-lucide="check-circle" width="13" height="13"></i>
-        Livraison 04 (Finale) : FSRS-4.5, Praat &amp; Architecture
+        Livraison 04 (Finale) : FSRS, Praat &amp; Guides
       </a>
       <a href="https://wonderword.luisbetancourt.fr" target="_blank" class="live-status-pill">
         <span class="pulse-dot"></span>
-        Production Live : wonderword.luisbetancourt.fr
+        En ligne : wonderword.luisbetancourt.fr
       </a>
     </div>
   </div>
 
-  <!-- En-tête Académique -->
+  <!-- En-tête -->
   <header class="site-header">
     <div class="header-inner">
       <div class="academic-banner">
         <i data-lucide="graduation-cap" width="16" height="16"></i>
-        <span>Université Paris 8 · Master Humanités Numériques (parcours NET) · Synthèse Finale</span>
+        <span>Université Paris 8 · Master Humanités Numériques (parcours NET) · Livraison Finale</span>
       </div>
 
-      <h1 class="site-title">WonderWord-UNI : Livraison Finale &amp; Documentation</h1>
+      <h1 class="site-title">WonderWord-UNI : Bilan Final &amp; Documentation</h1>
       <p class="site-subtitle">
-        Consolidation intégrale de l’écosystème franco-allemand : espace utilisateur vierge à l’inscription, moteur phonologique de liaison française, synthèse vocale neuronale HD avec cache WAV, planificateur mathématique FSRS-4.5 et laboratoire acoustique temps réel Praat / Parselmouth / DTW.
+        Ce quatrième et dernier carnet présente la version complète et prête à l’emploi de WonderWord-UNI pour le français et l’allemand : un espace personnel qui démarre réellement à zéro pour chaque nouvel inscrit, l’aide à la lecture et aux liaisons françaises, les voix haute définition, les révisions espacées FSRS-4.5 en contexte et l’atelier de prononciation Praat.
       </p>
 
       <div class="header-pills">
         <a href="https://wonderword.luisbetancourt.fr" target="_blank" class="meta-pill cta">
           <i data-lucide="external-link" width="14" height="14"></i>
-          Essayer l’application en direct
+          Ouvrir l’application en direct
         </a>
         <a href="https://github.com/luisbetancourtd/WonderWord-UNI" target="_blank" class="meta-pill">
           <i data-lucide="github" width="14" height="14"></i>
-          Code Source GitHub
+          Dépôt GitHub
         </a>
         <span class="meta-pill">
           <i data-lucide="languages" width="14" height="14"></i>
-          Focus : Français (FR) &amp; Allemand (DE)
+          Langues : Français (FR) &amp; Allemand (DE)
         </span>
         <span class="meta-pill">
           <i data-lucide="cpu" width="14" height="14"></i>
-          4 Conteneurs Docker · Praat + FSRS-4.5 + Gemini HD
+          4 Services Docker · FSRS-4.5 + Praat + Voix HD
         </span>
       </div>
     </div>
@@ -561,325 +562,329 @@
 
   <main class="container">
 
-    <!-- SECTION 01 -->
+    <!-- CHAPITRE 01 -->
     <section class="chapter">
       <div class="section-heading">
         <span class="section-num">Chapitre 01</span>
-        <h2 class="section-title">Architecture Finale à 4 Conteneurs &amp; Espace Utilisateur Vierge</h2>
+        <h2 class="section-title">Un espace vierge pour chaque lecteur &amp; 4 services coordonnés</h2>
         <div class="heading-rule"></div>
       </div>
 
       <div class="editorial-card">
         <p>
-          Pour cette livraison finale, l’ensemble de la plateforme a été audité afin d’éliminer toute donnée fictive ou pré-remplie : <strong>chaque nouvel inscrit dispose désormais d’un environnement personnel strictement vierge</strong> (<code>0 livre</code> dans <em>Mes Livres</em>, <code>0 carte</code> dans son paquet FSRS, <code>0 mot lu</code> sur le Tableau de bord), tout en ayant accès immédiat au catalogue public fédéré franco-allemand (+70 000 titres Project Gutenberg &amp; DraCor).
+          Pour rendre l’application directement utilisable par de vrais étudiants ou lecteurs, toutes les données d’exemple autrefois affichées par défaut ont été retirées : <strong>lorsqu’une personne crée son compte, elle commence avec <code>0 livre</code>, <code>0 carte</code> et <code>0 mot lu</code></strong>. Chacun construit ainsi sa propre bibliothèque en français et en allemand à partir du catalogue gratuit (Project Gutenberg &amp; DraCor) ou de ses propres documents.
         </p>
 
         <div class="kpi-grid">
           <div class="kpi-card">
-            <span class="kpi-label">Orchestration Cloud</span>
-            <div class="kpi-val">4 Services</div>
-            <div class="kpi-sub">React/Nginx, Fastify/Prisma, PostgreSQL 17, Python/Praat</div>
+            <span class="kpi-label">Infrastructure</span>
+            <div class="kpi-val">4 Conteneurs</div>
+            <div class="kpi-sub">Interface React, API Node, PostgreSQL 17 et Python/Praat</div>
           </div>
           <div class="kpi-card">
             <span class="kpi-label">Langues Cibles</span>
             <div class="kpi-val">FR &amp; DE</div>
-            <div class="kpi-sub">2 810 lemmes A1–C2 indexés + lemmatisation morphologique</div>
+            <div class="kpi-sub">2 810 mots fréquents classés de A1 à C2 en base</div>
           </div>
           <div class="kpi-card">
-            <span class="kpi-label">Mémorisation 1:1</span>
+            <span class="kpi-label">Vocabulaire</span>
             <div class="kpi-val">FSRS-4.5</div>
-            <div class="kpi-sub">Modèle DSR à 17 poids, Mode Cloze &amp; promotion S ≥ 21 j</div>
+            <div class="kpi-sub">Révision dans la phrase du livre et texte à trous</div>
           </div>
           <div class="kpi-card">
-            <span class="kpi-label">Analyse Acoustique</span>
+            <span class="kpi-label">Prononciation</span>
             <div class="kpi-val">Praat + DTW</div>
-            <div class="kpi-sub">Formants F1/F2 normalisés, F0, MFCC &amp; ASR multimodal</div>
+            <div class="kpi-sub">Mélodie, clarté des voyelles, rythme et mots reconnus</div>
           </div>
         </div>
 
         <table class="specs-table">
           <thead>
             <tr>
-              <th>Conteneur Docker</th>
-              <th>Technologies</th>
-              <th>Responsabilités en Production</th>
+              <th>Service Docker</th>
+              <th>Outils principaux</th>
+              <th>À quoi il sert concrètement</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <td><code>wonderword-client</code></td>
-              <td>React 19, TypeScript 5.8, Vite 8, Nginx</td>
-              <td>Interface éditoriale 3 thèmes, gloses <code>&lt;ruby&gt;</code>, encodage client WAV PCM 16 kHz, VU-mètre RMS et graphes SVG.</td>
+              <td>React 19, TypeScript, Vite 8, Nginx</td>
+              <td>Affiche les livres en 3 thèmes visuels, la prononciation au-dessus des mots (<code>&lt;ruby&gt;</code>), enregistre le micro en WAV 16 kHz et dessine les courbes vocales.</td>
             </tr>
             <tr>
               <td><code>wonderword-server</code></td>
-              <td>Node.js 24, Fastify 5, Prisma 6, Multipart</td>
-              <td>Authentification JWT &amp; Google OAuth2, auto-guérison Gutenberg/DraCor, planificateur FSRS-4.5, cache TTS HD et proxy Praat.</td>
+              <td>Node.js 24, Fastify 5, Prisma 6</td>
+              <td>Gère les comptes (e-mail et Google), importe et découpe les livres en chapitres, calcule les dates de révision FSRS-4.5 et met en cache les voix HD.</td>
             </tr>
             <tr>
               <td><code>wonderword-postgres</code></td>
               <td>PostgreSQL 17 Alpine</td>
-              <td>7 tables relationnelles (<code>users</code>, <code>books</code>, <code>chapters</code>, <code>user_books</code>, <code>reader_annotations</code>, <code>vocabulary_cards</code>, <code>corpus_lexicon</code>).</td>
+              <td>Stocke proprement les 7 tables du projet : comptes, livres, chapitres, lectures en cours, surlignages, cartes de vocabulaire et lexique A1–C2.</td>
             </tr>
             <tr>
               <td><code>wonderword-phonetics</code></td>
-              <td>Python 3.12, FastAPI, <code>praat-parselmouth</code>, <code>espeak-ng</code>, <code>ffmpeg</code></td>
-              <td>Extraction acoustique F0/F1/F2/F3, normalisation du conduit vocal, découpage syllabique, DTW cosinus et transcription WER.</td>
+              <td>Python 3.12, FastAPI, <code>praat-parselmouth</code>, <code>espeak-ng</code></td>
+              <td>Analyse l’enregistrement vocal de l’utilisateur (mélodie, voyelles, vitesse, pauses et comparaison rythmique avec le modèle).</td>
             </tr>
           </tbody>
         </table>
       </div>
     </section>
 
-    <!-- SECTION 02 -->
+    <!-- CHAPITRE 02 -->
     <section class="chapter">
       <div class="section-heading">
         <span class="section-num">Chapitre 02</span>
-        <h2 class="section-title">Moteur Phonologique de Liaison Française &amp; Voix Neuronales HD</h2>
+        <h2 class="section-title">Lire confortablement : liaisons françaises, niveaux A1–C2 et voix HD</h2>
         <div class="heading-rule"></div>
       </div>
 
       <div class="editorial-card">
-        <h3>2.1 Règles Phonologiques Strictes de la Liaison Française (<code>frenchLiaison.ts</code>)</h3>
+        <h3>2.1 Repérer les vraies liaisons françaises sans erreurs (<code>frenchLiaison.ts</code>)</h3>
         <p>
-          Le marquage pédagogique des liaisons françaises (<code>‿</code>) a été entièrement refondu pour respecter la phonologie du français standard et éviter tout faux positif sur les textes littéraires complexes :
+          En français, une lettre finale muette se prononce parfois avec le mot suivant (comme dans <span class="ipa">les‿hommes /le.z‿ɔm/</span>), mais pas toujours. Pour ne jamais induire l’étudiant en erreur pendant sa lecture, le lecteur applique les règles réelles du français :
         </p>
         <ul class="clean-list">
-          <li><strong>Discrimination <em>h muet</em> vs <em>h aspiré</em> :</strong> Dictionnaire de plus de <strong>150 racines lexicales à <em>h aspiré</em></strong> (<em>haine, harpie, hasard, haut, héros, hibou, honte, houka, huée, huit…</em>) prenant en charge les pluriels et ponctuations attachées : <span class="ipa">les‿hommes /z/</span> et <span class="ipa">son‿horizon /n/</span> sont liés, tandis que <em>des // harpies</em>, <em>des // huées</em> et <em>sans // haine</em> sont rigoureusement bloqués.</li>
-          <li><strong>Contraintes morpho-syntaxiques :</strong> Interdiction automatique après la conjonction <code>et</code> / <code>ou</code>, devant <em>onze / huit / oui</em>, après les inversions sujet-verbe (<em>avez-vous // eu</em>), après le pronom sujet <code>l’un</code> (<em>L’un // agace</em>) et devant les mots élidés à initiale consonantique (<em>dans l’océan</em>, <em>sans s’arrêter</em>).</li>
-          <li><strong>Validation sur corpus intégral :</strong> Audité sur les <strong>23 chapitres intégraux des <em>Fleurs du Mal</em></strong> de Charles Baudelaire (27 736 mots) avec 0 faux positif sur <em>h aspiré</em>.</li>
+          <li><strong>Distinction entre <em>h muet</em> et <em>h aspiré</em> :</strong> Plus de <strong>150 familles de mots à <em>h aspiré</em></strong> (<em>haine, harpie, hasard, haut, héros, hibou, honte, huée, huit…</em>) sont reconnues au singulier comme au pluriel. Ainsi, <span class="ipa">les‿hommes</span> affiche bien l’arc de liaison, tandis que <em>des harpies</em> ou <em>sans haine</em> restent séparés.</li>
+          <li><strong>Respect des interdictions naturelles :</strong> Aucune fausse liaison n’est affichée après <code>et</code> ou <code>ou</code>, devant <em>onze</em> ou <em>huit</em>, après une inversion comme <em>avez-vous eu</em>, ni devant une élision comme <em>dans l’océan</em>.</li>
+          <li><strong>Vérification sur œuvre complète :</strong> Ce système a été testé sur les <strong>23 chapitres des <em>Fleurs du Mal</em></strong> de Baudelaire sans aucun faux positif sur les mots à <em>h aspiré</em>.</li>
         </ul>
 
-        <h3>2.2 Synthèse Vocale Haute Définition &amp; Cache WAV Persistant (<code>tts.ts</code>)</h3>
+        <h3>2.2 Écouter sa page avec une voix naturelle mise en cache (<code>tts.ts</code>)</h3>
         <p>
-          Pour offrir une prosodie naturelle de niveau livre audio en français et en allemand sans épuiser les crédits cloud, le serveur combine <code>gemini-2.5-flash-preview-tts</code> (6 voix studio : <em>Aoede, Kore, Charon, Puck, Leda, Orus</em>) avec une encapsulation <code>RIFF/WAVE</code> 24 kHz et un <strong>double cache mémoire LRU + volume Docker persistant (<code>/app/tts-cache</code>)</strong> : un extrait déjà synthétisé est rejoué en moins de <code>190 ms</code> (<code>X-TTS-Cache: HIT</code>). Les clics rapides sur mots isolés utilisent la Web Speech API du navigateur pour une latence nulle.
+          Dans le Studio comme dans le Lecteur d’Ouvrage, le lecteur peut écouter sa page lue par une voix haute définition (<code>gemini-2.5-flash-preview-tts</code>, 6 voix au choix) avec réglage de la vitesse (<code>0.8x</code>, <code>1.0x</code>, <code>1.2x</code>). Chaque passage généré est sauvegardé en fichier WAV sur un volume disque dédié : s’il est réécouté, il démarre en moins de <code>200 ms</code> sans rappeler l’API externe. Pour écouter un mot isolé instantanément, l’application utilise la voix intégrée du navigateur.
         </p>
       </div>
     </section>
 
-    <!-- SECTION 03 -->
+    <!-- CHAPITRE 03 -->
     <section class="chapter">
       <div class="section-heading">
         <span class="section-num">Chapitre 03</span>
-        <h2 class="section-title">Système Complet Vocabulaire &amp; Répétition Espacée FSRS-4.5</h2>
+        <h2 class="section-title">Retenir les mots dans leur contexte grâce à FSRS-4.5</h2>
         <div class="heading-rule"></div>
       </div>
 
       <div class="editorial-card">
         <p>
-          Le module <strong>Vocabulaire &amp; FSRS</strong> implémente l’algorithme scientifique <strong>FSRS-4.5 (Free Spaced Repetition Scheduler)</strong> basé sur le modèle <strong>DSR (Difficulty, Stability, Retrievability)</strong> et ses 17 poids canoniques dans <code>server/src/services/fsrs.ts</code> :
+          Lorsqu’on clique sur un mot pendant sa lecture, le bouton <strong>Ajouter à mes cartes</strong> enregistre non seulement le mot, sa prononciation et son explication simple dans la langue du livre, mais aussi <strong>la phrase exacte où on l’a lu</strong>.
         </p>
         <ul class="clean-list">
-          <li><strong>Courbe d’oubli en loi de puissance :</strong> La probabilité de rappel instantanée <code>R(t, S) = (1 + (19/81) · (t / S))^(-0.5)</code> calibre chaque intervalle pour cibler exactement <strong>90 % de rétention</strong> lorsque <code>t = S</code>.</li>
-          <li><strong>Session Flashcards 1:1 &amp; Mode Cloze :</strong> Chaque carte conserve la phrase exacte du livre d’origine, propose un <strong>Mode Cloze (texte à trous <code>[…]</code>)</strong>, une écoute double (mot isolé + phrase entière en voix HD Gemini) et des raccourcis clavier complets (<code>Espace</code>, <code>A</code>, touches <code>1</code> à <code>4</code> : <em>À revoir, Difficile, Bien, Facile</em>).</li>
-          <li><strong>Boucle fermée avec les Lecteurs :</strong> Lorsqu’une carte atteint une stabilité <code>S ≥ 21 jours</code> après au moins <code>4 rappels</code> (ou est marquée <em>Apprise</em> manuellement), elle passe au statut <strong>Maîtrisée ✓</strong> et cesse immédiatement d’être surlignée dans tous les chapitres et ouvrages de la même langue.</li>
+          <li><strong>Réviser juste au bon moment :</strong> Côté serveur (<code>server/src/services/fsrs.ts</code>), l’algorithme ouvert <strong>FSRS-4.5</strong> estime l’ancrage en mémoire de chaque carte et programme la prochaine révision au moment où la probabilité de s’en souvenir descend autour de <strong>90 %</strong>.</li>
+          <li><strong>Séance fluide et texte à trous :</strong> Pendant la révision, on peut masquer le mot dans la phrase (option <em>Texte à trous</em>) pour se tester activement, écouter toute la phrase en voix HD, et répondre au clavier (<code>Espace</code> pour retourner, <code>1</code> à <code>4</code> pour <em>À revoir, Difficile, Bien, Facile</em>).</li>
+          <li><strong>Lien direct avec les livres :</strong> Dès qu’un mot dépasse <strong>21 jours d’ancrage</strong> après au moins <strong>4 bonnes réponses</strong> (ou qu’on clique sur <em>Déjà connu</em>), il passe en <strong>Maîtrisé ✓</strong> et cesse immédiatement d’être souligné dans tous les livres.</li>
         </ul>
       </div>
     </section>
 
-    <!-- SECTION 04 -->
+    <!-- CHAPITRE 04 -->
     <section class="chapter">
       <div class="section-heading">
         <span class="section-num">Chapitre 04</span>
-        <h2 class="section-title">Laboratoire Acoustique Praat / Parselmouth, DTW &amp; Gymnase HVPT</h2>
+        <h2 class="section-title">Travailler sa prononciation à l’oral : le Studio Praat &amp; DTW</h2>
         <div class="heading-rule"></div>
       </div>
 
       <div class="editorial-card">
         <p>
-          Le <strong>Studio de Shadowing</strong> est désormais propulsé en production par le microservice Python <code>wonderword-phonetics</code> couplant <strong>Praat (<code>parselmouth</code>)</strong>, l’alignement temporel dynamique (<strong>DTW</strong>) et la reconnaissance vocale multimodale :
+          Le <strong>Studio de Shadowing</strong> permet d’écouter une phrase en français ou en allemand, de la répéter à voix haute, puis d’obtenir en quelques secondes un retour concret et facile à lire grâce au service Python <code>wonderword-phonetics</code> :
         </p>
         <ul class="clean-list">
-          <li><strong>Capture Web Audio 16 kHz &amp; VU-mètre en direct :</strong> Activation du pipeline WebRTC (<code>echoCancellation</code>, <code>noiseSuppression</code>, <code>autoGainControl</code>), jauge de niveau micro temps réel, rééchantillonnage client en WAV PCM mono 16 kHz et détection de microphone muet avant envoi.</li>
-          <li><strong>Normalisation du conduit vocal (Voix féminines &amp; masculines) :</strong> Estimation automatique d’un facteur d’échelle morphologique (combinant la médiane de <span class="ipa">F3</span> et <span class="ipa">F0</span>) afin de projeter fidèlement les formants <span class="ipa">F1 / F2</span> sur des inventaires vocaliques propres au français et à l’allemand (excluant toute confusion inter-langues) et sur un <strong>Trapèze Vocalique SVG</strong> interactif.</li>
-          <li><strong>Découpage syllabique continu &amp; Alignement DTW sur Gemini HD :</strong> Division des séquences voisées continues aux creux locaux d’intensité (<code>≥ 1,6 dB</code>), seuil réaliste de pauses d’hésitation (<code>≥ 250 ms</code>), tracé F0 lissé sans pics artificiels sur consonnes sourdes, et calcul DTW directement contre le WAV neuronal Gemini HD écouté par l’apprenant.</li>
-          <li><strong>Axe 1 ASR &amp; Gymnase HVPT 2AFC :</strong> Transcription mot-à-mot via Gemini Flash (<code>thinkingBudget: 0</code>, calcul du <em>Word Error Rate</em>) et entraînement perceptif aléatoire sur 6 paires minimales franco-allemandes (<em>tu/tout, rue/roue, pu/pou, bon/banc, fée/fait, schön/schon</em>) avec réécoute comparative immédiate.</li>
+          <li><strong>Prise de son claire sur ordinateur portable :</strong> Le navigateur active la réduction de bruit et le réglage automatique du volume, affiche une jauge <strong>Niveau micro</strong> en direct pendant qu’on parle, convertit l’enregistrement en WAV 16 kHz et prévient tout de suite si le micro est coupé.</li>
+          <li><strong>Adaptation automatique aux voix féminines et masculines :</strong> Les fréquences brutes d’une voyelle changent selon la taille des cordes vocales et du conduit vocal. Le moteur Praat normalise donc automatiquement les mesures (<span class="ipa">F1 / F2</span> ajustés via <span class="ipa">F3</span> et <span class="ipa">F0</span>) avant de placer les voyelles sur le schéma visuel du français ou de l’allemand (très parlant pour distinguer <em>u</em> <span class="ipa">/y/</span> et <em>ou</em> <span class="ipa">/u/</span>, ou <em>ü</em> et <em>u</em>).</li>
+          <li><strong>Comparaison du rythme et des mots prononcés :</strong> L’enregistrement de l’utilisateur est comparé directement au fichier WAV haute définition qu’il vient d’écouter (alignement temporel <strong>DTW</strong>), tandis que la reconnaissance vocale vérifie que chaque mot de la phrase a bien été compris.</li>
+          <li><strong>Entraînement de l’oreille :</strong> En bas du Studio, un exercice interactif fait écouter au hasard un mot parmi deux sons proches (<em>tu / tout, rue / roue, pu / pou, bon / banc, fée / fait, schön / schon</em>) et permet de réécouter les deux mots juste après sa réponse.</li>
         </ul>
 
         <div class="callout-box">
-          <strong>Validation automatisée :</strong> Le pipeline acoustique est couvert par <strong>15 tests unitaires Python</strong> (<code>phonetics/tests/test_analysis.py</code>) vérifiant la classification vocalique FR/DE, la normalisation des voix aiguës, la hiérarchie DTW, la nasalité et l’absence d’hallucination sur silence.
+          <strong>Fiabilité vérifiée par tests automatiques :</strong> 15 tests unitaires Python (<code>phonetics/tests/test_analysis.py</code>) contrôlent la reconnaissance des voyelles françaises et allemandes, l’adaptation aux voix aiguës et graves, le calcul du rythme et la gestion des silences.
         </div>
       </div>
     </section>
 
-    <!-- SECTION 05 : DIAGRAMMES MERMAID -->
+    <!-- CHAPITRE 05 : SCHÉMAS MERMAID -->
     <section class="chapter">
       <div class="section-heading">
         <span class="section-num">Chapitre 05</span>
-        <h2 class="section-title">Diagrammes d’Architecture &amp; de Flux par Module (Mermaid)</h2>
+        <h2 class="section-title">Schémas de Fonctionnement (Mermaid)</h2>
         <div class="heading-rule"></div>
       </div>
 
       <div class="editorial-card">
         <p>
-          Les schémas ci-dessous modélisent l’architecture complète déployée sur Azure ainsi que les flux de données de chaque section fonctionnelle de l’application.
+          Voici les quatre schémas principaux qui résument l’organisation technique et le parcours d’un utilisateur dans l’application (la collection complète des 10 diagrammes par section est disponible dans le dossier <code>docs/</code>).
         </p>
 
         <div class="mermaid-box">
           <div class="mermaid-caption">
             <i data-lucide="network" width="15" height="15"></i>
-            <span>5.1 Architecture Système Globale (4 Conteneurs Docker &amp; Flux Externes)</span>
+            <span>5.1 Vue d’ensemble des 4 services Docker et des ressources externes</span>
           </div>
+          <p class="mermaid-desc">Le navigateur communique uniquement avec Nginx et l’API Node.js ; la base PostgreSQL et le service vocal Python/Praat travaillent à l’abri sur le réseau privé Docker.</p>
           <pre class="mermaid">
 flowchart TB
-    subgraph ClientBrowser["Navigateur Web (Apprenant)"]
-        UI["SPA React 19 + TypeScript\n(Papier, Sépia, Nuit)"]
-        WebAudio["Web Audio API 16 kHz WAV\n+ VU-mètre RMS Temps Réel"]
+    subgraph ClientBrowser["Navigateur de l'utilisateur"]
+        UI["Interface React 19 (Papier, Sepia, Nuit)"]
+        WebAudio["Capture micro WAV 16 kHz et jauge sonore"]
     end
 
-    subgraph DockerHost["Docker Compose (Azure Linux VM)"]
-        NginxClient["wonderword-client\nNginx Alpine (:3000)"]
-        FastifyAPI["wonderword-server\nFastify 5 + Prisma 6 (:5000)"]
-        PostgresDB[("wonderword-postgres\nPostgreSQL 17 (:5432)")]
-        TTSCache[("Volume WAV Persistant\nttscache")]
-        PhoneticsLab["wonderword-phonetics\nPython 3.12 + FastAPI (:8001)\nPraat + DTW + espeak-ng"]
+    subgraph DockerHost["Serveur Docker Compose (Linux)"]
+        NginxClient["wonderword-client (Nginx :3000)"]
+        FastifyAPI["wonderword-server (Node.js et Fastify :5000)"]
+        PostgresDB[("wonderword-postgres (PostgreSQL 17)")]
+        TTSCache[("Cache disque des voix HD")]
+        PhoneticsLab["wonderword-phonetics (Python et Praat :8001)"]
     end
 
-    subgraph ExternalAPIs["APIs Patrimoniales & IA"]
-        Gutenberg["Project Gutenberg (Waterloo)\n& DraCor (FR / DE)"]
-        Lexicon["Wiktionary & OpenThesaurus"]
-        Gemini["Google AI Studio\nGemini 2.5 Flash TTS HD & ASR"]
+    subgraph ExternalAPIs["Catalogues publics et Voix IA"]
+        Gutenberg["Project Gutenberg et DraCor (FR / DE)"]
+        Lexicon["Wiktionary et OpenThesaurus"]
+        Gemini["Google AI Studio (Voix HD et reconnaissance vocale)"]
     end
 
-    UI <-->|"HTTPS"| NginxClient
-    UI <-->|"REST + JWT"| FastifyAPI
-    WebAudio -->|"Multipart WAV 16 kHz"| FastifyAPI
-    FastifyAPI <-->|"Prisma ORM"| PostgresDB
-    FastifyAPI <-->|"Cache WAV"| TTSCache
-    FastifyAPI <-->|"Proxy interne :8001"| PhoneticsLab
-    FastifyAPI <--> Gutenberg
-    FastifyAPI <--> Lexicon
-    FastifyAPI <-->|"Synthèse HD"| Gemini
-    PhoneticsLab <-->|"Transcription WER"| Gemini
+    UI -->|"Affichage web"| NginxClient
+    UI -->|"API REST et session JWT"| FastifyAPI
+    WebAudio -->|"Enregistrement WAV 16 kHz"| FastifyAPI
+    FastifyAPI -->|"Lecture et sauvegarde"| PostgresDB
+    FastifyAPI -->|"Fichiers WAV en cache"| TTSCache
+    FastifyAPI -->|"Analyse vocale interne"| PhoneticsLab
+    FastifyAPI -->|"Import de livres"| Gutenberg
+    FastifyAPI -->|"Sens et synonymes"| Lexicon
+    FastifyAPI -->|"Synthese vocale HD"| Gemini
+    PhoneticsLab -->|"Verification des mots prononces"| Gemini
           </pre>
         </div>
 
         <div class="mermaid-box">
           <div class="mermaid-caption">
             <i data-lucide="repeat" width="15" height="15"></i>
-            <span>5.2 Parcours Global Utilisateur &amp; Boucle d’Acquisition Fermée</span>
+            <span>5.2 Parcours complet d’un lecteur (du compte vide au mot maîtrisé)</span>
           </div>
+          <p class="mermaid-desc">Chaque mot rencontré pendant la lecture peut être révisé en contexte et pratiqué à l’oral jusqu’à être maîtrisé, moment où il cesse d’être souligné dans les livres suivants.</p>
           <pre class="mermaid">
 flowchart LR
-    Start(["Inscription\n(Compte Vierge : 0 livre, 0 carte)"]) --> Dash["1. Tableau de Bord\n(Métriques FR / DE réelles)"]
-    Dash --> Lib["2. Bibliothèque\n(Import Gutenberg / DraCor)"]
-    Dash --> Studio["3a. Studio & Atelier\n(Texte libre / EPUB / TXT)"]
-    Lib --> Reader["3b. Lecteur d'Ouvrage\n(Corpus A1-C2 & Liaisons FR)"]
+    Start(["Nouveau compte (0 livre, 0 carte)"]) --> Dash["1. Tableau de bord"]
+    Dash --> Lib["2. Bibliotheque (Gutenberg et DraCor)"]
+    Dash --> Studio["3a. Studio et Atelier (texte libre)"]
+    Lib --> Reader["3b. Lecteur d'Ouvrage (FR et DE)"]
     Studio -->|"Enregistrer"| Reader
 
-    Reader -->|"Clic mot"| WordPanel["Inspection Monolingue\n(API, Synonymes, Audio)"]
-    WordPanel -->|"Ajouter 1:1"| FSRS["4. Vocabulaire & FSRS-4.5\n(Flashcards & Mode Cloze)"]
-    WordPanel -->|"Pratiquer"| Shadow["5. Studio de Shadowing\n(Praat F1/F2, F0, DTW, HVPT)"]
-    FSRS -->|"Pratiquer"| Shadow
+    Reader -->|"Clic sur un mot"| WordPanel["Fiche explicative et ecoute"]
+    WordPanel -->|"Ajouter a mes cartes"| FSRS["4. Vocabulaire (FSRS-4.5)"]
+    WordPanel -->|"Repeter a l'oral"| Shadow["5. Studio de Shadowing"]
+    FSRS -->|"Repeter a l'oral"| Shadow
 
-    WordPanel -->|"Marquer Apprise"| Mastered["Statut : Maîtrisée\n(S >= 21 j ou validation directe)"]
-    FSRS -->|"4 rappels & S >= 21 j"| Mastered
-    Mastered -->|"Exclusion globale"| Reader
+    WordPanel -->|"Deja connu"| Mastered["Mot maitrise"]
+    FSRS -->|"4 bonnes reponses et 21 jours min."| Mastered
+    Mastered -->|"Ne plus souligner dans les livres"| Reader
           </pre>
         </div>
 
         <div class="mermaid-box">
           <div class="mermaid-caption">
             <i data-lucide="book-open-check" width="15" height="15"></i>
-            <span>5.3 Flux de l’Atelier de Lecture &amp; du Moteur FSRS-4.5</span>
+            <span>5.3 De la page de lecture à la séance de révision espacée</span>
           </div>
+          <p class="mermaid-desc">Comment une page affiche les mots utiles de niveau A1 à C2, crée une carte liée à la phrase du livre et ajuste automatiquement les prochaines dates de révision.</p>
           <pre class="mermaid">
 flowchart TD
-    SubPage["Sous-page active (3 paragraphes)"] --> Filter["Sélection dédupliquée Corpus A1-C2\n(Max 5 mots/niveau hors status=mastered)"]
-    Filter --> Liaison["Moteur Phonologique FR\n(Voyelles & h muet vs +150 h aspirés)"]
-    Liaison --> ClickWord["Clic sur un mot -> POST /analyze-word"]
-    ClickWord --> AddCard["POST /books/vocabulary -> Carte FSRS 1:1"]
-    AddCard --> ReviewSession["Session FSRS-4.5 : Recto (Contexte / Cloze) -> Verso"]
-    ReviewSession --> Grade{"Note 1 à 4"}
-    Grade -->|"[1] À revoir"| Requeue["Lapse · 10 min + Réinsertion session"]
-    Grade -->|"[2..4] Rappel réussi"| CalcDSR["Mise à jour S et D (R cible = 90%)"]
-    CalcDSR --> Grad{"S >= 21 j et reps >= 4 ?"}
-    Grad -->|"Oui"| HideGlobal["Promue Maîtrisée -> Masquée dans tous les livres"]
-    Grad -->|"Non"| ScheduleNext["Planification nextReview dans PostgreSQL"]
+    SubPage["Page active du chapitre (3 paragraphes)"] --> Filter["Selection des mots cles A1-C2 (hors mots deja connus)"]
+    Filter --> Liaison["Affichage des liaisons francaises reelles"]
+    Liaison --> ClickWord["Clic sur un mot pour voir son sens et ses synonymes"]
+    ClickWord --> AddCard["Ajout a mes cartes avec la phrase exacte du livre"]
+    AddCard --> ReviewSession["Seance de revision : phrase (ou texte a trous) puis reponse"]
+    ReviewSession --> Grade{"Reponse de 1 a 4"}
+    Grade -->|"1. A revoir"| Requeue["Retour dans 10 min et en fin de seance"]
+    Grade -->|"2 a 4. Mot retenu"| CalcDSR["Calcul de la prochaine date (objectif 90 pourcent de rappel)"]
+    CalcDSR --> Grad{"4 bonnes reponses et 21 jours d'ancrage ?"}
+    Grad -->|"Oui"| HideGlobal["Passe en Mot maitrise et disparait des soulignements"]
+    Grad -->|"Non"| ScheduleNext["Sauvegarde de la prochaine date dans PostgreSQL"]
           </pre>
         </div>
 
         <div class="mermaid-box">
           <div class="mermaid-caption">
             <i data-lucide="mic" width="15" height="15"></i>
-            <span>5.4 Séquence Acoustique du Studio de Shadowing (Praat / DTW / ASR)</span>
+            <span>5.4 Déroulement d’un exercice oral dans le Studio de Shadowing</span>
           </div>
+          <p class="mermaid-desc">Les étapes entre l’écoute du modèle haute définition, l’enregistrement au microphone et l’affichage des résultats acoustiques.</p>
           <pre class="mermaid">
 sequenceDiagram
-    actor U as Apprenant
-    participant S as ShadowingView (React)
-    participant N as Fastify (:5000)
-    participant P as Praat Python (:8001)
-    participant G as Gemini HD TTS & ASR
+    actor U as Utilisateur
+    participant S as Studio de Shadowing
+    participant N as Serveur Node (:5000)
+    participant P as Service Python Praat (:8001)
+    participant G as Voix HD et Reconnaissance vocale
 
-    U->>S: 1. Écouter le Natif (HD)
-    S->>N: POST /api/tts/speak
-    N->>G: Synthèse vocale (ou HIT cache WAV)
-    N-->>S: Audio WAV de référence conservé en mémoire
-    U->>S: 2. Enregistrer & Analyser (VU-mètre RMS -> WAV 16 kHz)
-    S->>N: POST /api/phonetics/analyze (audio + référence + cible IPA)
-    N->>P: Proxy Multipart authentifié JWT
-    P->>P: Formants F1/F2/F3 + Normalisation F3/F0 + Syllabes + DTW MFCC
-    P->>G: Transcription ASR multimodale (WER)
-    P-->>N: Diagnostic 3 Axes + Courbes F0/Intensité + Trapèze F1/F2
-    N-->>S: Affichage interactif & Conseils articulatoires
+    U->>S: 1. Clique sur "Ecouter le modele (HD)"
+    S->>N: Demande l'audio de la phrase
+    N->>G: Genere la voix HD (ou lit le cache disque)
+    N-->>S: Renvoie le fichier WAV de reference
+    U->>S: 2. Clique sur "Enregistrer et Analyser"
+    S->>N: Envoie la voix WAV 16 kHz et l'audio de reference
+    N->>P: Transmet les fichiers apres verification du compte
+    P->>P: Mesure melodie, voyelles normalisees, syllabes et rythme DTW
+    P->>G: Verifie les mots prononces
+    P-->>N: Renvoie les scores sur 3 axes et les conseils
+    N-->>S: Affiche les courbes comparatives et le schema des voyelles
           </pre>
         </div>
       </div>
     </section>
 
-    <!-- SECTION 06 : DOCUMENTATION & INSTALLATION -->
+    <!-- CHAPITRE 06 : GUIDES & INSTALLATION -->
     <section class="chapter">
       <div class="section-heading">
         <span class="section-num">Chapitre 06</span>
-        <h2 class="section-title">Documentation Complète &amp; Déploiement Reproductible</h2>
+        <h2 class="section-title">Guides Pratiques &amp; Lancement en 2 Commandes</h2>
         <div class="heading-rule"></div>
       </div>
 
       <div class="editorial-card">
         <p>
-          L’intégralité de l’écosystème (PostgreSQL 17, API Fastify, SPA React et Laboratoire Python/Praat) se déploie localement ou sur serveur Linux en deux commandes :
+          Tout le projet (base de données PostgreSQL, serveur Node, interface React et atelier vocal Python/Praat) peut être lancé sur n’importe quel ordinateur équipé de Docker en deux commandes :
         </p>
 
         <div class="terminal-box">
-          <div class="terminal-header">bash — Déploiement complet des 4 conteneurs</div>
+          <div class="terminal-header">bash — Démarrer les 4 conteneurs en local</div>
           <div class="terminal-body"><pre>git clone https://github.com/luisbetancourtd/WonderWord-UNI.git
 cd WonderWord-UNI
 docker compose up -d --build</pre></div>
         </div>
 
-        <h3>Référentiel Documentaire Officiel</h3>
+        <h3>Consulter la documentation complète du projet</h3>
         <div class="docs-grid">
-          <a href="https://github.com/luisbetancourtd/WonderWord-UNI/blob/main/docs/DOCUMENTATION_TECHNIQUE.md" target="_blank" class="doc-link-card">
-            <div>
-              <em>Architecture &amp; Science</em>
-              <strong>Documentation Technique</strong>
-            </div>
-            <span>Architecture 4 conteneurs, schéma Prisma, équations FSRS-4.5, règles de liaison, pipeline Praat et table des routes REST.</span>
-          </a>
-
           <a href="https://github.com/luisbetancourtd/WonderWord-UNI/blob/main/docs/GUIDE_UTILISATEUR.md" target="_blank" class="doc-link-card">
             <div>
               <em>Prise en main</em>
               <strong>Guide Utilisateur (FR / DE)</strong>
             </div>
-            <span>Parcours pas à pas depuis un compte vierge : Bibliothèque, Studio, Lecteur A1–C2, Sessions FSRS Cloze et Shadowing HVPT.</span>
+            <span>Explication simple et illustrée de chaque écran : Bibliothèque, Studio, Lecteur, Révisions et Shadowing.</span>
           </a>
 
           <a href="https://github.com/luisbetancourtd/WonderWord-UNI/blob/main/docs/GUIDE_INSTALLATION.md" target="_blank" class="doc-link-card">
             <div>
-              <em>DevOps &amp; Local</em>
+              <em>Installation &amp; Serveur</em>
               <strong>Guide d’Installation</strong>
             </div>
-            <span>Variables d’environnement, Docker Compose, développement séparé Node/React/Python, tests unitaires et CI/CD Azure.</span>
+            <span>Démarrage rapide avec Docker, mode développeur sans Docker, lancement des tests et mise en ligne automatique.</span>
+          </a>
+
+          <a href="https://github.com/luisbetancourtd/WonderWord-UNI/blob/main/docs/DOCUMENTATION_TECHNIQUE.md" target="_blank" class="doc-link-card">
+            <div>
+              <em>Sous le capot</em>
+              <strong>Documentation Technique</strong>
+            </div>
+            <span>Présentation claire des 4 services, des 7 tables PostgreSQL, de FSRS-4.5, des liaisons, de Praat et des routes API.</span>
           </a>
 
           <a href="https://github.com/luisbetancourtd/WonderWord-UNI/blob/main/docs/ARCHITECTURE_ET_FLUX.md" target="_blank" class="doc-link-card">
             <div>
-              <em>Modélisation</em>
-              <strong>9 Diagrammes Mermaid</strong>
+              <em>Schémas visuels</em>
+              <strong>10 Diagrammes Mermaid</strong>
             </div>
-            <span>Diagrammes complets du système, modèle Entité-Association PostgreSQL et flux détaillés de chacune des 6 vues.</span>
+            <span>Tous les diagrammes de l’application globale, de la base de données et de chacune des sections expliqués simplement.</span>
           </a>
         </div>
       </div>
@@ -890,7 +895,7 @@ docker compose up -d --build</pre></div>
   <footer class="site-footer">
     <p>
       <strong>WonderWord-UNI</strong> — Projet de Master Humanités Numériques (Parcours NET) · Université Paris 8 Vincennes - Saint-Denis · Réalisé par <strong>Luis Betancourt</strong>.<br />
-      Application en direct : <a href="https://wonderword.luisbetancourt.fr" target="_blank">wonderword.luisbetancourt.fr</a> · Dépôt GitHub : <a href="https://github.com/luisbetancourtd/WonderWord-UNI" target="_blank">github.com/luisbetancourtd/WonderWord-UNI</a>
+      Application en ligne : <a href="https://wonderword.luisbetancourt.fr" target="_blank">wonderword.luisbetancourt.fr</a> · Code source : <a href="https://github.com/luisbetancourtd/WonderWord-UNI" target="_blank">github.com/luisbetancourtd/WonderWord-UNI</a>
     </p>
   </footer>
 

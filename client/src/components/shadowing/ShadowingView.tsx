@@ -611,7 +611,7 @@ export const ShadowingView: React.FC = () => {
               }`}
             />
             <p className="text-[9.5px] uppercase tracking-[0.24em] font-bold text-terre-ink m-0">
-              Laboratoire Acoustique Praat / Parselmouth · Voix HD Gemini
+              Atelier d’écoute et de prononciation · Voix HD
             </p>
             <span
               className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border ${
@@ -686,7 +686,7 @@ export const ShadowingView: React.FC = () => {
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-[10px] uppercase tracking-wider font-extrabold text-ink-3 mr-1">
-            Corpus d’entraînement (FR / DE) :
+            Phrases d’exemple (FR / DE) :
           </span>
           {SHADOWING_PRESETS.map((preset) => {
             const isSelected = target?.sentence === preset.target.sentence;
@@ -805,13 +805,13 @@ export const ShadowingView: React.FC = () => {
           <Waves size={40} className="text-sauge mx-auto" />
           <div className="space-y-2 max-w-xl mx-auto">
             <h2 className="font-serif text-3xl font-normal text-ink m-0">
-              Aucun extrait actif dans le Studio
+              Choisissez une phrase pour commencer
             </h2>
             <p className="text-xs text-ink-2 leading-relaxed m-0">
-              Envoyez une phrase depuis l’<strong>Atelier de Lecture</strong> ou votre{' '}
-              <strong>Paquet FSRS</strong>, saisissez une <strong>phrase libre</strong>, ou
-              sélectionnez ci-dessus un exercice d’entraînement en français ou en allemand pour
-              démarrer l’analyse acoustique Praat / DTW.
+              Envoyez une phrase depuis votre <strong>lecture</strong> ou vos{' '}
+              <strong>cartes de vocabulaire</strong>, écrivez une <strong>phrase libre</strong>, ou
+              sélectionnez un exemple en français ou en allemand ci-dessus pour écouter le modèle et
+              tester votre prononciation.
             </p>
           </div>
           <div className="flex items-center justify-center gap-2.5 flex-wrap pt-1">
@@ -892,7 +892,7 @@ export const ShadowingView: React.FC = () => {
           </h2>
           {target.word && target.ipa && (
             <p className="text-[13.5px] text-ink-2 italic m-0">
-              Cible articulatoire : <strong className="text-ink">{target.word}</strong>{' '}
+              Mot travaillé : <strong className="text-ink">{target.word}</strong>{' '}
               <span className="font-ipa text-sauge font-bold">{target.ipa}</span>
             </p>
           )}
@@ -911,7 +911,7 @@ export const ShadowingView: React.FC = () => {
             ) : (
               <Volume2 size={16} className="text-sauge" />
             )}
-            <span>{isNativeLoading ? 'Synthèse HD…' : '1. Écouter le Natif (HD)'}</span>
+            <span>{isNativeLoading ? 'Voix HD…' : '1. Écouter le modèle (HD)'}</span>
           </button>
 
           <button
@@ -927,7 +927,7 @@ export const ShadowingView: React.FC = () => {
             {isAnalyzing ? (
               <>
                 <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                <span>Analyse Praat / DTW…</span>
+                <span>Analyse de la voix…</span>
               </>
             ) : isRecording ? (
               <>
@@ -995,7 +995,7 @@ export const ShadowingView: React.FC = () => {
                 <Activity size={14} />
               </span>
               <span className="text-[11px] font-extrabold uppercase tracking-widest text-sauge">
-                Courbe Acoustique Praat &amp; Alignement DTW
+                Mélodie et rythme de votre voix
               </span>
 
               {analysis && (
@@ -1045,7 +1045,7 @@ export const ShadowingView: React.FC = () => {
               {analysis?.reference.dtwSimilarity !== null &&
                 analysis?.reference.dtwSimilarity !== undefined && (
                   <span>
-                    DTW :{' '}
+                    Rythme :{' '}
                     <strong className="text-prune">
                       {Math.round(analysis.reference.dtwSimilarity)} %
                     </strong>
@@ -1058,9 +1058,9 @@ export const ShadowingView: React.FC = () => {
             <div className="py-10 text-center space-y-2 border border-dashed border-rule rounded-xl bg-paper">
               <Waves size={28} className="text-sauge mx-auto opacity-70" />
               <p className="text-xs text-ink-2 m-0 max-w-md mx-auto">
-                Écoutez d’abord la voix native HD, puis cliquez sur{' '}
-                <strong>« 2. Enregistrer &amp; Analyser »</strong> pour calculer votre vraie courbe
-                F0/Intensité, vos formants F1/F2 et votre alignement DTW avec Praat.
+                Écoutez d’abord le modèle en voix HD, puis cliquez sur{' '}
+                <strong>« 2. Enregistrer &amp; Analyser »</strong> pour comparer votre mélodie, vos
+                voyelles et votre rythme.
               </p>
             </div>
           ) : (
@@ -1135,7 +1135,7 @@ export const ShadowingView: React.FC = () => {
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div className="flex items-center gap-3 flex-1">
               <span className="text-[10px] uppercase tracking-[0.22em] font-extrabold text-ink-3">
-                Diagnostic Acoustique Praat (Heuristiques Relatives)
+                Analyse détaillée de votre prononciation
               </span>
               <span className="flex-1 h-px bg-rule" />
             </div>
@@ -1144,7 +1144,7 @@ export const ShadowingView: React.FC = () => {
                 analysis.overall
               )}`}
             >
-              Indice global : {Math.round(analysis.overall)} / 100
+              Score global : {Math.round(analysis.overall)} / 100
             </span>
           </div>
 
@@ -1154,7 +1154,7 @@ export const ShadowingView: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex justify-between items-center gap-2">
                   <span className="text-[10px] uppercase tracking-wider font-extrabold text-sauge">
-                    1. Parole &amp; Lexique
+                    1. Mots reconnus &amp; débit
                   </span>
                   {analysis.axes.lexical.available && analysis.axes.lexical.score !== null ? (
                     <span
@@ -1219,7 +1219,7 @@ export const ShadowingView: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex justify-between items-center gap-2">
                   <span className="text-[10px] uppercase tracking-wider font-extrabold text-soleil-ink">
-                    2. Timbre &amp; Formants (F1/F2)
+                    2. Clarté des voyelles
                   </span>
                   <span
                     className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border ${scoreBadgeClass(
@@ -1345,7 +1345,7 @@ export const ShadowingView: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex justify-between items-center gap-2">
                   <span className="text-[10px] uppercase tracking-wider font-extrabold text-terre-ink">
-                    3. Prosodie &amp; Fluidité (DTW)
+                    3. Rythme &amp; fluidité
                   </span>
                   <span
                     className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border ${
@@ -1408,7 +1408,7 @@ export const ShadowingView: React.FC = () => {
             <div className="bg-paper border border-rule rounded-2xl p-6 shadow-sm space-y-3">
               <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-widest font-extrabold text-prune">
                 <CheckCircle2 size={14} />
-                <span>Recommandations articulatoires personnalisées</span>
+                <span>Conseils pratiques pour progresser</span>
               </div>
               <ul className="space-y-2 m-0 pl-5 text-xs text-ink leading-relaxed">
                 {analysis.advice.map((tip, idx) => (
@@ -1421,7 +1421,7 @@ export const ShadowingView: React.FC = () => {
       )}
 
       {/* ======================================================================
-          GYMNASE PHONÉTIQUE HVPT (2AFC ALÉATOIRE EN VOIX HD GEMINI)
+          ENTRAÎNEMENT DE L'OREILLE (PAIRES PROCHES EN VOIX HD)
          ====================================================================== */}
       <div className="bg-paper rounded-3xl p-8 border border-rule shadow-sm space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1429,7 +1429,7 @@ export const ShadowingView: React.FC = () => {
             <div className="flex items-center gap-2.5 mb-1 flex-wrap">
               <Sparkles size={14} className="text-bleuet-ink" />
               <span className="text-[10px] uppercase tracking-widest font-extrabold text-bleuet-ink">
-                Gymnase Phonétique HVPT (2AFC · {hvptIndex + 1}/{HVPT_PAIRS.length})
+                Entraînement de l’oreille · Paires proches ({hvptIndex + 1}/{HVPT_PAIRS.length})
               </span>
               {hvptScore.total > 0 && (
                 <span className="text-[10.5px] font-bold bg-sauge-wash text-sauge px-2.5 py-0.5 rounded-full">
@@ -1442,7 +1442,7 @@ export const ShadowingView: React.FC = () => {
               {currentHvptPair.title}
             </h3>
             <p className="text-[13px] text-ink-2 mt-1 m-0">
-              Écoutez le stimulus aléatoire en voix HD et identifiez la paire minimale prononcée.
+              Écoutez l’enregistrement en voix HD et cliquez sur le mot que vous entendez.
             </p>
           </div>
 
@@ -1460,7 +1460,7 @@ export const ShadowingView: React.FC = () => {
               className="bg-sauge hover:bg-sauge-2 text-white font-bold text-[11.5px] px-5 py-2.5 rounded-full flex items-center gap-2 transition-colors shadow cursor-pointer disabled:opacity-60"
             >
               <Volume2 size={15} />
-              <span>Écouter le Stimulus (HD)</span>
+              <span>Écouter le mot (HD)</span>
             </button>
 
             <button
@@ -1514,13 +1514,13 @@ export const ShadowingView: React.FC = () => {
               <strong className="block mb-0.5 flex items-center gap-1.5">
                 {hvptChoice === hvptSecret ? (
                   <>
-                    <Check size={14} className="text-sauge" /> Exact ! Le stimulus était bien «{' '}
+                    <Check size={14} className="text-sauge" /> Exact ! Le mot prononcé était bien «{' '}
                     {currentHvptPair[hvptSecret].word} » ({currentHvptPair[hvptSecret].ipa}).
                   </>
                 ) : (
                   <>
-                    Attention : le locuteur natif a prononcé « {currentHvptPair[hvptSecret].word} »
-                    ({currentHvptPair[hvptSecret].ipa}).
+                    Attention : la voix a prononcé « {currentHvptPair[hvptSecret].word} » (
+                    {currentHvptPair[hvptSecret].ipa}).
                   </>
                 )}
               </strong>
