@@ -163,40 +163,40 @@ ruby.target-word {
   font-weight: 600;
 }
 
-/* ── Surlignage Aquarelle du Corpus CECR (A1 à C2) ── */
+/* ── Surlignage Aquarelle du Corpus CECR (A1 à C2, adaptatif Jour / Sépia / Nuit) ── */
 .cefr-word-A1 {
-  background-color: rgba(0, 106, 100, 0.11);
-  border-bottom: 2px solid #006a64;
+  background-color: var(--sauge-wash);
+  border-bottom: 2px solid var(--sauge);
   border-radius: 4px;
   padding: 0 3px;
 }
 .cefr-word-A2 {
-  background-color: rgba(15, 140, 132, 0.14);
-  border-bottom: 2px dashed #0f8c84;
+  background-color: var(--sauge-wash);
+  border-bottom: 2px dashed var(--sauge-2);
   border-radius: 4px;
   padding: 0 3px;
 }
 .cefr-word-B1 {
-  background-color: rgba(123, 155, 209, 0.22);
-  border-bottom: 2px solid #3f5f96;
+  background-color: var(--bleuet-wash);
+  border-bottom: 2px solid var(--bleuet-ink);
   border-radius: 4px;
   padding: 0 3px;
 }
 .cefr-word-B2 {
-  background-color: rgba(255, 205, 17, 0.28);
-  border-bottom: 2px solid #d4a300;
+  background-color: var(--soleil-wash);
+  border-bottom: 2px solid var(--soleil);
   border-radius: 4px;
   padding: 0 3px;
 }
 .cefr-word-C1 {
-  background-color: rgba(83, 51, 90, 0.15);
-  border-bottom: 2px solid #53335a;
+  background-color: var(--prune-wash);
+  border-bottom: 2px solid var(--prune);
   border-radius: 4px;
   padding: 0 3px;
 }
 .cefr-word-C2 {
-  background-color: rgba(196, 99, 47, 0.20);
-  border-bottom: 2px solid #c4632f;
+  background-color: var(--terre-wash);
+  border-bottom: 2px solid var(--terre);
   border-radius: 4px;
   padding: 0 3px;
 }
@@ -213,18 +213,35 @@ rt {
   color: var(--terre);
   font-weight: 800;
   margin: 0 1px;
+  padding: 0 2px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.liaison-mark:hover,
+.liaison-mark:active {
+  background-color: var(--terre-wash);
 }
 
-/* ── Lettrine Historique (Drop-Cap) ── */
+/* ── Lettrine Historique Responsive (Drop-Cap) ── */
 .drop-cap {
   float: left;
-  font-size: 64px;
+  font-size: clamp(42px, 7vw, 64px);
   line-height: 0.85;
-  padding-top: 6px;
-  padding-right: 12px;
+  padding-top: 5px;
+  padding-right: 10px;
   font-family: 'Libre Caslon Text', serif;
   color: var(--prune);
   font-weight: 700;
+}
+
+/* Masquer la barre de défilement horizontale sur les rubans tactiles mobiles */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* ── Textures & Vignettes ── */

@@ -23,6 +23,7 @@ import {
   Upload,
   Eye,
   ExternalLink,
+  Mic,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import {
@@ -473,11 +474,43 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     setReaderMode(initialMode);
   }, [initialMode, bookId, chapterNumber]);
 
-  // ── ÉTATS DU MODE 1 : STUDIO & ATELIER (/reader) ──
-  const [studyText, setStudyText] = useState<string>('');
-  const [studyTitle, setStudyTitle] = useState<string>('');
-  const [studyAuthor, setStudyAuthor] = useState<string>('');
-  const [studyLang, setStudyLang] = useState<SupportedLang>('fr');
+  // ── ÉTATS DU MODE 1 : STUDIO & ATELIER (avec sauvegarde automatique du brouillon de session) ──
+  const [studyText, setStudyText] = useState<string>(() => {
+    try {
+      const raw = sessionStorage.getItem('wonderword_studio_draft');
+      return raw ? JSON.parse(raw).text || '' : '';
+    } catch {
+      return '';
+    }
+  });
+  const [studyTitle, setStudyTitle] = useState<string>(() => {
+    try {
+      const raw = sessionStorage.getItem('wonderword_studio_draft');
+      return raw ? JSON.parse(raw).title || '' : '';
+    } catch {
+      return '';
+    }
+  });
+  const [studyAuthor, setStudyAuthor] = useState<string>(() => {
+    try {
+      const raw = sessionStorage.getItem('wonderword_studio_draft');
+      return raw ? JSON.parse(raw).author || '' : '';
+    } catch {
+      return '';
+    }
+  });
+  const [studyLang, setStudyLang] = useState<SupportedLang>(() => {
+    try {
+      const raw = sessionStorage.getItem('wonderword_studio_draft');
+      const parsed = raw ? JSON.parse(raw).lang : null;
+      return parsed === 'de' || parsed === 'en' || parsed === 'es' || parsed === 'ru'
+        ? parsed
+        : 'fr';
+    } catch {
+      return 'fr';
+    }
+  });
+  const [studioMobilePane, setStudioMobilePane] = useState<'editor' | 'preview'>('editor');
   const [showStudyIpa, setShowStudyIpa] = useState<boolean>(true);
   const [showStudyLiaisons, setShowStudyLiaisons] = useState<boolean>(true);
   const [isSavingStudyBook, setIsSavingStudyBook] = useState<boolean>(false);
@@ -487,6 +520,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const lastSavedStudyRef = useRef<{ signature: string; bookSlug: string } | null>(null);
   const pendingSubPageRef = useRef<number | null>(null);
+  const pageTouchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   // ── ÉTATS DU MODE 2 : LECTEUR D'OUVRAGE COMPLET (/reader/1) ──
   const [chapterData, setChapterData] = useState<ChapterData | null>(null);
@@ -531,8 +565,27 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [ttsProgress, setTtsProgress] = useState(0);
   const [ttsVoice, setTtsVoice] = useState<string>('Aoede');
   const [ttsActiveProvider, setTtsActiveProvider] = useState<'gemini' | 'browser' | null>(null);
+  const [isWordSentenceHdLoading, setIsWordSentenceHdLoading] = useState(false);
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
   const ttsAudioKeyRef = useRef<string>('');
+  const wordSentenceAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  // Persister le brouillon du Studio pour éviter toute perte lors d'un passage vers Shadowing ou Vocabulaire
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        'wonderword_studio_draft',
+        JSON.stringify({
+          text: studyText,
+          title: studyTitle,
+          author: studyAuthor,
+          lang: studyLang,
+        })
+      );
+    } catch {
+      // Ignorer quota sessionStorage
+    }
+  }, [studyText, studyTitle, studyAuthor, studyLang]);
 
   const bookLang: SupportedLang = useMemo(() => {
     const raw = (chapterData?.book.language || 'fr').toLowerCase();
@@ -616,6 +669,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         ttsAudioRef.current.currentTime = 0;
         ttsAudioRef.current = null;
         ttsAudioKeyRef.current = '';
+      }
+      if (wordSentenceAudioRef.current) {
+        wordSentenceAudioRef.current.pause();
+        wordSentenceAudioRef.current.currentTime = 0;
+        wordSentenceAudioRef.current = null;
       }
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
@@ -731,7 +789,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       );
 
       setEnrichedIpaMap((prev) => ({ ...prev, ...newEntries }));
-      showToast(`Transcription phonétique IPA enrichie (${studyLang.toUpperCase()}) mise à jour !`);
+      setStudioMobilePane('preview');
+      showToast(`Prononciation API enrichie (${studyLang.toUpperCase()}) mise à jour !`);
     } finally {
       setIsPrevisualizingIpa(false);
     }
@@ -822,8 +881,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       setStudyAuthor('Document Importé');
       setStudyLang(detectedLang);
       setStudyText(extractedText);
+      setStudioMobilePane('preview');
       showToast(
-        `Document « ${cleanFileName} » importé (${extractedText.split(/\s+/).length} mots · ${detectedLang.toUpperCase()}) !`
+        `Document « ${cleanFileName} » prêt (${extractedText.split(/\s+/).length} mots · ${detectedLang.toUpperCase()}) !`
       );
     } catch (err) {
       console.error('Erreur import fichier:', err);
@@ -860,7 +920,43 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       showToast('La synthèse vocale n’est pas supportée par ce navigateur.');
       return;
     }
+    if (wordSentenceAudioRef.current) {
+      wordSentenceAudioRef.current.pause();
+      wordSentenceAudioRef.current = null;
+    }
     speakWithBrowserTts(text, lang, customRate || ttsRate);
+  };
+
+  // Écouter la phrase contextuelle d'un mot inspecté en voix neuronale HD Gemini (avec secours navigateur)
+  const speakWordSentenceHd = async (sentence: string, lang: SupportedLang = activeLang) => {
+    const cleanSentence = sentence.trim();
+    if (!cleanSentence || isWordSentenceHdLoading) return;
+    if (wordSentenceAudioRef.current) {
+      wordSentenceAudioRef.current.pause();
+      wordSentenceAudioRef.current = null;
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsWordSentenceHdLoading(true);
+    try {
+      const neural = await fetchNeuralTtsAudio({
+        text: cleanSentence,
+        language: lang,
+        voiceName: ttsVoice,
+        mode: 'reading',
+      });
+      if (neural) {
+        const audio = new Audio(neural.audioUrl);
+        audio.playbackRate = ttsRate;
+        wordSentenceAudioRef.current = audio;
+        audio.play().catch(() => {});
+        return;
+      }
+      speakWithBrowserTts(cleanSentence, lang, 0.95);
+    } finally {
+      setIsWordSentenceHdLoading(false);
+    }
   };
 
   // Arrêter complètement le lecteur audio de la page (Gemini HD ou navigateur)
@@ -1264,8 +1360,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
   };
 
-  // Détecter la sélection de texte à la souris pour le surlignage rapide (uniquement dans le Lecteur d'Ouvrage)
-  const handleProseMouseUp = () => {
+  // Détecter la sélection de texte (souris ou poignées tactiles iOS/Android) pour le surlignage ou Shadowing
+  const handleProseSelectionCheck = () => {
     if (readerMode !== 'book') return;
     const selection = window.getSelection();
     const text = selection?.toString().trim() || '';
@@ -1277,10 +1373,62 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       return;
     }
 
-    // Hors mode surlignage, n'afficher la barre de passage que pour une sélection multi-mots (évite d'interférer avec un clic simple sur un mot)
     const isMultiWordPassage = /\s/.test(text) || text.length >= 16;
     if (isMultiWordPassage && text.length <= 400) {
       setSelectedPassage(text);
+    }
+  };
+
+  const handleProseTouchEnd = () => {
+    window.setTimeout(() => {
+      handleProseSelectionCheck();
+    }, 130);
+  };
+
+  const handleSendPassageToShadowing = (passage: string) => {
+    const clean = passage.trim();
+    if (!clean) return;
+    const payload: ShadowingPracticePayload = {
+      word: '',
+      ipa: '',
+      sentence: clean,
+      language: bookLang,
+      bookTitle: `${chapterData?.book.title || 'Ouvrage'} · Chap. ${currentChapterNum}`,
+    };
+    localStorage.setItem('wonderword_shadowing_target', JSON.stringify(payload));
+    setSelectedPassage('');
+    if (onPracticeShadowing) {
+      onPracticeShadowing(payload);
+    } else if (onNavigate) {
+      onNavigate('shadowing');
+    }
+  };
+
+  // Balayage tactile gauche / droite sur la page du livre (comme une liseuse, sans gêner la sélection de texte)
+  const handleArticleTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    if (!t) return;
+    pageTouchStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const handleArticleTouchEnd = (e: React.TouchEvent) => {
+    const start = pageTouchStartRef.current;
+    pageTouchStartRef.current = null;
+    if (!start || isHighlightMode) return;
+    const activeSelection = window.getSelection()?.toString().trim() || '';
+    if (activeSelection.length > 0) return;
+
+    const end = e.changedTouches[0];
+    if (!end) return;
+    const dx = end.clientX - start.x;
+    const dy = end.clientY - start.y;
+
+    if (Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+      if (dx < 0 && canGoNextPage) {
+        handleNextPageOrChapter();
+      } else if (dx > 0 && canGoPrevPage) {
+        handlePrevPageOrChapter();
+      }
     }
   };
 
@@ -1660,11 +1808,29 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               : { hasLiaison: false };
 
           if (liaison.hasLiaison) {
+            const pairPhrase = `${cleanToken(prevWord || '')} ${cleanToken(nextWord || '')}`.trim();
+            const ruleMsg =
+              liaison.ruleLabel ||
+              `Liaison en français : « ${cleanToken(prevWord || '')}‿${cleanToken(nextWord || '')} »`;
             return (
               <span
                 key={tIdx}
+                role="button"
+                tabIndex={0}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (pairPhrase) speakText(pairPhrase, 'fr', 0.9);
+                  showToast(ruleMsg);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (pairPhrase) speakText(pairPhrase, 'fr', 0.9);
+                    showToast(ruleMsg);
+                  }
+                }}
                 className="liaison-mark"
-                title={liaison.ruleLabel || 'Liaison obligatoire en français'}
+                title={`${ruleMsg} · Toucher ou cliquer pour écouter`}
               >
                 ‿
               </span>
@@ -1820,23 +1986,23 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   };
 
   return (
-    <div className="max-w-[1400px] mx-auto w-full px-8 md:px-11 py-9 space-y-7 relative">
-      {/* Notification Toast discrète */}
+    <div className="max-w-[1400px] mx-auto w-full px-3.5 sm:px-7 md:px-11 py-5 sm:py-8 md:py-9 space-y-5 sm:space-y-7 relative">
+      {/* Notification Toast discrète (centrée sur petit écran, à droite sur desktop) */}
       {toastMessage && (
-        <div className="fixed top-20 right-8 z-50 bg-rail text-rail-ink px-4 py-2.5 rounded-full shadow-lg border border-white/10 flex items-center gap-2 text-xs font-semibold animate-in fade-in">
-          <Check size={14} className="text-soleil" />
-          <span>{toastMessage}</span>
+        <div className="fixed top-16 sm:top-20 right-3 sm:right-8 left-3 sm:left-auto z-50 bg-rail text-rail-ink px-4 py-2.5 rounded-full shadow-lg border border-white/10 flex items-center justify-center sm:justify-start gap-2 text-xs font-semibold animate-in fade-in">
+          <Check size={14} className="text-soleil flex-shrink-0" />
+          <span className="truncate">{toastMessage}</span>
         </div>
       )}
 
       {/* ======================================================================
           EN-TÊTE ET COMMUTATEUR DE VUES : 1. STUDIO & ATELIER vs 2. LECTEUR D'OUVRAGE
          ====================================================================== */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-        <div>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6">
+        <div className="min-w-0">
           <div className="flex items-center gap-2 mb-1.5">
-            <span className="w-2 h-2 rounded-full bg-sauge" />
-            <p className="text-[9.5px] uppercase tracking-[0.22em] font-bold text-sauge m-0">
+            <span className="w-2 h-2 rounded-full bg-sauge flex-shrink-0" />
+            <p className="text-[9.5px] uppercase tracking-[0.2em] font-bold text-sauge m-0 truncate">
               {readerMode === 'study'
                 ? 'Atelier de Texte & Phonétique Vivante · Français & Deutsch'
                 : chapterData?.book
@@ -1846,7 +2012,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 : 'Lecteur d’Ouvrage · Bibliothèque Personnelle'}
             </p>
           </div>
-          <h1 className="font-serif text-[36px] md:text-[40px] font-normal text-ink m-0 leading-tight">
+          <h1 className="font-serif text-[28px] sm:text-[36px] md:text-[40px] font-normal text-ink m-0 leading-tight break-words">
             {readerMode === 'study'
               ? 'Studio de Lecture Critique'
               : chapterData?.book.title || 'Lecteur d’Ouvrage'}
@@ -1873,7 +2039,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       onSelectBook(nextSlug, target?.currentChapter || 1);
                     }
                   }}
-                  className="bg-paper border border-rule rounded-full px-3.5 py-1 text-xs font-bold text-prune outline-none cursor-pointer shadow-sm"
+                  className="max-w-full bg-paper border border-rule rounded-full px-3.5 py-1 text-xs font-bold text-prune outline-none cursor-pointer shadow-sm truncate"
                   title="Changer de livre parmi vos ouvrages importés (Mes Livres)"
                 >
                   {!currentInLibrary && chapterData?.book && (
@@ -1892,22 +2058,22 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           })()}
         </div>
 
-        {/* Sélecteur de Mode (/reader vs /reader/1) */}
-        <div className="inline-flex items-center bg-black/[0.05] p-1 rounded-full border border-rule gap-1 self-start md:self-auto">
+        {/* Sélecteur de Mode (grille 2 colonnes sur mobile iPhone SE, pilule auto dès sm) */}
+        <div className="grid grid-cols-2 sm:inline-flex items-center bg-black/[0.05] p-1 rounded-full border border-rule gap-1 w-full sm:w-auto self-start md:self-auto">
           <button
             type="button"
             onClick={() => {
               setActiveDrawer('none');
               setReaderMode('study');
             }}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
               readerMode === 'study'
                 ? 'bg-paper text-prune shadow-md'
                 : 'text-ink-2 hover:text-ink'
             }`}
           >
-            <Edit3 size={14} />
-            <span>1. Studio &amp; Atelier</span>
+            <Edit3 size={14} className="flex-shrink-0" />
+            <span className="truncate">1. Studio &amp; Atelier</span>
           </button>
           <button
             type="button"
@@ -1915,349 +2081,423 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               setActiveDrawer('none');
               setReaderMode('book');
             }}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
               readerMode === 'book'
                 ? 'bg-paper text-prune shadow-md'
                 : 'text-ink-2 hover:text-ink'
             }`}
           >
-            <BookOpen size={14} />
-            <span>2. Lecteur d’Ouvrage</span>
+            <BookOpen size={14} className="flex-shrink-0" />
+            <span className="truncate">2. Lecteur d’Ouvrage</span>
           </button>
         </div>
       </div>
 
       {/* ======================================================================
-          VUE 1 : LE STUDIO & ATELIER DE LECTURE RAPIDE (/reader)
+          VUE 1 : LE STUDIO & ATELIER DE LECTURE RAPIDE
          ====================================================================== */}
       {readerMode === 'study' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
-          {/* ── PANNEAU GAUCHE : ENTRÉE, MÉTADONNÉES ET IMPORTATION ── */}
-          <div className="flex flex-col gap-5">
-            {/* Pastilles d'exemples rapides */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] uppercase tracking-wider font-extrabold text-ink-3 mr-1">
-                Exemples rapides :
-              </span>
-              {STUDY_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => {
-                    setStudyTitle(preset.title);
-                    setStudyAuthor(preset.author);
-                    setStudyLang(preset.lang);
-                    setStudyText(preset.text);
-                  }}
-                  className="text-[11px] font-semibold px-3 py-1 rounded-full bg-paper border border-rule hover:border-sauge hover:text-sauge text-ink-2 transition-colors"
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Boîte de Texte de l'Étude */}
-            <div className="bg-paper rounded-[20px] border border-rule shadow-sm flex flex-col overflow-hidden focus-within:border-sauge transition-colors">
-              <textarea
-                value={studyText}
-                onChange={(e) => setStudyText(e.target.value)}
-                onPaste={(e) => {
-                  const pasted = e.clipboardData?.getData('text') || '';
-                  if (!studyText.trim() && pasted.trim().length >= 35) {
-                    const detected = detectLanguageFromText(pasted);
-                    setStudyLang(detected);
-                  }
-                }}
-                placeholder="Collez ici un poème, un extrait de roman ou un article pour l'analyser phonétiquement…"
-                className="w-full min-h-[260px] p-6 border-none outline-none resize-y bg-transparent text-ink font-serif text-[17.5px] leading-[1.8]"
-              />
-
-              {/* Barre d'outils inférieure de l'éditeur */}
-              <div className="bg-paper-warm px-5 py-3 border-t border-rule-soft flex items-center justify-between flex-wrap gap-3">
-                <div className="flex items-center gap-3.5 flex-wrap">
-                  {/* Sélecteur de Langue */}
-                  <div className="flex items-center gap-1.5">
-                    <Globe size={14} className="text-sauge" />
-                    <select
-                      value={studyLang}
-                      onChange={(e) => setStudyLang(e.target.value as SupportedLang)}
-                      className="bg-transparent border border-rule rounded-lg px-2 py-1 text-[11.5px] font-bold text-ink outline-none cursor-pointer"
-                    >
-                      <optgroup label="Langues principales">
-                        <option value="fr">🇫🇷 Français</option>
-                        <option value="de">🇩🇪 Deutsch</option>
-                      </optgroup>
-                      <optgroup label="Autres langues">
-                        <option value="en">English</option>
-                        <option value="es">Español</option>
-                        <option value="ru">Русский</option>
-                      </optgroup>
-                    </select>
-                  </div>
-
-                  <span className="w-px h-3.5 bg-rule" />
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleStopChapterTts();
-                      setSelectedWord(null);
-                      setStudyText('');
-                    }}
-                    className="text-ink-3 hover:text-terre text-[11.5px] font-semibold flex items-center gap-1 transition-colors"
-                  >
-                    <Trash2 size={13} />
-                    <span>Effacer</span>
-                  </button>
-
-                  <span className="text-[11px] text-ink-3 font-mono">
-                    {studyText.length} caractères · {studyWordCount} mots
-                  </span>
-                </div>
-
-                {/* Switch Afficher API & Liaisons */}
-                <div className="flex items-center gap-4">
-                  {studyLang === 'fr' && (
-                    <label className="flex items-center gap-1.5 cursor-pointer select-none text-[11.5px] font-bold text-ink-2">
-                      <input
-                        type="checkbox"
-                        checked={showStudyLiaisons}
-                        onChange={(e) => setShowStudyLiaisons(e.target.checked)}
-                        className="accent-terre rounded cursor-pointer"
-                      />
-                      <span>Liaisons (‿)</span>
-                    </label>
-                  )}
-
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
-                    <span className="text-[11.5px] font-bold text-ink">Prononciation (API)</span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={showStudyIpa}
-                      onClick={() => setShowStudyIpa(!showStudyIpa)}
-                      className={`relative inline-flex h-[22px] w-[38px] items-center rounded-full transition-colors ${
-                        showStudyIpa ? 'bg-sauge' : 'bg-black/20'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                          showStudyIpa ? 'translate-x-[19px]' : 'translate-x-[3px]'
-                        }`}
-                      />
-                    </button>
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            {/* Métadonnées Optionnelles (Titre & Auteur) */}
-            <div className="bg-paper rounded-[18px] border border-rule p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="text-[9.5px] uppercase tracking-[0.12em] font-extrabold text-ink-3 block mb-1">
-                  Titre
-                </label>
-                <input
-                  type="text"
-                  value={studyTitle}
-                  onChange={(e) => setStudyTitle(e.target.value)}
-                  placeholder="Titre du texte ou de l'œuvre"
-                  className="w-full bg-transparent border-0 border-b border-rule py-1 text-[13.5px] font-semibold text-ink outline-none focus:border-prune"
-                />
-              </div>
-              <div>
-                <label className="text-[9.5px] uppercase tracking-[0.12em] font-extrabold text-ink-3 block mb-1">
-                  Auteur
-                </label>
-                <input
-                  type="text"
-                  value={studyAuthor}
-                  onChange={(e) => setStudyAuthor(e.target.value)}
-                  placeholder="Nom de l'auteur"
-                  className="w-full bg-transparent border-0 border-b border-rule py-1 text-[13.5px] font-semibold text-ink outline-none focus:border-prune"
-                />
-              </div>
-            </div>
-
-            {/* Zone d'Importation de Document (Dropzone .TXT, .PDF, .EPUB) */}
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDraggingFile(true);
-              }}
-              onDragLeave={() => setIsDraggingFile(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDraggingFile(false);
-                const file = e.dataTransfer.files?.[0];
-                if (file) handleFileImport(file);
-              }}
-              onClick={() => fileInputRef.current?.click()}
-              className={`bg-paper-warm border border-dashed rounded-[18px] p-5 flex items-center gap-4 cursor-pointer transition-all ${
-                isDraggingFile
-                  ? 'border-sauge bg-sauge-wash scale-[1.01]'
-                  : 'border-rule hover:border-sauge'
+        <div className="space-y-4 lg:space-y-0">
+          {/* Commutateur mobile Éditeur / Aperçu (< lg) pour éviter le défilement vertical infini */}
+          <div className="grid grid-cols-2 lg:hidden p-1 bg-paper border border-rule rounded-full shadow-sm">
+            <button
+              type="button"
+              onClick={() => setStudioMobilePane('editor')}
+              className={`py-2 px-3 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                studioMobilePane === 'editor'
+                  ? 'bg-prune text-white shadow-sm'
+                  : 'text-ink-2 hover:text-ink'
               }`}
             >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".txt,.md,.html,.htm,.epub,.pdf"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handleFileImport(file);
-                  e.target.value = '';
-                }}
-              />
-              <div className="w-10 h-10 rounded-xl bg-sauge-wash text-sauge flex items-center justify-center flex-shrink-0">
-                <Upload size={20} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h4 className="text-[13.5px] font-bold text-ink m-0 mb-0.5">
-                  Importer un document
-                </h4>
-                <p className="text-[11.5px] text-ink-3 m-0 truncate">
-                  Glissez ou sélectionnez un fichier pour le traiter phonétiquement en direct.
-                </p>
-              </div>
-              <div className="flex gap-1.5 flex-shrink-0">
-                {['TXT', 'PDF', 'EPUB'].map((ext) => (
-                  <span
-                    key={ext}
-                    className="text-[9.5px] font-extrabold bg-black/[0.06] px-2 py-0.5 rounded text-ink-2"
-                  >
-                    {ext}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            {/* 3 Boutons d'Action (Prévisualiser / Enregistrer dans Bibliothèque / Ouvrir dans le Lecteur) */}
-            <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap">
-              <button
-                type="button"
-                disabled={isPrevisualizingIpa}
-                onClick={handleDeepPhoneticPreview}
-                className="flex-1 bg-prune hover:bg-prune-2 text-white rounded-full py-3 px-5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all disabled:opacity-60"
-              >
-                <Eye size={15} />
-                <span>{isPrevisualizingIpa ? 'Analyse API…' : 'Prévisualiser'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isSavingStudyBook}
-                onClick={() => handleSaveStudyToLibrary(false)}
-                className="flex-1 bg-paper hover:bg-paper-warm border border-rule text-ink rounded-full py-3 px-5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all disabled:opacity-60"
-              >
-                <BookmarkPlus size={15} className="text-sauge" />
-                <span>{isSavingStudyBook ? 'Enregistrement…' : 'Enregistrer en Bibliothèque'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isSavingStudyBook}
-                onClick={() => handleSaveStudyToLibrary(true)}
-                title="Enregistrer ce texte et l’ouvrir dans le Lecteur d’Ouvrage"
-                className="bg-paper-2 hover:bg-sauge hover:text-white border border-rule text-ink rounded-full py-3 px-4 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors shadow-sm disabled:opacity-60"
-              >
-                <ExternalLink size={15} />
-                <span>Ouvrir</span>
-              </button>
-            </div>
+              <Edit3 size={13} />
+              <span>Éditeur &amp; Fichier</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioMobilePane('preview')}
+              className={`py-2 px-3 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                studioMobilePane === 'preview'
+                  ? 'bg-sauge text-white shadow-sm'
+                  : 'text-ink-2 hover:text-ink'
+              }`}
+            >
+              <Eye size={13} />
+              <span>Aperçu ({studyWordCount} mots)</span>
+            </button>
           </div>
 
-          {/* ── PANNEAU DROIT : APERÇU SUR PAPIER EN TEMPS RÉEL ── */}
-          <div className="bg-paper rounded-[24px] border border-rule p-9 md:p-11 shadow-xl relative min-h-[540px] flex flex-col justify-between">
-            <div>
-              {/* En-tête de l'aperçu */}
-              <div className="border-b border-rule-soft pb-4 mb-6">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[9.5px] uppercase tracking-[0.16em] font-extrabold text-sauge">
-                    Aperçu de lecture en direct
-                  </span>
-                  <span className="text-[9.5px] font-extrabold bg-sauge-wash text-sauge px-2.5 py-0.5 rounded-full">
-                    {langLabelMap[studyLang]}
-                  </span>
-                </div>
-                <h2 className="font-serif text-[26px] font-normal text-ink mt-1.5 mb-0.5 leading-snug">
-                  {studyTitle || 'Texte sans titre'}
-                </h2>
-                <p className="text-[12.5px] text-ink-3 m-0">
-                  {studyAuthor ? `Par ${studyAuthor}` : 'Auteur non renseigné'}
-                </p>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 items-start">
+            {/* ── PANNEAU GAUCHE : ENTRÉE, MÉTADONNÉES ET IMPORTATION ── */}
+            <div
+              className={`${
+                studioMobilePane === 'editor' ? 'flex' : 'hidden lg:flex'
+              } flex-col gap-4 sm:gap-5 min-w-0`}
+            >
+              {/* Pastilles d'exemples rapides */}
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <span className="text-[10px] uppercase tracking-wider font-extrabold text-ink-3 mr-0.5">
+                  Exemples rapides :
+                </span>
+                {STUDY_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setStudyTitle(preset.title);
+                      setStudyAuthor(preset.author);
+                      setStudyLang(preset.lang);
+                      setStudyText(preset.text);
+                      setStudioMobilePane('preview');
+                    }}
+                    className="text-[11px] font-semibold px-3 py-1 rounded-full bg-paper border border-rule hover:border-sauge hover:text-sauge text-ink-2 transition-colors cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
               </div>
 
-              {/* Contenu rendu en direct avec Phonétique Ruby & Liaisons */}
-              {studyParagraphs.length === 0 ? (
-                <p className="text-ink-3 italic text-center py-16 font-serif text-base">
-                  Votre page est prête. Collez ou écrivez un texte à gauche pour afficher sa prononciation en direct.
-                </p>
-              ) : (
-                <div
-                  style={{ fontSize: `${fontSize}px` }}
-                  className="font-serif leading-[2.15] text-ink text-justify space-y-5 select-text"
-                >
-                  {renderInteractiveProse(
-                    studyParagraphs.map((text) => ({ tag: 'p' as const, text })),
-                    studyLang,
-                    true,
-                    true
-                  )}
-                </div>
-              )}
-            </div>
+              {/* Boîte de Texte de l'Étude */}
+              <div className="bg-paper rounded-[20px] border border-rule shadow-sm flex flex-col overflow-hidden focus-within:border-sauge transition-colors">
+                <textarea
+                  value={studyText}
+                  onChange={(e) => setStudyText(e.target.value)}
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData?.getData('text') || '';
+                    if (!studyText.trim() && pasted.trim().length >= 35) {
+                      const detected = detectLanguageFromText(pasted);
+                      setStudyLang(detected);
+                    }
+                  }}
+                  placeholder="Collez ici un poème, un extrait de roman ou un article pour afficher sa prononciation et l'écouter…"
+                  className="w-full min-h-[210px] sm:min-h-[260px] p-4 sm:p-6 border-none outline-none resize-y bg-transparent text-ink font-serif text-[16.5px] sm:text-[17.5px] leading-[1.8]"
+                />
 
-            {/* Pied de l'aperçu en temps réel */}
-            <div className="mt-9 pt-4 border-t border-rule-soft flex items-center justify-between gap-3 text-[11.5px] text-ink-3 flex-wrap">
-              <span>
-                Cliquez sur un mot pour voir son explication, l’écouter ou l’ajouter à vos cartes
-              </span>
-              <div className="flex items-center gap-2 flex-wrap">
-                <select
-                  value={ttsVoice}
-                  onChange={(e) => handleChangeTtsVoice(e.target.value)}
-                  className="bg-paper-warm border border-rule rounded-full px-2.5 py-1 text-[10.5px] font-bold text-ink outline-none cursor-pointer"
-                  title="Voix neuronale Gemini HD"
-                >
-                  {DEFAULT_GEMINI_VOICES.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      HD · {v.label} ({v.gender})
-                    </option>
+                {/* Barre d'outils inférieure de l'éditeur */}
+                <div className="bg-paper-warm px-4 sm:px-5 py-3 border-t border-rule-soft flex items-center justify-between flex-wrap gap-2.5 sm:gap-3">
+                  <div className="flex items-center gap-2.5 sm:gap-3.5 flex-wrap">
+                    {/* Sélecteur de Langue */}
+                    <div className="flex items-center gap-1.5">
+                      <Globe size={14} className="text-sauge" />
+                      <select
+                        value={studyLang}
+                        onChange={(e) => setStudyLang(e.target.value as SupportedLang)}
+                        className="bg-transparent border border-rule rounded-lg px-2 py-1 text-[11.5px] font-bold text-ink outline-none cursor-pointer"
+                      >
+                        <optgroup label="Langues principales">
+                          <option value="fr">🇫🇷 Français</option>
+                          <option value="de">🇩🇪 Deutsch</option>
+                        </optgroup>
+                        <optgroup label="Autres langues">
+                          <option value="en">English</option>
+                          <option value="es">Español</option>
+                          <option value="ru">Русский</option>
+                        </optgroup>
+                      </select>
+                    </div>
+
+                    <span className="w-px h-3.5 bg-rule" />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleStopChapterTts();
+                        setSelectedWord(null);
+                        setStudyText('');
+                      }}
+                      className="text-ink-3 hover:text-terre text-[11.5px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <Trash2 size={13} />
+                      <span>Effacer</span>
+                    </button>
+
+                    <span className="text-[11px] text-ink-3 font-mono">
+                      {studyWordCount} mots
+                    </span>
+                  </div>
+
+                  {/* Switch Afficher API & Liaisons */}
+                  <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
+                    {studyLang === 'fr' && (
+                      <label className="flex items-center gap-1.5 cursor-pointer select-none text-[11.5px] font-bold text-ink-2">
+                        <input
+                          type="checkbox"
+                          checked={showStudyLiaisons}
+                          onChange={(e) => setShowStudyLiaisons(e.target.checked)}
+                          className="accent-terre rounded cursor-pointer"
+                        />
+                        <span>Liaisons (‿)</span>
+                      </label>
+                    )}
+
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <span className="text-[11.5px] font-bold text-ink">Prononciation (API)</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={showStudyIpa}
+                        onClick={() => setShowStudyIpa(!showStudyIpa)}
+                        className={`relative inline-flex h-[22px] w-[38px] items-center rounded-full transition-colors cursor-pointer ${
+                          showStudyIpa ? 'bg-sauge' : 'bg-black/20'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                            showStudyIpa ? 'translate-x-[19px]' : 'translate-x-[3px]'
+                          }`}
+                        />
+                      </button>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              {/* Métadonnées Optionnelles (Titre & Auteur) */}
+              <div className="bg-paper rounded-[18px] border border-rule p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+                <div>
+                  <label className="text-[9.5px] uppercase tracking-[0.12em] font-extrabold text-ink-3 block mb-1">
+                    Titre
+                  </label>
+                  <input
+                    type="text"
+                    value={studyTitle}
+                    onChange={(e) => setStudyTitle(e.target.value)}
+                    placeholder="Titre du texte ou de l'œuvre"
+                    className="w-full bg-transparent border-0 border-b border-rule py-1 text-[13.5px] font-semibold text-ink outline-none focus:border-prune"
+                  />
+                </div>
+                <div>
+                  <label className="text-[9.5px] uppercase tracking-[0.12em] font-extrabold text-ink-3 block mb-1">
+                    Auteur
+                  </label>
+                  <input
+                    type="text"
+                    value={studyAuthor}
+                    onChange={(e) => setStudyAuthor(e.target.value)}
+                    placeholder="Nom de l'auteur"
+                    className="w-full bg-transparent border-0 border-b border-rule py-1 text-[13.5px] font-semibold text-ink outline-none focus:border-prune"
+                  />
+                </div>
+              </div>
+
+              {/* Zone d'Importation de Document (Dropzone .TXT, .PDF, .EPUB) */}
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDraggingFile(true);
+                }}
+                onDragLeave={() => setIsDraggingFile(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDraggingFile(false);
+                  const file = e.dataTransfer.files?.[0];
+                  if (file) handleFileImport(file);
+                }}
+                onClick={() => fileInputRef.current?.click()}
+                className={`bg-paper-warm border border-dashed rounded-[18px] p-4 sm:p-5 flex items-center gap-3.5 sm:gap-4 cursor-pointer transition-all ${
+                  isDraggingFile
+                    ? 'border-sauge bg-sauge-wash scale-[1.01]'
+                    : 'border-rule hover:border-sauge'
+                }`}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".txt,.md,.html,.htm,.epub,.pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleFileImport(file);
+                    e.target.value = '';
+                  }}
+                />
+                <div className="w-10 h-10 rounded-xl bg-sauge-wash text-sauge flex items-center justify-center flex-shrink-0">
+                  <Upload size={20} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h4 className="text-[13px] sm:text-[13.5px] font-bold text-ink m-0 mb-0.5">
+                    Importer un document
+                  </h4>
+                  <p className="text-[11px] sm:text-[11.5px] text-ink-3 m-0 line-clamp-2 sm:truncate">
+                    Glissez un fichier ou touchez ici (.TXT, .EPUB, .HTML, .PDF texte).
+                  </p>
+                </div>
+                <div className="hidden sm:flex gap-1.5 flex-shrink-0">
+                  {['TXT', 'PDF', 'EPUB'].map((ext) => (
+                    <span
+                      key={ext}
+                      className="text-[9.5px] font-extrabold bg-black/[0.06] px-2 py-0.5 rounded text-ink-2"
+                    >
+                      {ext}
+                    </span>
                   ))}
-                </select>
-                {(isTtsPlaying || ttsProgress > 0) && (
-                  <button
-                    type="button"
-                    onClick={handleStopChapterTts}
-                    className="p-1.5 rounded-full bg-paper-warm border border-rule text-ink-2 hover:text-ink cursor-pointer"
-                    title="Arrêter l’audio"
-                  >
-                    <Square size={11} />
-                  </button>
-                )}
+                </div>
+              </div>
+
+              {/* 3 Boutons d'Action (empilés proprement sur petit mobile, côte à côte dès sm) */}
+              <div className="grid grid-cols-1 sm:flex items-stretch sm:items-center gap-2.5 sm:gap-3">
                 <button
                   type="button"
-                  disabled={isTtsLoading}
-                  onClick={handleToggleChapterTts}
-                  className="bg-sauge-wash hover:bg-sauge text-sauge hover:text-white px-3 py-1 rounded-full font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-70 cursor-pointer"
+                  disabled={isPrevisualizingIpa}
+                  onClick={handleDeepPhoneticPreview}
+                  className="sm:flex-1 bg-prune hover:bg-prune-2 text-white rounded-full py-3 px-4 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all disabled:opacity-60 cursor-pointer"
                 >
-                  {isTtsLoading ? (
-                    <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                  ) : isTtsPlaying ? (
-                    <Pause size={13} />
-                  ) : (
-                    <Volume2 size={13} />
-                  )}
-                  <span>
-                    {isTtsLoading
-                      ? 'Synthèse HD…'
-                      : isTtsPlaying
-                      ? `Pause (${ttsProgress}%)`
-                      : 'Écouter HD'}
-                  </span>
+                  <Eye size={15} />
+                  <span>{isPrevisualizingIpa ? 'Analyse API…' : 'Prévisualiser'}</span>
                 </button>
+
+                <div className="grid grid-cols-2 sm:contents gap-2.5">
+                  <button
+                    type="button"
+                    disabled={isSavingStudyBook}
+                    onClick={() => handleSaveStudyToLibrary(false)}
+                    className="sm:flex-1 bg-paper hover:bg-paper-warm border border-rule text-ink rounded-full py-3 px-3.5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm transition-all disabled:opacity-60 cursor-pointer"
+                  >
+                    <BookmarkPlus size={15} className="text-sauge flex-shrink-0" />
+                    <span className="truncate">
+                      {isSavingStudyBook ? 'Enregistrement…' : 'Sauvegarder'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isSavingStudyBook}
+                    onClick={() => handleSaveStudyToLibrary(true)}
+                    title="Enregistrer ce texte et l’ouvrir dans le Lecteur d’Ouvrage"
+                    className="bg-paper-2 hover:bg-sauge hover:text-white border border-rule text-ink rounded-full py-3 px-4 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors shadow-sm disabled:opacity-60 cursor-pointer"
+                  >
+                    <ExternalLink size={15} className="flex-shrink-0" />
+                    <span>Ouvrir</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* ── PANNEAU DROIT : APERÇU SUR PAPIER EN TEMPS RÉEL ── */}
+            <div
+              className={`${
+                studioMobilePane === 'preview' ? 'flex' : 'hidden lg:flex'
+              } bg-paper rounded-[20px] sm:rounded-[24px] border border-rule p-5 sm:p-9 md:p-11 shadow-xl relative min-h-[420px] sm:min-h-[540px] flex-col justify-between min-w-0`}
+            >
+              <div>
+                {/* En-tête de l'aperçu + réglage de police A-/A+ */}
+                <div className="border-b border-rule-soft pb-4 mb-5 sm:mb-6">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[9.5px] uppercase tracking-[0.16em] font-extrabold text-sauge">
+                      Aperçu de lecture en direct
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[9.5px] font-extrabold bg-sauge-wash text-sauge px-2.5 py-0.5 rounded-full">
+                        {langLabelMap[studyLang]}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleAdjustFontSize(-1)}
+                        className="px-2 py-0.5 rounded-full border border-rule-soft hover:bg-paper-warm text-[10.5px] font-bold text-ink-2 cursor-pointer"
+                        title="Réduire la police"
+                      >
+                        A-
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAdjustFontSize(1)}
+                        className="px-2 py-0.5 rounded-full border border-rule-soft hover:bg-paper-warm text-[10.5px] font-bold text-ink-2 cursor-pointer"
+                        title="Agrandir la police"
+                      >
+                        A+
+                      </button>
+                    </div>
+                  </div>
+                  <h2 className="font-serif text-[22px] sm:text-[26px] font-normal text-ink mt-1.5 mb-0.5 leading-snug break-words">
+                    {studyTitle || 'Texte sans titre'}
+                  </h2>
+                  <p className="text-[12.5px] text-ink-3 m-0 truncate">
+                    {studyAuthor ? `Par ${studyAuthor}` : 'Auteur non renseigné'}
+                  </p>
+                </div>
+
+                {/* Contenu rendu en direct avec Phonétique Ruby & Liaisons */}
+                {studyParagraphs.length === 0 ? (
+                  <div className="text-center py-12 sm:py-16 space-y-3">
+                    <p className="text-ink-3 italic font-serif text-sm sm:text-base m-0">
+                      Votre page est prête. Collez ou écrivez un texte dans l’éditeur pour afficher
+                      sa prononciation en direct.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setStudioMobilePane('editor')}
+                      className="lg:hidden inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-prune text-white text-xs font-bold cursor-pointer"
+                    >
+                      <Edit3 size={13} />
+                      <span>Aller à l’éditeur</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    lang={studyLang}
+                    style={{ fontSize: `${fontSize}px` }}
+                    className="font-serif leading-[2.15] text-ink text-left sm:text-justify hyphens-auto space-y-5 select-text break-words"
+                  >
+                    {renderInteractiveProse(
+                      studyParagraphs.map((text) => ({ tag: 'p' as const, text })),
+                      studyLang,
+                      true,
+                      true
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Pied de l'aperçu en temps réel */}
+              <div className="mt-7 sm:mt-9 pt-4 border-t border-rule-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[11.5px] text-ink-3">
+                <span>
+                  Touchez ou cliquez sur un mot (ou sur <strong className="text-terre">‿</strong>)
+                  pour l’analyser et l’écouter
+                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <select
+                    value={ttsVoice}
+                    onChange={(e) => handleChangeTtsVoice(e.target.value)}
+                    className="bg-paper-warm border border-rule rounded-full px-2.5 py-1 text-[10.5px] font-bold text-ink outline-none cursor-pointer"
+                    title="Voix neuronale Gemini HD"
+                  >
+                    {DEFAULT_GEMINI_VOICES.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        HD · {v.label} ({v.gender})
+                      </option>
+                    ))}
+                  </select>
+                  {(isTtsPlaying || ttsProgress > 0) && (
+                    <button
+                      type="button"
+                      onClick={handleStopChapterTts}
+                      className="p-1.5 rounded-full bg-paper-warm border border-rule text-ink-2 hover:text-ink cursor-pointer"
+                      title="Arrêter l’audio"
+                    >
+                      <Square size={11} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isTtsLoading}
+                    onClick={handleToggleChapterTts}
+                    className="bg-sauge-wash hover:bg-sauge text-sauge hover:text-white px-3 py-1 rounded-full font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-70 cursor-pointer"
+                  >
+                    {isTtsLoading ? (
+                      <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                    ) : isTtsPlaying ? (
+                      <Pause size={13} />
+                    ) : (
+                      <Volume2 size={13} />
+                    )}
+                    <span>
+                      {isTtsLoading
+                        ? 'Synthèse HD…'
+                        : isTtsPlaying
+                        ? `Pause (${ttsProgress}%)`
+                        : 'Écouter HD'}
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -2268,10 +2508,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           VUE 2 : LE LECTEUR D'OUVRAGE COMPLET (/reader/1)
          ====================================================================== */}
       {readerMode === 'book' && !effectiveBookId && (
-        <div className="max-w-[820px] mx-auto bg-paper border border-rule rounded-[24px] p-12 text-center shadow-sm space-y-5">
+        <div className="max-w-[820px] mx-auto bg-paper border border-rule rounded-[24px] p-6 sm:p-12 text-center shadow-sm space-y-5">
           <BookOpen size={40} className="text-sauge mx-auto" />
           <div className="space-y-2">
-            <h2 className="font-serif text-3xl font-normal text-ink m-0">
+            <h2 className="font-serif text-2xl sm:text-3xl font-normal text-ink m-0">
               Aucun ouvrage dans votre bibliothèque personnelle
             </h2>
             <p className="text-xs text-ink-2 max-w-md mx-auto leading-relaxed">
@@ -2280,7 +2520,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               texte depuis le <strong>Studio &amp; Atelier</strong>.
             </p>
           </div>
-          <div className="flex items-center justify-center gap-3 flex-wrap pt-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 sm:gap-3 pt-2">
             <button
               type="button"
               onClick={() => onNavigate && onNavigate('library')}
@@ -2300,17 +2540,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       )}
 
       {readerMode === 'book' && Boolean(effectiveBookId) && (
-        <div className="max-w-[1060px] mx-auto w-full space-y-6">
-          {/* 1. BARRE D'OUTILS PREMIUM DU LECTEUR (/reader/1) */}
-          <div className="bg-paper border border-rule rounded-[20px] p-3 px-5 flex items-center justify-between gap-4 shadow-sm flex-wrap">
+        <div className="max-w-[1060px] mx-auto w-full space-y-4 sm:space-y-6">
+          {/* 1. BARRE D'OUTILS PREMIUM DU LECTEUR (RESPONSIVE MOBILE -> DESKTOP) */}
+          <div className="bg-paper border border-rule rounded-[18px] sm:rounded-[20px] p-2.5 sm:p-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-3 shadow-sm flex-wrap">
             {/* Gauche : Sommaire, Signets, Surligner */}
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={() =>
-                  setActiveDrawer(activeDrawer === 'toc' ? 'none' : 'toc')
-                }
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all ${
+                onClick={() => setActiveDrawer(activeDrawer === 'toc' ? 'none' : 'toc')}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all cursor-pointer ${
                   activeDrawer === 'toc'
                     ? 'bg-sauge-wash text-sauge border-sauge'
                     : 'border-rule-soft hover:bg-paper-warm text-ink-2 hover:text-ink'
@@ -2324,11 +2562,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  setActiveDrawer(
-                    activeDrawer === 'bookmarks' ? 'none' : 'bookmarks'
-                  )
+                  setActiveDrawer(activeDrawer === 'bookmarks' ? 'none' : 'bookmarks')
                 }
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all ${
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all cursor-pointer ${
                   activeDrawer === 'bookmarks'
                     ? 'bg-sauge-wash text-sauge border-sauge'
                     : 'border-rule-soft hover:bg-paper-warm text-ink-2 hover:text-ink'
@@ -2346,11 +2582,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   setIsHighlightMode(next);
                   if (next) {
                     showToast(
-                      'Mode Surlignage actif : sélectionnez un passage à la souris pour le surligner.'
+                      'Mode Surlignage actif : sélectionnez un passage pour le surligner.'
                     );
                   }
                 }}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all ${
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all cursor-pointer ${
                   isHighlightMode
                     ? 'bg-soleil text-soleil-ink border-soleil font-bold shadow-sm'
                     : 'border-rule-soft hover:bg-paper-warm text-ink-2 hover:text-ink'
@@ -2362,7 +2598,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               </button>
 
               {isHighlightMode && (
-                <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-paper-warm border border-rule-soft">
+                <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-paper-warm border border-rule-soft">
                   {(
                     [
                       { id: 'soleil', bg: 'bg-soleil' },
@@ -2375,7 +2611,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       key={c.id}
                       type="button"
                       onClick={() => setHighlightColor(c.id)}
-                      className={`w-4 h-4 rounded-full ${c.bg} transition-transform ${
+                      className={`w-4 h-4 rounded-full ${c.bg} transition-transform cursor-pointer ${
                         highlightColor === c.id
                           ? 'scale-125 ring-2 ring-ink'
                           : 'opacity-70 hover:opacity-100'
@@ -2388,11 +2624,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
 
             {/* Centre : Sélecteur Corpus A1-C2 & Densité phonétique */}
-            <div className="flex items-center gap-2 flex-wrap justify-center">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
               <button
                 type="button"
                 onClick={() => setCorpusOnlyClickable((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[10.5px] font-bold transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full border text-[10.5px] font-bold transition-colors cursor-pointer ${
                   corpusOnlyClickable
                     ? 'bg-prune-wash text-prune border-prune'
                     : 'bg-paper-warm text-ink-2 border-rule hover:text-ink'
@@ -2407,9 +2643,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 </span>
               </button>
 
-              <div className="flex items-center gap-2 bg-paper-warm px-3.5 py-1 rounded-full border border-rule">
-                <SlidersHorizontal size={13} className="text-sauge" />
-                <span className="text-[11px] font-bold text-ink-2">Aides API :</span>
+              <div className="flex items-center gap-1.5 bg-paper-warm px-2.5 sm:px-3.5 py-1 rounded-full border border-rule">
+                <SlidersHorizontal size={12} className="text-sauge" />
+                <span className="text-[10.5px] sm:text-[11px] font-bold text-ink-2">Aides API :</span>
                 <button
                   type="button"
                   onClick={handleCycleFsrsThreshold}
@@ -2432,12 +2668,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowStudyLiaisons((prev) => !prev)}
-                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-full border text-[10.5px] font-bold transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-full border text-[10.5px] font-bold transition-colors cursor-pointer ${
                     showStudyLiaisons
                       ? 'bg-terre-wash text-terre-ink border-terre'
                       : 'bg-paper-warm text-ink-3 border-rule hover:text-ink'
                   }`}
-                  title="Afficher ou masquer les liaisons françaises obligatoires (voyelles & h muet, hors h aspiré)"
+                  title="Afficher ou masquer les liaisons françaises obligatoires (touchez ‿ pour écouter)"
                 >
                   <span>Liaisons (‿)</span>
                 </button>
@@ -2445,16 +2681,16 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
 
             {/* Droite : Audio TTS & Typographie A+ / A- */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setShowTtsBar(!showTtsBar)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-all cursor-pointer ${
                   showTtsBar || isTtsPlaying
                     ? 'bg-sauge-wash text-sauge border-sauge'
                     : 'border-rule-soft hover:bg-paper-warm text-ink-2 hover:text-ink'
                 }`}
-                title="Lecteur Audio TTS Naturel"
+                title="Lecteur Audio Voix HD"
               >
                 <Headphones size={14} />
                 <span>Audio V.O.</span>
@@ -2462,39 +2698,45 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => handleAdjustFontSize(1)}
-                className="px-3 py-1.5 rounded-full border border-rule-soft hover:bg-paper-warm text-xs font-bold text-ink-2 hover:text-ink transition-colors"
-                title="Augmenter la taille de police"
-              >
-                A+
-              </button>
-
-              <button
-                type="button"
                 onClick={() => handleAdjustFontSize(-1)}
-                className="px-3 py-1.5 rounded-full border border-rule-soft hover:bg-paper-warm text-xs font-bold text-ink-2 hover:text-ink transition-colors"
+                className="px-2.5 sm:px-3 py-1.5 rounded-full border border-rule-soft hover:bg-paper-warm text-xs font-bold text-ink-2 hover:text-ink transition-colors cursor-pointer"
                 title="Réduire la taille de police"
               >
                 A-
               </button>
+
+              <button
+                type="button"
+                onClick={() => handleAdjustFontSize(1)}
+                className="px-2.5 sm:px-3 py-1.5 rounded-full border border-rule-soft hover:bg-paper-warm text-xs font-bold text-ink-2 hover:text-ink transition-colors cursor-pointer"
+                title="Augmenter la taille de police"
+              >
+                A+
+              </button>
             </div>
           </div>
 
-          {/* 1b. BARRE DE SURLIGNAGE DU CORPUS FRÉQUENTIEL CECR PAR PAGE (A1–C2) */}
-          <div className="bg-paper-warm border border-rule rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-1.5 flex-wrap">
+          {/* 1b. RUBAN DU CORPUS FRÉQUENTIEL CECR PAR PAGE (défilement horizontal fluide sur mobile, multi-lignes dès sm) */}
+          <div className="bg-paper-warm border border-rule rounded-2xl px-3.5 sm:px-4 py-2.5 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
               <span
-                className="text-[10px] uppercase tracking-wider font-extrabold text-ink-3 mr-1"
+                className="text-[10px] uppercase tracking-wider font-extrabold text-ink-3"
                 title="Échantillon lexical gradué (~2 810 lemmes FR/DE en base + analyseur grammatical)"
               >
-                Page {currentSubPage}/{totalSubPages} · Niveau des mots ({bookLang.toUpperCase()}) :
+                Page {currentSubPage}/{totalSubPages} · Niveau des mots ({bookLang.toUpperCase()})
               </span>
+              <span className="hidden md:inline text-[11px] text-ink-3">
+                Touchez un niveau pour filtrer la page, ou un mot souligné pour l’analyser
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto sm:flex-wrap no-scrollbar pb-0.5">
               {(
                 [
                   {
                     id: 'ALL',
-                    label: `Tous A1–C2 (${pageCorpusCounts.ALL})`,
-                    activeClass: 'bg-ink text-white',
+                    label: `Tous (${pageCorpusCounts.ALL})`,
+                    activeClass: 'bg-ink text-paper',
                     idleClass: 'bg-paper text-ink-2 border-rule',
                   },
                   {
@@ -2544,9 +2786,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       prev === lvl.id && lvl.id !== 'ALL' ? 'ALL' : lvl.id
                     );
                   }}
-                  className={`text-[10.5px] font-bold px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
+                  className={`text-[10.5px] font-bold px-2.5 py-1 rounded-full border transition-all cursor-pointer flex-shrink-0 ${
                     corpusLevelFilter === lvl.id && corpusOnlyClickable
-                      ? `${lvl.activeClass} border-transparent shadow-sm scale-[1.03]`
+                      ? `${lvl.activeClass} border-transparent shadow-sm`
                       : `${lvl.idleClass} hover:opacity-90`
                   }`}
                 >
@@ -2554,14 +2796,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 </button>
               ))}
             </div>
-            <span className="text-[11px] text-ink-3">
-              Cliquez sur un niveau pour filtrer la page, ou sur un mot surligné pour l’analyser en immersion
-            </span>
           </div>
 
           {/* 2. BARRE FLOTTANTE D'AUDIO TTS HD (GEMINI 2.5 FLASH TTS) */}
           {showTtsBar && (
-            <div className="bg-paper-warm border border-rule rounded-[18px] p-3.5 px-5 shadow-sm flex items-center justify-between gap-4 flex-wrap animate-in fade-in">
+            <div className="bg-paper-warm border border-rule rounded-[18px] p-3 sm:px-5 shadow-sm flex items-center justify-between gap-3 sm:gap-4 flex-wrap animate-in fade-in">
               <div className="flex items-center gap-3">
                 <button
                   type="button"
@@ -2627,11 +2866,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 />
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-between sm:justify-end">
                 <select
                   value={ttsVoice}
                   onChange={(e) => handleChangeTtsVoice(e.target.value)}
-                  className="bg-paper border border-rule rounded-full px-3 py-1 text-[11px] font-bold text-ink outline-none cursor-pointer"
+                  className="max-w-[185px] sm:max-w-[260px] bg-paper border border-rule rounded-full px-3 py-1 text-[11px] font-bold text-ink outline-none cursor-pointer truncate"
                   title="Choisir la voix neuronale Gemini HD"
                 >
                   {DEFAULT_GEMINI_VOICES.map((v) => (
@@ -2661,19 +2900,19 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
           )}
 
-          {/* Barre d'action rapide lorsqu'un passage est sélectionné au curseur */}
+          {/* Barre d'action rapide lorsqu'un passage est sélectionné (souris ou tactile) */}
           {selectedPassage && !isHighlightMode && (
-            <div className="bg-paper-warm border border-rule rounded-xl p-3 px-4 flex items-center justify-between gap-4 text-xs animate-in fade-in">
+            <div className="bg-paper-warm border border-rule rounded-xl p-3 px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 text-xs animate-in fade-in">
               <div className="truncate text-ink-2">
                 <strong className="text-ink">Sélection :</strong> «{' '}
                 {selectedPassage.slice(0, 90)}
                 {selectedPassage.length > 90 ? '…' : ''} »
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
                   onClick={() => speakText(selectedPassage, bookLang)}
-                  className="px-3 py-1 rounded-full bg-paper border border-rule text-ink font-semibold hover:bg-sauge-wash hover:text-sauge transition-colors inline-flex items-center gap-1"
+                  className="px-3 py-1 rounded-full bg-paper border border-rule text-ink font-semibold hover:bg-sauge-wash hover:text-sauge transition-colors inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Volume2 size={12} />
                   <span>Écouter</span>
@@ -2683,15 +2922,24 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   onClick={() =>
                     handleCreateAnnotation('highlight', selectedPassage, undefined, highlightColor)
                   }
-                  className="px-3 py-1 rounded-full bg-soleil text-soleil-ink font-bold hover:opacity-90 transition-opacity inline-flex items-center gap-1"
+                  className="px-3 py-1 rounded-full bg-soleil text-soleil-ink font-bold hover:opacity-90 transition-opacity inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Highlighter size={12} />
                   <span>Surligner</span>
                 </button>
                 <button
                   type="button"
+                  onClick={() => handleSendPassageToShadowing(selectedPassage)}
+                  className="px-3 py-1 rounded-full bg-prune text-white font-bold hover:bg-prune-2 transition-colors inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Mic size={12} />
+                  <span>Shadowing</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setSelectedPassage('')}
-                  className="text-ink-3 hover:text-ink p-1"
+                  className="text-ink-3 hover:text-ink p-1 ml-auto sm:ml-0 cursor-pointer"
+                  aria-label="Fermer la sélection"
                 >
                   <X size={14} />
                 </button>
@@ -2699,29 +2947,46 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
           )}
 
-          {/* 3. TOILE PRINCIPALE DE L'OUVRAGE */}
-          <article className="bg-paper border border-rule rounded-[24px] p-10 md:p-14 shadow-xl min-h-[540px] flex flex-col justify-between relative">
+          {/* 3. TOILE PRINCIPALE DE L'OUVRAGE (avec barre de progression & swipe tactile e-reader) */}
+          <article
+            onTouchStart={handleArticleTouchStart}
+            onTouchEnd={handleArticleTouchEnd}
+            className="bg-paper border border-rule rounded-[20px] sm:rounded-[24px] p-5 sm:p-9 md:p-14 shadow-xl min-h-[420px] sm:min-h-[540px] flex flex-col justify-between relative overflow-hidden"
+          >
+            {/* Fine jauge de progression du chapitre tout en haut de la page */}
+            <div className="absolute top-0 left-0 right-0 h-1 bg-rule-soft">
+              <div
+                className="h-full bg-sauge transition-all duration-300"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.round((currentSubPage / Math.max(1, totalSubPages)) * 100)
+                  )}%`,
+                }}
+              />
+            </div>
+
             {loading ? (
-              <div className="py-28 text-center space-y-3">
+              <div className="py-24 sm:py-28 text-center space-y-3">
                 <div className="w-8 h-8 border-2 border-prune border-t-transparent rounded-full animate-spin mx-auto" />
                 <p className="text-xs text-ink-2 font-medium">
-                  Chargement de l’édition critique…
+                  Chargement du chapitre…
                 </p>
               </div>
             ) : (
               <>
                 <div>
-                  {/* Titre discret du chapitre + Navigation rapide de page et chapitre en haut */}
-                  <div className="mb-7 pb-4 border-b border-rule-soft flex items-center justify-between gap-4 flex-wrap">
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <span className="text-xs font-serif italic text-ink-2">
+                  {/* Titre du chapitre + Navigation rapide de page et chapitre en haut */}
+                  <div className="mb-5 sm:mb-7 pb-3.5 sm:pb-4 border-b border-rule-soft flex items-center justify-between gap-2.5 sm:gap-4 flex-wrap">
+                    <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+                      <span className="text-xs font-serif italic text-ink-2 truncate max-w-[200px] sm:max-w-none">
                         {chapterData?.chapter.title || `Chapitre ${currentChapterNum}`}
                       </span>
                       {totalChaptersCount > 1 && (
                         <select
                           value={currentChapterNum}
                           onChange={(e) => handleSelectChapterNumber(Number(e.target.value))}
-                          className="bg-paper-warm border border-rule rounded-full px-3 py-1 text-[11px] font-bold text-ink outline-none cursor-pointer"
+                          className="max-w-[210px] sm:max-w-[280px] bg-paper-warm border border-rule rounded-full px-3 py-1 text-[11px] font-bold text-ink outline-none cursor-pointer truncate"
                           title="Changer directement de chapitre"
                         >
                           {(chapterData?.book.chapters && chapterData.book.chapters.length > 0
@@ -2734,16 +2999,16 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                               }))
                           ).map((ch) => (
                             <option key={ch.number} value={ch.number}>
-                              Chap. {ch.number} / {totalChaptersCount} — {ch.title}
+                              Chap. {ch.number}/{totalChaptersCount} — {ch.title}
                             </option>
                           ))}
                         </select>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono text-ink-3 mr-1">
-                        Page {currentSubPage}/{totalSubPages} · Chap. {currentChapterNum}/{totalChaptersCount}
+                    <div className="flex items-center gap-1.5 sm:gap-2 ml-auto sm:ml-0">
+                      <span className="text-[10.5px] sm:text-[11px] font-mono text-ink-3 mr-0.5 tabular-nums">
+                        P. {currentSubPage}/{totalSubPages}
                       </span>
                       <button
                         type="button"
@@ -2753,7 +3018,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                         title="Page ou chapitre précédent"
                       >
                         <ChevronLeft size={13} />
-                        <span>Préc.</span>
+                        <span className="hidden sm:inline">Préc.</span>
                       </button>
                       <button
                         type="button"
@@ -2762,17 +3027,19 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-rule-soft hover:bg-paper-warm text-[11px] font-semibold text-ink-2 hover:text-ink disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
                         title="Page ou chapitre suivant"
                       >
-                        <span>Suiv.</span>
+                        <span className="hidden sm:inline">Suiv.</span>
                         <ChevronRight size={13} />
                       </button>
                     </div>
                   </div>
 
-                  {/* Prose interactive */}
+                  {/* Prose interactive (alignée à gauche sur petit mobile pour éviter les trous blancs, justifiée avec césure dès sm) */}
                   <div
-                    onMouseUp={handleProseMouseUp}
+                    lang={bookLang}
+                    onMouseUp={handleProseSelectionCheck}
+                    onTouchEnd={handleProseTouchEnd}
                     style={{ fontSize: `${fontSize}px` }}
-                    className="font-serif leading-[2.15] text-ink text-justify space-y-6 select-text transition-all"
+                    className="font-serif leading-[2.1] sm:leading-[2.15] text-ink text-left sm:text-justify hyphens-auto space-y-5 sm:space-y-6 select-text transition-all break-words"
                   >
                     {renderInteractiveProse(
                       visibleParagraphs,
@@ -2783,34 +3050,42 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   </div>
                 </div>
 
-                {/* PIED DE PAGE DU LECTEUR */}
-                <footer className="mt-12 pt-5 border-t border-rule-soft flex items-center justify-between gap-4 text-[12.5px] text-ink-3 flex-wrap">
-                  <div className="flex items-center gap-3 flex-wrap">
+                {/* PIED DE PAGE DU LECTEUR (100% responsive mobile & desktop, temps restant réel) */}
+                <footer className="mt-8 sm:mt-12 pt-4 sm:pt-5 border-t border-rule-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 text-[12px] text-ink-3">
+                  <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
                     <span className="text-[10px] uppercase tracking-[0.12em] font-extrabold bg-sauge-wash text-sauge px-2.5 py-1 rounded-full">
-                      {masteredVocabPercent}% Vocabulaire Maîtrisé
+                      {masteredVocabPercent}% maîtrisé
                     </span>
                     <span>
-                      Sous-page {currentSubPage} sur {totalSubPages} · Chap. {currentChapterNum} sur{' '}
+                      Page {currentSubPage}/{totalSubPages} · Chap. {currentChapterNum}/
                       {totalChaptersCount}
                     </span>
                     <span>·</span>
                     <span>
-                      ~{Math.max(1, Math.round((chapterData?.chapter.wordCount || 250) / 190))} min
-                      restantes
+                      {(() => {
+                        const remainingPages = Math.max(0, totalSubPages - currentSubPage + 1);
+                        const chapterWords = chapterData?.chapter.wordCount || totalSubPages * 150;
+                        const remainingWords =
+                          (chapterWords * remainingPages) / Math.max(1, totalSubPages);
+                        const mins = Math.max(1, Math.round(remainingWords / 190));
+                        return currentSubPage >= totalSubPages
+                          ? 'Dernière page du chap.'
+                          : `~${mins} min restantes`;
+                      })()}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
                     <button
                       type="button"
                       disabled={!canGoPrevPage}
                       onClick={handlePrevPageOrChapter}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-rule-soft hover:bg-paper-warm hover:border-rule text-xs font-semibold text-ink-2 hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-full border border-rule hover:bg-paper-warm text-xs font-semibold text-ink-2 hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
                     >
                       <ChevronLeft size={14} />
-                      <span>
+                      <span className="truncate">
                         {currentSubPage > 1
-                          ? 'Sous-page préc.'
+                          ? 'Page préc.'
                           : currentChapterNum > 1
                           ? `Chap. ${currentChapterNum - 1}`
                           : 'Précédent'}
@@ -2821,14 +3096,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       type="button"
                       disabled={!canGoNextPage}
                       onClick={handleNextPageOrChapter}
-                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-prune hover:bg-prune-2 text-white text-xs font-bold shadow-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:py-1.5 rounded-full bg-prune hover:bg-prune-2 text-white text-xs font-bold shadow-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
                     >
-                      <span>
+                      <span className="truncate">
                         {currentSubPage < totalSubPages
-                          ? `Page suiv. (${currentSubPage + 1}/${totalSubPages})`
+                          ? `Suivante (${currentSubPage + 1}/${totalSubPages})`
                           : currentChapterNum < totalChaptersCount
-                          ? `Chapitre suiv. (${currentChapterNum + 1}/${totalChaptersCount})`
-                          : 'Fin de l’ouvrage'}
+                          ? `Chap. ${currentChapterNum + 1}`
+                          : 'Terminé'}
                       </span>
                       <ChevronRight size={14} />
                     </button>
@@ -2853,34 +3128,38 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           TIROIR LATÉRAL : SOMMAIRE DES CHAPITRES (TOC)
          ====================================================================== */}
       {activeDrawer === 'toc' && (
-        <div className="fixed left-0 lg:left-[252px] top-14 bottom-0 w-80 bg-paper border-r border-rule shadow-2xl z-50 p-6 flex flex-col animate-in slide-in-from-left">
+        <div className="fixed left-0 lg:left-[252px] top-[52px] sm:top-14 bottom-0 w-[88vw] max-w-[320px] bg-paper border-r border-rule shadow-2xl z-50 p-5 sm:p-6 flex flex-col animate-in slide-in-from-left">
           <div className="flex items-center justify-between pb-4 mb-4 border-b border-rule">
-            <h3 className="font-serif text-xl text-ink m-0">Sommaire des Chapitres</h3>
+            <h3 className="font-serif text-xl text-ink m-0">Sommaire</h3>
             <button
               type="button"
               onClick={() => setActiveDrawer('none')}
-              className="p-1.5 rounded-full hover:bg-paper-warm text-ink-3 hover:text-ink"
+              className="p-1.5 rounded-full hover:bg-paper-warm text-ink-3 hover:text-ink cursor-pointer"
             >
               <X size={18} />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto space-y-2">
+          <div className="flex-1 overflow-y-auto space-y-2 pr-1">
             {(chapterData?.book.chapters || []).map((ch) => {
               const isCurrent = ch.number === currentChapterNum;
+              const isPast = ch.number < currentChapterNum;
               return (
                 <button
                   key={ch.id || ch.number}
                   type="button"
                   onClick={() => handleSelectChapterNumber(ch.number)}
-                  className={`w-full text-left p-3 rounded-xl transition-all text-[13px] ${
+                  className={`w-full text-left p-3 rounded-xl transition-all text-[13px] cursor-pointer ${
                     isCurrent
-                      ? 'bg-sauge-wash text-sauge font-bold'
+                      ? 'bg-sauge-wash text-sauge font-bold border border-sauge'
                       : 'bg-paper-warm hover:bg-paper-2 text-ink font-semibold'
                   }`}
                 >
-                  <div className="truncate">
-                    {ch.title} {isCurrent ? '· En cours' : ''}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate">
+                      {ch.title} {isCurrent ? '· En cours' : ''}
+                    </span>
+                    {isPast && <Check size={13} className="text-sauge flex-shrink-0" />}
                   </div>
                   <div className="text-[11px] opacity-75 font-mono mt-0.5">
                     {ch.wordCount} mots
@@ -2896,13 +3175,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           TIROIR LATÉRAL : SIGNETS ET ANNOTATIONS
          ====================================================================== */}
       {activeDrawer === 'bookmarks' && (
-        <div className="fixed left-0 lg:left-[252px] top-14 bottom-0 w-80 bg-paper border-r border-rule shadow-2xl z-50 p-6 flex flex-col animate-in slide-in-from-left">
+        <div className="fixed left-0 lg:left-[252px] top-[52px] sm:top-14 bottom-0 w-[88vw] max-w-[320px] bg-paper border-r border-rule shadow-2xl z-50 p-5 sm:p-6 flex flex-col animate-in slide-in-from-left">
           <div className="flex items-center justify-between pb-4 mb-4 border-b border-rule">
             <h3 className="font-serif text-xl text-ink m-0">Signets &amp; Notes</h3>
             <button
               type="button"
               onClick={() => setActiveDrawer('none')}
-              className="p-1.5 rounded-full hover:bg-paper-warm text-ink-3 hover:text-ink"
+              className="p-1.5 rounded-full hover:bg-paper-warm text-ink-3 hover:text-ink cursor-pointer"
             >
               <X size={18} />
             </button>
@@ -3006,48 +3285,74 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       )}
 
       {/* ======================================================================
-          PANNEAU D'INSPECTION FLOTTANT (WORDPANEL)
+          PANNEAU D'INSPECTION (BOTTOM-SHEET CENTRÉ SUR MOBILE, CARTE FLOTTANTE SUR DESKTOP)
          ====================================================================== */}
       {selectedWord && (
-        <div className="fixed right-8 bottom-8 w-[360px] max-w-[calc(100vw-2rem)] bg-paper rounded-[24px] border border-rule shadow-2xl p-6 z-50 animate-in fade-in slide-in-from-bottom-4">
-          <div className="flex items-start justify-between gap-3 mb-2">
-            <div>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {selectedWord.corpusLevel && (
-                  <span className="inline-block text-[9.5px] uppercase tracking-[0.12em] font-extrabold text-prune bg-prune-wash px-2 py-0.5 rounded-full">
-                    Corpus {selectedWord.corpusLevel}
-                  </span>
-                )}
-                <span className="inline-block text-[9.5px] uppercase tracking-[0.12em] font-extrabold text-sauge bg-sauge-wash px-2.5 py-0.5 rounded-full">
-                  {selectedWord.grammatical}
-                </span>
-              </div>
-              <h3 className="font-serif text-[22px] font-normal text-ink mt-1 mb-0.5">
-                {selectedWord.lemma || selectedWord.word}
-              </h3>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSelectedWord(null)}
-              className="text-ink-3 hover:text-ink p-1"
-            >
-              <X size={18} />
-            </button>
-          </div>
+        <>
+          <div
+            onClick={() => setSelectedWord(null)}
+            className="fixed inset-0 bg-black/35 z-40 sm:hidden animate-in fade-in"
+            aria-hidden="true"
+          />
+          <div className="fixed inset-x-0 bottom-0 sm:inset-auto sm:right-6 sm:bottom-6 md:right-8 md:bottom-8 w-full sm:w-[376px] max-h-[82dvh] overflow-y-auto bg-paper rounded-t-[26px] sm:rounded-[24px] border-t sm:border border-rule shadow-2xl p-5 sm:p-6 z-50 animate-in fade-in slide-in-from-bottom-4">
+            <div className="w-10 h-1 rounded-full bg-rule mx-auto mb-3 sm:hidden" />
 
-          <div className="flex items-center gap-2.5 mb-3">
-            <span className="font-ipa text-[16px] text-sauge font-bold">
-              {selectedWord.ipa}
-            </span>
-            <button
-              type="button"
-              onClick={() => speakText(selectedWord.word, activeLang, 0.9)}
-              className="w-7 h-7 rounded-full bg-soleil-wash hover:bg-soleil text-soleil-ink inline-flex items-center justify-center transition-colors"
-              title="Écouter la prononciation native"
-            >
-              <Volume2 size={13} />
-            </button>
-          </div>
+            <div className="flex items-start justify-between gap-3 mb-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {selectedWord.corpusLevel && (
+                    <span className="inline-block text-[9.5px] uppercase tracking-[0.12em] font-extrabold text-prune bg-prune-wash px-2 py-0.5 rounded-full">
+                      Niveau {selectedWord.corpusLevel}
+                    </span>
+                  )}
+                  <span className="inline-block text-[9.5px] uppercase tracking-[0.12em] font-extrabold text-sauge bg-sauge-wash px-2.5 py-0.5 rounded-full">
+                    {selectedWord.grammatical}
+                  </span>
+                </div>
+                <h3 className="font-serif text-[22px] font-normal text-ink mt-1 mb-0.5 break-words">
+                  {selectedWord.lemma || selectedWord.word}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedWord(null)}
+                aria-label="Fermer la fiche du mot"
+                className="text-ink-3 hover:text-ink p-1 cursor-pointer flex-shrink-0"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 mb-3 flex-wrap">
+              <span className="font-ipa text-[16px] text-sauge font-bold">
+                {selectedWord.ipa}
+              </span>
+              <button
+                type="button"
+                onClick={() => speakText(selectedWord.word, activeLang, 0.9)}
+                className="h-7 px-2.5 rounded-full bg-soleil-wash hover:bg-soleil text-soleil-ink inline-flex items-center gap-1 text-[11px] font-bold transition-colors cursor-pointer"
+                title="Écouter la prononciation du mot"
+              >
+                <Volume2 size={12} />
+                <span>Mot</span>
+              </button>
+              {selectedWord.sentence && selectedWord.sentence.length > selectedWord.word.length + 4 && (
+                <button
+                  type="button"
+                  disabled={isWordSentenceHdLoading}
+                  onClick={() => speakWordSentenceHd(selectedWord.sentence || '', activeLang)}
+                  className="h-7 px-2.5 rounded-full bg-sauge-wash hover:bg-sauge text-sauge hover:text-white inline-flex items-center gap-1 text-[11px] font-bold transition-colors disabled:opacity-60 cursor-pointer"
+                  title="Écouter la phrase entière en voix HD"
+                >
+                  {isWordSentenceHdLoading ? (
+                    <span className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <Headphones size={12} />
+                  )}
+                  <span>{isWordSentenceHdLoading ? 'Voix HD…' : 'Phrase HD'}</span>
+                </button>
+              )}
+            </div>
 
           <div className="bg-paper-warm rounded-xl border border-rule-soft p-3.5 mb-4 space-y-2.5">
             {wordLoading ? (
@@ -3159,6 +3464,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </button>
           </div>
         </div>
+        </>
       )}
     </div>
   );
