@@ -1,21 +1,56 @@
-import React, { useState, useEffect } from 'react';
-import { Search, BookOpen, Check, Filter, BookMarked, Globe, Sparkles, Download, Eye, Trash2, X, ChevronDown } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Search,
+  BookOpen,
+  Check,
+  Filter,
+  BookMarked,
+  Globe,
+  Sparkles,
+  Download,
+  Eye,
+  Trash2,
+  X,
+  ChevronDown,
+  Plus,
+  ArrowUpDown,
+} from 'lucide-react';
 import { apiFetch } from '../../lib/api';
-import type { BookSummary, CatalogBookItem, DiscoverCatalogResponse, ViewType } from '../../types';
+import type {
+  BookSummary,
+  CatalogBookItem,
+  DiscoverCatalogResponse,
+  ViewType,
+} from '../../types';
 import { BookBackCoverModal } from './BookBackCoverModal';
 
 interface LibraryViewProps {
   onNavigate: (view: ViewType) => void;
   onSelectBook?: (bookId: string, chapterNumber?: number) => void;
   onBookImported?: (bookId: string, totalMyBooks?: number) => void;
+  onStatsChange?: () => void;
 }
+
+type LevelFilter = 'ALL' | 'B1' | 'B2' | 'C1';
+type SortMyBooks = 'recent' | 'progress' | 'title';
+
+const QUICK_AUTHOR_SUGGESTIONS: { label: string; query: string; lang: 'fr' | 'de' }[] = [
+  { label: '🇫🇷 Saint-Exupéry', query: 'Saint-Exupéry', lang: 'fr' },
+  { label: '🇫🇷 Baudelaire', query: 'Baudelaire', lang: 'fr' },
+  { label: '🇫🇷 Voltaire', query: 'Voltaire', lang: 'fr' },
+  { label: '🇫🇷 Verne', query: 'Jules Verne', lang: 'fr' },
+  { label: '🇩🇪 Kafka', query: 'Kafka', lang: 'de' },
+  { label: '🇩🇪 Goethe', query: 'Goethe', lang: 'de' },
+  { label: '🇩🇪 Schiller', query: 'Schiller', lang: 'de' },
+  { label: '🇩🇪 Grimm', query: 'Grimm', lang: 'de' },
+];
 
 const BookCoverMini: React.FC<{
   title: string;
   author: string;
   coverUrl?: string;
   sizeClass?: string;
-}> = ({ title, author, coverUrl, sizeClass = 'w-[84px] h-[126px]' }) => {
+}> = ({ title, author, coverUrl, sizeClass = 'w-[76px] h-[114px] sm:w-[86px] sm:h-[128px]' }) => {
   const [failed, setFailed] = useState(false);
 
   if (coverUrl && !failed) {
@@ -35,23 +70,20 @@ const BookCoverMini: React.FC<{
     );
   }
 
-  // Reliure typographique éditoriale (style Gallimard / Papier Crème)
   return (
     <div
-      className={`${sizeClass} flex-shrink-0 rounded-r-lg rounded-l-sm shadow-md overflow-hidden bg-[#fbf7ee] border border-black/15 self-center transition-transform duration-200 group-hover:scale-105 p-2 flex flex-col justify-between text-ink relative`}
+      className={`${sizeClass} flex-shrink-0 rounded-r-lg rounded-l-sm shadow-md overflow-hidden bg-[#fbf7ee] border border-black/15 self-center transition-transform duration-200 group-hover:scale-105 p-2 flex flex-col justify-between text-[#241d24] relative`}
     >
       <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-r from-black/20 to-transparent pointer-events-none" />
-      <span className="text-[6.5px] uppercase tracking-[0.16em] text-terre-ink font-bold truncate pl-1">
+      <span className="text-[6.5px] uppercase tracking-[0.16em] text-[#9c4a1e] font-bold truncate pl-1">
         WonderWord
       </span>
-      <div className="border-t border-b border-ink/15 py-1.5 pl-1">
-        <p className="font-serif text-[10px] leading-tight text-ink line-clamp-3 m-0 font-normal">
+      <div className="border-t border-b border-black/15 py-1.5 pl-1">
+        <p className="font-serif text-[10px] leading-tight text-[#241d24] line-clamp-3 m-0 font-normal">
           {title}
         </p>
       </div>
-      <p className="text-[7.5px] text-ink-3 italic truncate pl-1 m-0">
-        {author}
-      </p>
+      <p className="text-[7.5px] text-[#756a77] italic truncate pl-1 m-0">{author}</p>
     </div>
   );
 };
@@ -60,17 +92,22 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onNavigate,
   onSelectBook,
   onBookImported,
+  onStatsChange,
 }) => {
-  // Navigation entre onglets : 'my_books' (Mes Livres) vs 'discover' (Découvrir)
   const [activeTab, setActiveTab] = useState<'my_books' | 'discover'>('my_books');
 
   // État de la bibliothèque personnelle ("Mes Livres")
   const [books, setBooks] = useState<BookSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [sortBy, setSortBy] = useState<SortMyBooks>('recent');
+  const [toast, setToast] = useState<string | null>(null);
 
-  // État de la modale de quatrième de couverture (Fiche Ouvrage)
-  const [selectedBackCoverBook, setSelectedBackCoverBook] = useState<(BookSummary | CatalogBookItem) | null>(null);
+  // Modale Fiche de l'ouvrage
+  const [selectedBackCoverBook, setSelectedBackCoverBook] = useState<
+    (BookSummary | CatalogBookItem) | null
+  >(null);
 
   // État du catalogue public découvert (avec pagination)
   const [discoverBooks, setDiscoverBooks] = useState<CatalogBookItem[]>([]);
@@ -81,33 +118,51 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [discoverTotalAvailable, setDiscoverTotalAvailable] = useState(0);
   const [importingId, setImportingId] = useState<string | null>(null);
 
-  // Filtres
+  // Filtres interactifs (Recherche en direct, Langue FR/DE, Niveau B1–C1)
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [selectedLanguage, setSelectedLanguage] = useState<'ALL' | 'fr' | 'de'>('ALL');
-  const selectedLevel = 'ALL';
+  const [selectedLevel, setSelectedLevel] = useState<LevelFilter>('ALL');
 
-  // 1. Charger uniquement les livres personnels de l'utilisateur ("Mes Livres")
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 3200);
+  };
+
+  // Debounce automatique sur la barre de recherche (320 ms)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+    }, 320);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  // 1. Charger les livres personnels ("Mes Livres")
   const fetchMyBooks = async (customQuery?: string) => {
     try {
       setLoading(true);
-      const q = customQuery !== undefined ? customQuery : searchQuery;
+      const q = customQuery !== undefined ? customQuery : debouncedQuery;
       const params = new URLSearchParams();
       if (q) params.append('search', q);
       if (selectedLevel !== 'ALL') params.append('level', selectedLevel);
       if (selectedLanguage !== 'ALL') params.append('lang', selectedLanguage);
 
       const data = await apiFetch<BookSummary[]>(`/books/my-library?${params.toString()}`);
-      setBooks(data);
-      return data;
+      const safe = Array.isArray(data) ? data : [];
+      setBooks(safe);
+      return safe;
     } catch (err) {
       console.error('Erreur chargement bibliothèque personnelle:', err);
       setBooks([]);
+      return [] as BookSummary[];
     } finally {
       setLoading(false);
     }
   };
 
-  // 2. Charger ou paginer le catalogue public ouvert (Patrimoine Paris 8 + Gutendex & DraCor)
+  // 2. Charger ou paginer le catalogue public (Patrimoine + Gutendex & DraCor)
   const fetchDiscoverCatalog = async (customQuery?: string, targetPage = 1, append = false) => {
     try {
       if (append) {
@@ -115,7 +170,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       } else {
         setDiscoverLoading(true);
       }
-      const q = customQuery !== undefined ? customQuery : searchQuery;
+      const q = customQuery !== undefined ? customQuery : debouncedQuery;
       const params = new URLSearchParams();
       params.append('paginated', '1');
       params.append('page', String(targetPage));
@@ -126,7 +181,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       const data = await apiFetch<DiscoverCatalogResponse>(`/books/discover?${params.toString()}`);
       setDiscoverPage(data.page || targetPage);
       setDiscoverHasMore(Boolean(data.hasMore));
-      if (typeof data.totalAvailable === 'number' && data.totalAvailable > 0) {
+      if (typeof data.totalAvailable === 'number' && data.totalAvailable >= 0) {
         setDiscoverTotalAvailable(data.totalAvailable);
       }
 
@@ -154,38 +209,43 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   };
 
   useEffect(() => {
+    setConfirmClearAll(false);
     if (activeTab === 'my_books') {
       fetchMyBooks();
     } else {
       fetchDiscoverCatalog(undefined, 1, false);
     }
-  }, [activeTab, selectedLevel, selectedLanguage]);
+  }, [activeTab, selectedLevel, selectedLanguage, debouncedQuery]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (activeTab === 'my_books') {
-      fetchMyBooks();
-    } else {
-      fetchDiscoverCatalog(undefined, 1, false);
-    }
+    setDebouncedQuery(searchQuery.trim());
   };
 
   const handleClearSearch = () => {
     setSearchQuery('');
-    if (activeTab === 'my_books') {
-      fetchMyBooks('');
-    } else {
-      fetchDiscoverCatalog('', 1, false);
-    }
+    setDebouncedQuery('');
   };
 
-  // Supprimer manuellement un livre de "Mes Livres"
+  const sortedMyBooks = useMemo(() => {
+    const copy = [...books];
+    if (sortBy === 'title') {
+      copy.sort((a, b) => a.title.localeCompare(b.title, 'fr'));
+    } else if (sortBy === 'progress') {
+      copy.sort((a, b) => (b.progressPercent || 0) - (a.progressPercent || 0));
+    }
+    // 'recent' garde l'ordre lastReadAt DESC renvoyé par le serveur
+    return copy;
+  }, [books, sortBy]);
+
+  // Retirer un livre de "Mes Livres"
   const handleRemoveBook = async (bookId: string) => {
     try {
       setActionLoading(bookId);
       const targetBook =
         books.find((b) => b.id === bookId || b.slug === bookId) ||
-        (selectedBackCoverBook && (selectedBackCoverBook.id === bookId || selectedBackCoverBook.slug === bookId)
+        (selectedBackCoverBook &&
+        (selectedBackCoverBook.id === bookId || selectedBackCoverBook.slug === bookId)
           ? selectedBackCoverBook
           : null);
 
@@ -199,7 +259,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           (b) =>
             b.id !== bookId &&
             b.slug !== bookId &&
-            (!targetBook?.title || b.title.toLowerCase().trim() !== targetBook.title.toLowerCase().trim())
+            (!targetBook?.title ||
+              b.title.toLowerCase().trim() !== targetBook.title.toLowerCase().trim())
         )
       );
 
@@ -214,20 +275,31 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           )
         );
       }
+
+      onStatsChange?.();
+      showToast(
+        targetBook?.title
+          ? `« ${targetBook.title} » retiré de Mes Livres.`
+          : 'Livre retiré de Mes Livres.'
+      );
     } catch (err) {
       console.error('Erreur suppression livre:', err);
+      showToast('Impossible de retirer ce livre pour le moment.');
     } finally {
       setActionLoading(null);
     }
   };
 
-  // Vider entièrement "Mes Livres"
+  // Vider entièrement "Mes Livres" (après confirmation explicite)
   const handleClearMyLibrary = async () => {
     try {
       setLoading(true);
+      setConfirmClearAll(false);
       await apiFetch('/books/my-library/clear', { method: 'DELETE' });
       setBooks([]);
       setDiscoverBooks((prev) => prev.map((item) => ({ ...item, isImported: false })));
+      onStatsChange?.();
+      showToast('Votre bibliothèque personnelle a été vidée.');
     } catch (err) {
       console.error('Erreur vidage bibliothèque:', err);
     } finally {
@@ -236,7 +308,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   };
 
   // Importer un nouveau livre depuis "Découvrir" dans "Mes Livres"
-  const handleImportBook = async (item: CatalogBookItem, openReader = false) => {
+  const handleImportBook = async (
+    item: CatalogBookItem,
+    openReader = false,
+    targetChapter = 1
+  ) => {
     try {
       setImportingId(item.id);
       const response = await apiFetch<{ success: boolean; message: string; book: BookSummary }>(
@@ -259,7 +335,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
       const importedSlug = response.book?.slug || item.slug || item.id;
 
-      // Mettre à jour l'état visuel du catalogue et de Mes Livres
       setDiscoverBooks((prev) =>
         prev.map((b) =>
           b.id === item.id || b.title.toLowerCase().trim() === item.title.toLowerCase().trim()
@@ -274,18 +349,22 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             : b
         )
       );
+
       const updatedMyBooks = await fetchMyBooks();
       if (onBookImported) {
-        onBookImported(importedSlug, updatedMyBooks ? updatedMyBooks.length : undefined);
+        onBookImported(importedSlug, updatedMyBooks.length);
       }
+      onStatsChange?.();
 
-      // Ouvrir directement dans le lecteur si demandé
       if (openReader && response.book && onSelectBook) {
-        onSelectBook(importedSlug, 1);
+        onSelectBook(importedSlug, targetChapter);
         onNavigate('reader');
+      } else {
+        showToast(`« ${item.title} » ajouté à Mes Livres !`);
       }
     } catch (err) {
       console.error("Erreur lors de l'importation de l'ouvrage:", err);
+      showToast('Impossible de télécharger cet ouvrage pour le moment.');
     } finally {
       setImportingId(null);
     }
@@ -294,64 +373,86 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const handleStartReading = (book: BookSummary, chapterNumber = 1) => {
     if (onSelectBook) {
       onSelectBook(book.slug || book.id, chapterNumber);
+    } else {
+      onNavigate('reader');
     }
-    onNavigate('reader');
   };
 
   const getColorClasses = (color: string) => {
     switch (color) {
       case 'soleil':
-        return { bg: 'bg-soleil', ink: 'text-soleil-ink', border: 'border-amber-300' };
+        return { bg: 'bg-soleil', ink: 'text-soleil-ink', badgeBg: 'bg-black/15 text-soleil-ink' };
       case 'prune':
-        return { bg: 'bg-prune', ink: 'text-white', border: 'border-purple-900' };
+        return { bg: 'bg-prune', ink: 'text-white', badgeBg: 'bg-black/25 text-white' };
       case 'sauge':
-        return { bg: 'bg-sauge', ink: 'text-white', border: 'border-teal-800' };
+        return { bg: 'bg-sauge', ink: 'text-white', badgeBg: 'bg-black/25 text-white' };
       case 'terre':
-        return { bg: 'bg-terre', ink: 'text-white', border: 'border-orange-800' };
+        return { bg: 'bg-terre', ink: 'text-white', badgeBg: 'bg-black/25 text-white' };
       case 'bleuet':
-        return { bg: 'bg-bleuet', ink: 'text-bleuet-ink', border: 'border-blue-300' };
+        return { bg: 'bg-bleuet', ink: 'text-bleuet-ink', badgeBg: 'bg-black/15 text-bleuet-ink' };
       default:
-        return { bg: 'bg-paper-2', ink: 'text-ink', border: 'border-rule' };
+        return { bg: 'bg-paper-2', ink: 'text-ink', badgeBg: 'bg-black/10 text-ink' };
     }
   };
 
+  const compactDiscoverCount =
+    discoverTotalAvailable >= 1000
+      ? `${Math.floor(discoverTotalAvailable / 1000)}k+`
+      : discoverTotalAvailable > 0
+      ? String(discoverTotalAvailable)
+      : '';
+
   return (
-    <div className="max-w-[1240px] mx-auto w-full px-12 py-12 space-y-10">
-      {/* 1. EN-TÊTE PRINCIPAL */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-rule">
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <span className="text-[10px] uppercase tracking-[0.24em] font-bold text-sauge bg-sauge-wash px-3 py-1 rounded-full">
-              Patrimoine Bilingue · Université Paris 8
+    <div className="max-w-[1240px] mx-auto w-full px-4 sm:px-8 md:px-12 py-6 sm:py-10 md:py-12 space-y-6 sm:space-y-9 relative">
+      {/* Notification Toast */}
+      {toast && (
+        <div className="fixed top-16 sm:top-20 right-4 sm:right-8 left-4 sm:left-auto z-50 bg-rail text-rail-ink px-4 py-2.5 rounded-full shadow-lg border border-white/10 flex items-center justify-center sm:justify-start gap-2 text-xs font-semibold animate-in fade-in">
+          <Check size={14} className="text-soleil flex-shrink-0" />
+          <span className="truncate">{toast}</span>
+        </div>
+      )}
+
+      {/* ======================================================================
+          1. EN-TÊTE & RECHERCHE EN DIRECT (RESPONSIVE IPHONE SE -> DESKTOP)
+         ====================================================================== */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6 pb-5 sm:pb-6 border-b border-rule">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 mb-2 flex-wrap">
+            <span className="text-[10px] uppercase tracking-[0.2em] font-bold text-sauge bg-sauge-wash px-3 py-1 rounded-full">
+              Français &amp; Deutsch · Domaine Public
             </span>
           </div>
-          <h1 className="font-serif text-[42px] md:text-[50px] font-normal leading-none text-ink m-0">
+          <h1 className="font-serif text-[30px] sm:text-[42px] md:text-[48px] font-normal leading-[1.08] text-ink m-0">
             Bibliothèque Littéraire
           </h1>
-          <p className="text-sm text-ink-2 mt-2 max-w-xl">
-            Explorez des classiques en français et en allemand prêts à lire, écouter et annoter à votre rythme.
+          <p className="text-xs sm:text-sm text-ink-2 mt-2 max-w-xl m-0">
+            Explorez des classiques en français et en allemand prêts à lire, écouter et annoter à
+            votre rythme.
           </p>
         </div>
 
-        {/* Barre de recherche unifiée */}
-        <form onSubmit={handleSearchSubmit} className="relative w-full md:w-80">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3" />
+        {/* Barre de recherche avec filtrage instantané */}
+        <form onSubmit={handleSearchSubmit} className="relative w-full md:w-80 flex-shrink-0">
+          <Search
+            size={15}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3 pointer-events-none"
+          />
           <input
             type="text"
             placeholder={
               activeTab === 'my_books'
-                ? 'Rechercher dans mes livres...'
-                : 'Explorer Gutenberg, DraCor (ex: Zola, Kafka)...'
+                ? 'Filtrer mes livres…'
+                : 'Auteur ou titre (ex. Zola, Kafka)…'
             }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-paper border border-rule rounded-full py-2.5 pl-10 pr-9 text-xs text-ink focus:outline-none focus:border-prune shadow-sm"
+            className="w-full bg-paper border border-rule rounded-full py-2.5 pl-10 pr-9 text-xs text-ink outline-none focus:border-prune shadow-sm"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={handleClearSearch}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink transition-colors"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink transition-colors cursor-pointer"
               title="Effacer la recherche"
             >
               <X size={14} />
@@ -360,148 +461,307 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </form>
       </div>
 
-      {/* 2. COMMUTATEUR D'ONGLETS : MES LIVRES vs DÉCOUVRIR */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        {/* Onglets */}
-        <div className="inline-flex p-1 bg-paper border border-rule rounded-full shadow-sm">
-          <button
-            type="button"
-            onClick={() => setActiveTab('my_books')}
-            className={`flex items-center gap-2 px-6 py-2 rounded-full text-xs font-semibold transition-all ${
-              activeTab === 'my_books'
-                ? 'bg-prune text-white shadow-sm'
-                : 'text-ink-2 hover:text-ink'
-            }`}
-          >
-            <BookMarked size={14} />
-            <span>Mes Livres ({books.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('discover')}
-            className={`flex items-center gap-2 px-6 py-2 rounded-full text-xs font-semibold transition-all ${
-              activeTab === 'discover'
-                ? 'bg-sauge text-white shadow-sm'
-                : 'text-ink-2 hover:text-ink'
-            }`}
-          >
-            <Globe size={14} />
-            <span>
-              {discoverTotalAvailable > 0
-                ? `Découvrir (${discoverTotalAvailable.toLocaleString('fr-FR')} ouvrages)`
-                : 'Découvrir (Gutenberg & DraCor)'}
-            </span>
-          </button>
-        </div>
-
-        {/* FILTRES PAR IDIOMA */}
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-ink-3 font-semibold mr-1">Langue :</span>
-          {[
-            { label: 'Toutes', value: 'ALL' },
-            { label: '🇫🇷 Français', value: 'fr' },
-            { label: '🇩🇪 Deutsch', value: 'de' },
-          ].map((langItem) => (
+      {/* ======================================================================
+          2. ONGLETS (SANS DÉBORDEMENT SUR IPHONE SE) & FILTRES LANGUE / NIVEAU
+         ====================================================================== */}
+      <div className="space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {/* Commutateur Mes Livres / Découvrir : grille 2 colonnes sur mobile, pilule auto dès sm */}
+          <div className="grid grid-cols-2 sm:inline-flex p-1 bg-paper border border-rule rounded-full shadow-sm w-full sm:w-auto">
             <button
-              key={langItem.value}
               type="button"
-              onClick={() => setSelectedLanguage(langItem.value as any)}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
-                selectedLanguage === langItem.value
-                  ? 'bg-ink text-white shadow-sm'
-                  : 'bg-paper border border-rule hover:bg-paper-warm text-ink-2'
+              onClick={() => setActiveTab('my_books')}
+              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'my_books'
+                  ? 'bg-prune text-white shadow-sm'
+                  : 'text-ink-2 hover:text-ink'
               }`}
             >
-              {langItem.label}
+              <BookMarked size={14} className="flex-shrink-0" />
+              <span className="truncate">Mes Livres ({books.length})</span>
             </button>
-          ))}
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('discover')}
+              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'discover'
+                  ? 'bg-sauge text-white shadow-sm'
+                  : 'text-ink-2 hover:text-ink'
+              }`}
+            >
+              <Globe size={14} className="flex-shrink-0" />
+              <span className="sm:hidden truncate">
+                Découvrir{compactDiscoverCount ? ` (${compactDiscoverCount})` : ''}
+              </span>
+              <span className="hidden sm:inline">
+                {discoverTotalAvailable > 0
+                  ? `Découvrir (${discoverTotalAvailable.toLocaleString('fr-FR')} livres)`
+                  : 'Découvrir (Catalogue gratuit)'}
+              </span>
+            </button>
+          </div>
+
+          {/* Filtres par langue */}
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+            <span className="text-[11px] text-ink-3 font-bold mr-0.5">Langue :</span>
+            {(
+              [
+                { label: 'Toutes', value: 'ALL' },
+                { label: '🇫🇷 Français', value: 'fr' },
+                { label: '🇩🇪 Deutsch', value: 'de' },
+              ] as const
+            ).map((langItem) => (
+              <button
+                key={langItem.value}
+                type="button"
+                onClick={() => setSelectedLanguage(langItem.value)}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                  selectedLanguage === langItem.value
+                    ? 'bg-ink text-paper shadow-sm'
+                    : 'bg-paper border border-rule hover:bg-paper-warm text-ink-2'
+                }`}
+              >
+                {langItem.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Barre secondaire : Filtres de niveau actifs (B1, B2, C1) + Tri / Actions */}
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[11px] text-ink-3 font-bold mr-0.5 inline-flex items-center gap-1">
+              <Filter size={12} />
+              <span>Niveau :</span>
+            </span>
+            {(
+              [
+                { id: 'ALL', label: 'Tous' },
+                { id: 'B1', label: 'B1 · Abordable' },
+                { id: 'B2', label: 'B2 · Avancé' },
+                { id: 'C1', label: 'C1 · Littéraire' },
+              ] as const
+            ).map((lvl) => (
+              <button
+                key={lvl.id}
+                type="button"
+                onClick={() => setSelectedLevel(lvl.id)}
+                className={`px-3 py-1 rounded-full text-[11.5px] font-semibold transition-colors cursor-pointer ${
+                  selectedLevel === lvl.id
+                    ? 'bg-prune text-white shadow-sm'
+                    : 'bg-paper border border-rule text-ink-2 hover:bg-paper-warm hover:text-ink'
+                }`}
+              >
+                {lvl.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Contrôles contextuels à droite (Tri & Vidage sécurisé dans Mes Livres, ou Import fichier) */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {activeTab === 'my_books' && books.length > 1 && (
+              <div className="inline-flex items-center gap-1.5 bg-paper border border-rule rounded-full px-3 py-1 text-[11.5px]">
+                <ArrowUpDown size={12} className="text-ink-3" />
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortMyBooks)}
+                  aria-label="Trier mes livres"
+                  className="bg-transparent font-semibold text-ink outline-none cursor-pointer"
+                >
+                  <option value="recent">Récents</option>
+                  <option value="progress">Progression</option>
+                  <option value="title">Titre (A–Z)</option>
+                </select>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => onNavigate('reader')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-paper-warm hover:bg-paper-2 border border-rule text-[11.5px] font-semibold text-ink-2 hover:text-ink transition-colors cursor-pointer"
+              title="Coller un texte ou importer un fichier EPUB / TXT dans le Studio"
+            >
+              <Plus size={13} className="text-sauge" />
+              <span>Mon propre texte / EPUB</span>
+            </button>
+
+            {activeTab === 'my_books' && books.length > 0 && (
+              <>
+                {confirmClearAll ? (
+                  <div className="inline-flex items-center gap-1.5 bg-terre-wash border border-terre rounded-full px-2.5 py-1">
+                    <span className="text-[11px] font-bold text-terre-ink pl-1">
+                      Tout retirer ?
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleClearMyLibrary}
+                      className="px-2.5 py-0.5 rounded-full bg-terre text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      Oui
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearAll(false)}
+                      className="px-2 py-0.5 rounded-full text-[11px] font-semibold text-ink-2 hover:text-ink cursor-pointer"
+                    >
+                      Non
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearAll(true)}
+                    className="px-3 py-1.5 rounded-full border border-terre bg-terre-wash hover:bg-terre text-terre-ink hover:text-white text-[11.5px] font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                    title="Retirer tous les livres de Mes Livres"
+                  >
+                    <Trash2 size={12} />
+                    <span>Vider</span>
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* 3. FILTRE NIVEAU GLOBAL & ACTION DE VIDAGE */}
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-          <span className="text-xs text-ink-3 font-semibold mr-2 flex items-center gap-1.5 flex-shrink-0">
-            <Filter size={13} /> Niveaux :
-          </span>
-          <span className="px-3.5 py-1.5 rounded-full text-xs font-medium bg-prune text-white shadow-sm flex-shrink-0">
-            Tous les niveaux (B1–C2)
-          </span>
-        </div>
-
-        {activeTab === 'my_books' && books.length > 0 && (
-          <button
-            type="button"
-            onClick={handleClearMyLibrary}
-            className="px-3.5 py-1.5 rounded-full border border-red-200 bg-red-50/70 hover:bg-red-600 text-red-700 hover:text-white text-xs font-semibold transition-all flex items-center gap-1.5"
-            title="Retirer tous les livres de Mes Livres"
-          >
-            <Trash2 size={13} />
-            <span>Vider ma bibliothèque</span>
-          </button>
-        )}
-      </div>
-
-      {/* 4. CONTENU ONGLET 1 : MES LIVRES */}
+      {/* ======================================================================
+          3. CONTENU ONGLET 1 : MES LIVRES
+         ====================================================================== */}
       {activeTab === 'my_books' && (
         <div>
           {loading ? (
-            <div className="py-24 text-center space-y-3">
-              <div className="w-10 h-10 border-2 border-prune border-t-transparent rounded-full animate-spin mx-auto" />
-              <p className="text-xs text-ink-2 font-medium">Chargement de votre bibliothèque...</p>
+            <div className="py-20 text-center space-y-3">
+              <div className="w-9 h-9 border-2 border-prune border-t-transparent rounded-full animate-spin mx-auto" />
+              <p className="text-xs text-ink-2 font-medium">Chargement de vos livres…</p>
             </div>
-          ) : books.length === 0 ? (
-            <div className="py-20 text-center space-y-4 bg-paper border border-rule rounded-2xl p-8">
+          ) : sortedMyBooks.length === 0 ? (
+            <div className="py-14 sm:py-20 text-center space-y-4 bg-paper border border-rule rounded-2xl p-6 sm:p-8">
               <BookOpen size={36} className="text-sauge mx-auto" />
-              <h3 className="font-serif text-xl text-ink">
-                Votre bibliothèque personnelle est encore vide
-              </h3>
-              <p className="text-xs text-ink-2 max-w-md mx-auto leading-relaxed">
-                Vous n’avez pas encore ajouté de livre. Ouvrez l’onglet « Découvrir » pour importer gratuitement vos premiers classiques en français ou en allemand.
-              </p>
-              <button
-                type="button"
-                onClick={() => setActiveTab('discover')}
-                className="bg-sauge hover:bg-sauge-2 text-white text-xs font-bold uppercase tracking-wider px-6 py-2.5 rounded-full shadow-sm cursor-pointer"
-              >
-                Découvrir des livres gratuits
-              </button>
+              {searchQuery || selectedLanguage !== 'ALL' || selectedLevel !== 'ALL' ? (
+                <>
+                  <h3 className="font-serif text-xl text-ink m-0">
+                    Aucun livre de votre bibliothèque ne correspond à ces filtres
+                  </h3>
+                  <p className="text-xs text-ink-2 max-w-md mx-auto">
+                    Réinitialisez la recherche ou les filtres de langue et de niveau, ou cherchez
+                    dans le catalogue gratuit « Découvrir ».
+                  </p>
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setDebouncedQuery('');
+                        setSelectedLanguage('ALL');
+                        setSelectedLevel('ALL');
+                      }}
+                      className="bg-prune hover:bg-prune-2 text-white text-xs font-bold uppercase tracking-wider px-5 py-2.5 rounded-full cursor-pointer"
+                    >
+                      Réinitialiser les filtres
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('discover')}
+                      className="bg-sauge hover:bg-sauge-2 text-white text-xs font-bold uppercase tracking-wider px-5 py-2.5 rounded-full cursor-pointer"
+                    >
+                      Chercher dans Découvrir
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h3 className="font-serif text-xl sm:text-2xl text-ink m-0">
+                    Votre bibliothèque personnelle est encore vide
+                  </h3>
+                  <p className="text-xs text-ink-2 max-w-md mx-auto leading-relaxed">
+                    Vous n’avez pas encore ajouté de livre. Ouvrez l’onglet{' '}
+                    <strong>Découvrir</strong> pour importer gratuitement vos premiers classiques en
+                    français ou en allemand, ou importez votre propre document dans l’Atelier.
+                  </p>
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('discover')}
+                      className="bg-sauge hover:bg-sauge-2 text-white text-xs font-bold uppercase tracking-wider px-6 py-2.5 rounded-full shadow-sm cursor-pointer"
+                    >
+                      Découvrir des livres gratuits
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('reader')}
+                      className="bg-paper-warm hover:bg-paper-2 border border-rule text-ink text-xs font-bold uppercase tracking-wider px-6 py-2.5 rounded-full cursor-pointer"
+                    >
+                      Ouvrir le Studio &amp; Atelier
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {books.map((book) => {
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-7">
+              {sortedMyBooks.map((book) => {
                 const colors = getColorClasses(book.coverColor);
+                const pct = Math.max(0, Math.min(100, Math.round(book.progressPercent || 0)));
+                const curChap = book.currentChapter || 1;
+                const totChap = Math.max(1, book.totalChapters || 1);
+
+                const statusLabel =
+                  pct >= 100
+                    ? `Terminé ✓ (${totChap} chap.)`
+                    : pct > 0
+                    ? `En lecture · Chap. ${curChap}/${totChap}`
+                    : `À commencer · ${totChap} chap.`;
+
+                const ctaLabel =
+                  pct >= 100
+                    ? 'Relire'
+                    : pct > 0
+                    ? `Continuer (Chap. ${curChap})`
+                    : 'Commencer';
+
                 return (
                   <div
                     key={book.id}
                     onClick={() => setSelectedBackCoverBook(book)}
-                    className="bg-paper border border-rule rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col group cursor-pointer hover:border-prune/40"
+                    className="bg-paper border border-rule hover:border-prune rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col group cursor-pointer"
                   >
                     {/* Haut de la carte : Couverture */}
-                    <div className={`p-5 ${colors.bg} relative flex gap-4 min-h-[175px] border-b ${colors.border}`}>
+                    <div
+                      className={`p-4 sm:p-5 ${colors.bg} relative flex gap-3.5 sm:gap-4 min-h-[155px] sm:min-h-[172px] border-b border-black/10`}
+                    >
                       <BookCoverMini
                         title={book.title}
                         author={book.author}
                         coverUrl={book.coverImage || book.coverUrl}
-                        sizeClass="w-[88px] h-[130px]"
                       />
 
                       <div className="flex-1 flex flex-col justify-between min-w-0">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-[10px] font-extrabold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-black/20 text-white backdrop-blur-sm truncate">
-                            {book.language === 'de' ? '🇩🇪 Allemand' : '🇫🇷 Français'} · {book.cefrLevel}
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span
+                            className={`text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${colors.badgeBg} truncate`}
+                          >
+                            {book.language === 'de' ? '🇩🇪 Deutsch' : '🇫🇷 Français'} ·{' '}
+                            {book.cefrLevel}
                           </span>
-                          <span className="text-[11px] font-mono opacity-80 text-white flex-shrink-0">
-                            {book.year}
-                          </span>
+                          {book.year ? (
+                            <span
+                              className={`text-[10.5px] font-mono opacity-80 ${colors.ink} flex-shrink-0`}
+                            >
+                              {book.year}
+                            </span>
+                          ) : null}
                         </div>
 
                         <div className="my-auto py-1">
-                          <h2 className="font-serif text-xl font-normal leading-tight text-white line-clamp-2 group-hover:underline">
+                          <h2
+                            className={`font-serif text-lg sm:text-xl font-normal leading-tight ${colors.ink} line-clamp-2 group-hover:underline m-0`}
+                          >
                             {book.title}
                           </h2>
-                          <p className="text-xs font-sans text-white/90 font-medium truncate mt-0.5">
+                          <p
+                            className={`text-xs font-sans ${colors.ink} opacity-90 font-medium truncate mt-1 m-0`}
+                          >
                             {book.author}
                           </p>
                         </div>
@@ -509,59 +769,48 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     </div>
 
                     {/* Corps de la carte */}
-                    <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                      <p className="text-xs text-ink-2 line-clamp-3 leading-relaxed">
-                        {book.description || 'Texte classique annoté pour l\'apprentissage immersif.'}
+                    <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-4">
+                      <p className="text-xs text-ink-2 line-clamp-2 sm:line-clamp-3 leading-relaxed m-0">
+                        {book.description || 'Ouvrage classique annoté pour la lecture immersive.'}
                       </p>
 
                       <div className="space-y-3 pt-2 border-t border-rule-soft">
-                        <div className="flex items-center justify-between text-[11px] text-ink-3">
-                          <span>{book.genre}</span>
-                          <span className="text-prune font-semibold flex items-center gap-1 group-hover:underline">
-                            <Eye size={12} /> Voir la fiche
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-ink-3">
+                          <span className="truncate">{book.genre}</span>
+                          <span className="text-prune font-semibold flex items-center gap-1 group-hover:underline flex-shrink-0">
+                            <Eye size={12} /> Fiche
                           </span>
                         </div>
 
-                        {/* Progression */}
+                        {/* Barre de progression réelle */}
                         <div className="space-y-1">
-                          <div className="flex items-center justify-between text-[10px] font-semibold text-sauge">
-                            <span className="flex items-center gap-1">
-                              <BookMarked size={12} /> En cours de lecture
+                          <div className="flex items-center justify-between gap-2 text-[10.5px] font-semibold text-sauge">
+                            <span className="flex items-center gap-1 truncate">
+                              <BookMarked size={12} className="flex-shrink-0" />
+                              <span className="truncate">{statusLabel}</span>
                             </span>
-                            <span>{Math.round(book.progressPercent || 0)}%</span>
+                            <span className="tabular-nums flex-shrink-0">{pct}%</span>
                           </div>
-                          <div className="w-full h-1.5 bg-canvas rounded-full overflow-hidden">
+                          <div className="w-full h-1.5 bg-paper-2 rounded-full overflow-hidden">
                             <div
                               className="h-full bg-sauge rounded-full transition-all"
-                              style={{ width: `${Math.min(100, book.progressPercent || 0)}%` }}
+                              style={{ width: `${pct}%` }}
                             />
                           </div>
                         </div>
 
                         {/* Boutons d'action */}
-                        <div className="flex items-center gap-2 pt-2">
+                        <div className="flex items-center gap-2 pt-1">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              handleStartReading(book, book.currentChapter || 1);
+                              handleStartReading(book, curChap);
                             }}
-                            className="flex-1 bg-prune hover:bg-prune-2 text-white text-xs font-bold uppercase tracking-wider py-2.5 rounded-full shadow-sm transition-all text-center flex items-center justify-center gap-1.5"
+                            className="flex-1 bg-prune hover:bg-prune-2 text-white text-[11.5px] font-bold uppercase tracking-wider py-2.5 px-3 rounded-full shadow-sm transition-colors text-center flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
                           >
-                            <BookOpen size={13} />
-                            <span>Lire</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedBackCoverBook(book);
-                            }}
-                            className="px-3 py-2 rounded-full border border-rule hover:bg-paper-warm text-ink text-xs font-semibold"
-                            title="Voir la quatrième de couverture et les chapitres"
-                          >
-                            Fiche
+                            <BookOpen size={13} className="flex-shrink-0" />
+                            <span className="truncate">{ctaLabel}</span>
                           </button>
 
                           <button
@@ -571,8 +820,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               e.stopPropagation();
                               handleRemoveBook(book.id);
                             }}
-                            className="p-2.5 rounded-full border border-red-200 bg-red-50/70 text-red-700 hover:bg-red-600 hover:text-white hover:border-red-600 transition-all"
-                            title="Supprimer ce livre de Mes Livres"
+                            className="w-9 h-9 rounded-full border border-terre bg-terre-wash text-terre-ink hover:bg-terre hover:text-white transition-colors flex items-center justify-center flex-shrink-0 cursor-pointer disabled:opacity-50"
+                            title="Retirer de Mes Livres"
                           >
                             {actionLoading === book.id ? (
                               <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
@@ -591,47 +840,89 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
       )}
 
-      {/* 5. CONTENU ONGLET 2 : DÉCOUVRIR (GUTENDEX & DRACOR) */}
+      {/* ======================================================================
+          4. CONTENU ONGLET 2 : DÉCOUVRIR (GUTENBERG & DRACOR)
+         ====================================================================== */}
       {activeTab === 'discover' && (
-        <div className="space-y-6">
-          {/* Bannière explicative académique */}
-          <div className="bg-paper-warm border border-rule rounded-2xl p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-            <div className="space-y-1">
+        <div className="space-y-5 sm:space-y-6">
+          {/* Suggestions rapides d'auteurs classiques FR / DE en 1 clic */}
+          <div className="bg-paper-warm border border-rule rounded-2xl p-4 sm:p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-bold text-sauge">
-                <Sparkles size={14} />
-                <span>Interconnexion Fédérée des Bibliothèques Numériques Ouvertes</span>
+                <Sparkles size={14} className="flex-shrink-0" />
+                <span>Catalogue gratuit en français &amp; en allemand (Gutenberg &amp; DraCor)</span>
               </div>
-              <p className="text-xs text-ink-2 max-w-2xl">
-                Accès direct au corpus franco-germanophone de <strong>Project Gutenberg (Gutendex)</strong> et au corpus théâtral universitaire <strong>DraCor (FreDraCor &amp; GerDraCor)</strong>.
-                {discoverTotalAvailable > 0 && (
-                  <>
-                    {' '}
-                    Affichage de <strong>{discoverBooks.length}</strong> ouvrages sur{' '}
-                    <strong>{discoverTotalAvailable.toLocaleString('fr-FR')}</strong> disponibles
-                    (Page {discoverPage}).
-                  </>
-                )}
-              </p>
+              {discoverTotalAvailable > 0 && (
+                <span className="text-[11px] font-mono text-ink-3">
+                  {discoverBooks.length} affichés sur{' '}
+                  {discoverTotalAvailable.toLocaleString('fr-FR')}
+                </span>
+              )}
             </div>
-            <div className="flex items-center gap-2 text-[11px] font-mono text-ink-3 flex-shrink-0">
-              <span className="px-2 py-1 bg-paper border border-rule rounded">API Gutendex</span>
-              <span className="px-2 py-1 bg-paper border border-rule rounded">API DraCor</span>
+
+            {/* Pastilles de recherche rapide par grand auteur */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10.5px] font-bold text-ink-3 mr-1">Accès rapide :</span>
+              {QUICK_AUTHOR_SUGGESTIONS.filter(
+                (s) => selectedLanguage === 'ALL' || s.lang === selectedLanguage
+              ).map((sug) => {
+                const isActive = searchQuery.toLowerCase() === sug.query.toLowerCase();
+                return (
+                  <button
+                    key={sug.query}
+                    type="button"
+                    onClick={() => {
+                      if (isActive) {
+                        handleClearSearch();
+                      } else {
+                        setSearchQuery(sug.query);
+                        setDebouncedQuery(sug.query);
+                      }
+                    }}
+                    className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-sauge text-white border-sauge'
+                        : 'bg-paper text-ink-2 border-rule hover:border-sauge hover:text-sauge'
+                    }`}
+                  >
+                    {sug.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           {discoverLoading ? (
-            <div className="py-24 text-center space-y-3">
-              <div className="w-10 h-10 border-2 border-sauge border-t-transparent rounded-full animate-spin mx-auto" />
-              <p className="text-xs text-ink-2 font-medium">Interrogation des catalogues de Gutenberg et DraCor...</p>
+            <div className="py-20 text-center space-y-3">
+              <div className="w-9 h-9 border-2 border-sauge border-t-transparent rounded-full animate-spin mx-auto" />
+              <p className="text-xs text-ink-2 font-medium">
+                Recherche dans Project Gutenberg et DraCor…
+              </p>
             </div>
           ) : discoverBooks.length === 0 ? (
-            <div className="py-20 text-center space-y-3 bg-paper border border-rule rounded-2xl p-8">
-              <Globe size={36} className="text-sauge/40 mx-auto" />
-              <h3 className="font-serif text-lg text-ink">Aucun livre trouvé dans le catalogue public</h3>
-              <p className="text-xs text-ink-2">Essayez une autre recherche (ex : « Molière », « Voltaire », « Kafka », « Goethe »).</p>
+            <div className="py-16 text-center space-y-3 bg-paper border border-rule rounded-2xl p-6 sm:p-8">
+              <Globe size={36} className="text-sauge mx-auto" />
+              <h3 className="font-serif text-lg sm:text-xl text-ink m-0">
+                Aucun livre trouvé pour cette recherche
+              </h3>
+              <p className="text-xs text-ink-2 max-w-md mx-auto">
+                Essayez un autre auteur ou titre (ex. « Molière », « Voltaire », « Kafka »,
+                « Goethe ») ou réinitialisez les filtres.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  handleClearSearch();
+                  setSelectedLanguage('ALL');
+                  setSelectedLevel('ALL');
+                }}
+                className="bg-sauge hover:bg-sauge-2 text-white text-xs font-bold uppercase tracking-wider px-5 py-2.5 rounded-full cursor-pointer"
+              >
+                Afficher tout le catalogue
+              </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-7">
               {discoverBooks.map((item) => {
                 const colors = getColorClasses(item.coverColor || 'soleil');
                 const isImporting = importingId === item.id;
@@ -640,63 +931,69 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <div
                     key={item.id}
                     onClick={() => setSelectedBackCoverBook(item)}
-                    className="bg-paper border border-rule rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between group cursor-pointer hover:border-sauge/50"
+                    className="bg-paper border border-rule hover:border-sauge rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between group cursor-pointer"
                   >
                     <div>
-                      {/* En-tête de carte avec source */}
-                      <div className={`p-5 ${colors.bg} relative flex gap-4 min-h-[165px] border-b ${colors.border}`}>
+                      {/* En-tête de carte */}
+                      <div
+                        className={`p-4 sm:p-5 ${colors.bg} relative flex gap-3.5 sm:gap-4 min-h-[152px] sm:min-h-[166px] border-b border-black/10`}
+                      >
                         <BookCoverMini
                           title={item.title}
                           author={item.author}
                           coverUrl={item.coverUrl}
-                          sizeClass="w-[82px] h-[122px]"
                         />
 
                         <div className="flex-1 flex flex-col justify-between min-w-0">
                           <div className="flex items-center justify-between gap-1">
-                            <span className="text-[10px] font-extrabold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-black/20 text-white backdrop-blur-sm truncate">
-                              {item.language === 'de' ? '🇩🇪 Deutsch' : '🇫🇷 Français'} · {item.cefrLevel}
+                            <span
+                              className={`text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${colors.badgeBg} truncate`}
+                            >
+                              {item.language === 'de' ? '🇩🇪 Deutsch' : '🇫🇷 Français'} ·{' '}
+                              {item.cefrLevel}
                             </span>
-                            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-white/20 text-white flex-shrink-0">
+                            <span
+                              className={`text-[9.5px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full ${colors.badgeBg} flex-shrink-0`}
+                            >
                               {item.source}
                             </span>
                           </div>
 
                           <div className="my-auto py-1">
-                            <h3 className="font-serif text-lg font-normal leading-tight text-white line-clamp-2 group-hover:underline">
+                            <h3
+                              className={`font-serif text-lg font-normal leading-tight ${colors.ink} line-clamp-2 group-hover:underline m-0`}
+                            >
                               {item.title}
                             </h3>
-                            <p className="text-xs font-sans text-white/90 truncate mt-0.5">
+                            <p
+                              className={`text-xs font-sans ${colors.ink} opacity-90 truncate mt-1 m-0`}
+                            >
                               {item.author}
                             </p>
                           </div>
                         </div>
                       </div>
 
-                      {/* Description & Découverte */}
-                      <div className="p-5 space-y-3">
-                        <p className="text-xs text-ink-2 line-clamp-3 leading-relaxed">
+                      {/* Description */}
+                      <div className="p-4 sm:p-5 space-y-3">
+                        <p className="text-xs text-ink-2 line-clamp-2 sm:line-clamp-3 leading-relaxed m-0">
                           {item.description}
                         </p>
-                        <div className="flex items-center justify-between text-[11px] text-ink-3 pt-1 border-t border-rule-soft">
-                          {item.downloads ? (
-                            <span className="font-mono">
-                              {item.downloads} consultations
-                            </span>
-                          ) : (
-                            <span className="font-serif italic text-ink-3 truncate max-w-[150px]">
-                              {item.genre || 'Patrimoine'}
-                            </span>
-                          )}
-                          <span className="text-sauge font-semibold flex items-center gap-1 group-hover:underline">
-                            <Eye size={12} /> Fiche & Extrait
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-ink-3 pt-2 border-t border-rule-soft">
+                          <span className="truncate">
+                            {item.totalChapters && item.totalChapters > 0
+                              ? `${item.totalChapters} chapitres`
+                              : item.genre || 'Classique'}
+                          </span>
+                          <span className="text-sauge font-semibold flex items-center gap-1 group-hover:underline flex-shrink-0">
+                            <Eye size={12} /> Extrait &amp; Fiche
                           </span>
                         </div>
                       </div>
                     </div>
 
-                    {/* Action d'importation */}
-                    <div className="p-5 pt-0">
+                    {/* Actions d'importation / lecture en 1 clic */}
+                    <div className="p-4 sm:p-5 pt-0">
                       {item.isImported ? (
                         <div className="flex items-center gap-2">
                           <button
@@ -705,25 +1002,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               e.stopPropagation();
                               if (onSelectBook) {
                                 onSelectBook(item.slug || item.id, item.currentChapter || 1);
+                              } else {
+                                onNavigate('reader');
                               }
-                              onNavigate('reader');
                             }}
-                            className="flex-1 py-2.5 px-4 rounded-full bg-sauge-wash border border-sauge/30 text-sauge text-xs font-bold text-center flex items-center justify-center gap-1.5 hover:bg-sauge hover:text-white transition-all"
+                            className="flex-1 py-2.5 px-3 rounded-full bg-sauge-wash border border-sauge text-sauge hover:bg-sauge hover:text-white text-[11.5px] font-bold text-center flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-w-0"
                           >
-                            <Check size={14} />
-                            <span>Dans Mes Livres · Lire</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedBackCoverBook(item);
-                            }}
-                            className="px-3 py-2 rounded-full border border-rule hover:bg-paper-warm text-ink text-xs font-semibold"
-                            title="Voir la quatrième de couverture"
-                          >
-                            Fiche
+                            <Check size={14} className="flex-shrink-0" />
+                            <span className="truncate">Dans Mes Livres · Lire</span>
                           </button>
 
                           <button
@@ -733,34 +1019,49 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               e.stopPropagation();
                               handleRemoveBook(item.slug || item.id);
                             }}
-                            className="p-2.5 rounded-full border border-red-200 bg-red-50/70 text-red-700 hover:bg-red-600 hover:text-white hover:border-red-600 transition-all"
+                            className="w-9 h-9 rounded-full border border-terre bg-terre-wash text-terre-ink hover:bg-terre hover:text-white transition-colors flex items-center justify-center flex-shrink-0 cursor-pointer disabled:opacity-50"
                             title="Retirer de Mes Livres"
                           >
                             <Trash2 size={14} />
                           </button>
                         </div>
                       ) : (
-                        <button
-                          type="button"
-                          disabled={Boolean(importingId)}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleImportBook(item, false);
-                          }}
-                          className="w-full bg-sauge hover:bg-sauge-2 text-white text-xs font-bold uppercase tracking-wider py-2.5 px-4 rounded-full shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-                        >
-                          {isImporting ? (
-                            <>
-                              <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                              <span>Téléchargement & Nettoyage...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Download size={14} />
-                              <span>Ajouter à ma bibliothèque</span>
-                            </>
-                          )}
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={Boolean(importingId)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleImportBook(item, true, 1);
+                            }}
+                            className="flex-1 bg-sauge hover:bg-sauge-2 text-white text-[11.5px] font-bold uppercase tracking-wider py-2.5 px-3.5 rounded-full shadow-sm transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer min-w-0"
+                          >
+                            {isImporting ? (
+                              <>
+                                <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin flex-shrink-0" />
+                                <span className="truncate">Téléchargement…</span>
+                              </>
+                            ) : (
+                              <>
+                                <BookOpen size={13} className="flex-shrink-0" />
+                                <span className="truncate">Importer &amp; Lire</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={Boolean(importingId)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleImportBook(item, false, 1);
+                            }}
+                            title="Ajouter à Mes Livres pour plus tard"
+                            className="w-9 h-9 rounded-full bg-paper-warm hover:bg-sauge-wash border border-rule hover:border-sauge text-ink-2 hover:text-sauge flex items-center justify-center transition-colors flex-shrink-0 cursor-pointer disabled:opacity-50"
+                          >
+                            <Download size={14} />
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -769,14 +1070,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </div>
           )}
 
-          {/* Bouton de pagination : Charger plus d'ouvrages (Page 2, 3, 4...) */}
+          {/* Bouton Charger plus (100 % lisible et adapté mobile) */}
           {!discoverLoading && discoverHasMore && (
-            <div className="pt-4 flex flex-col items-center gap-2">
+            <div className="pt-3 flex flex-col items-center gap-2">
               <button
                 type="button"
                 disabled={discoverLoadingMore}
                 onClick={() => fetchDiscoverCatalog(undefined, discoverPage + 1, true)}
-                className="inline-flex items-center gap-2 px-7 py-3 rounded-full bg-paper border border-rule hover:border-sauge hover:bg-sauge hover:text-white text-xs font-bold uppercase tracking-wider text-ink shadow-sm transition-all disabled:opacity-60 cursor-pointer"
+                className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-6 sm:px-7 py-3 rounded-full bg-paper border border-rule hover:border-sauge hover:bg-sauge hover:text-white text-xs font-bold uppercase tracking-wider text-ink shadow-sm transition-colors disabled:opacity-60 cursor-pointer"
               >
                 {discoverLoadingMore ? (
                   <>
@@ -786,13 +1087,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 ) : (
                   <>
                     <ChevronDown size={16} />
-                    <span>
-                      Charger plus d’ouvrages (Page {discoverPage + 1}) ·{' '}
-                      {discoverBooks.length} affichés
-                      {discoverTotalAvailable > 0
-                        ? ` / ${discoverTotalAvailable.toLocaleString('fr-FR')}`
-                        : ''}
-                    </span>
+                    <span>Afficher plus de livres (Page {discoverPage + 1})</span>
                   </>
                 )}
               </button>
@@ -801,14 +1096,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
       )}
 
-      {/* 6. MODAL QUATRIÈME DE COUVERTURE & FICHE OUVRAGE */}
+      {/* 5. MODALE FICHE OUVRAGE RESPONSIVE */}
       <BookBackCoverModal
         book={selectedBackCoverBook}
         isOpen={Boolean(selectedBackCoverBook)}
         onClose={() => setSelectedBackCoverBook(null)}
         onStartReading={(bookId, ch) => {
-          if (onSelectBook) onSelectBook(bookId, ch);
-          onNavigate('reader');
+          if (onSelectBook) {
+            onSelectBook(bookId, ch);
+          } else {
+            onNavigate('reader');
+          }
         }}
         onImportBook={handleImportBook}
         onRemoveBook={handleRemoveBook}

@@ -354,6 +354,7 @@ export function App() {
               onNavigate={handleNavigate}
               onSelectBook={handleSelectBook}
               onBookImported={handleBookImported}
+              onStatsChange={refreshSidebarStats}
             />
           )}
           {currentView === 'reader' && (
