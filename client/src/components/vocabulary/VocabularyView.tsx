@@ -195,6 +195,8 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
   // Audio HD pour la phrase littéraire en session
   const [isSentenceAudioLoading, setIsSentenceAudioLoading] = useState(false);
   const sentenceAudioRef = useRef<HTMLAudioElement | null>(null);
+  const onStatsChangeRef = useRef(onStatsChange);
+  onStatsChangeRef.current = onStatsChange;
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -224,7 +226,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
       const data = await apiFetch<VocabularyCardItem[]>('/books/vocabulary');
       const list = Array.isArray(data) ? data : [];
       setCards(list);
-      onStatsChange?.();
+      onStatsChangeRef.current?.();
       return list;
     } catch (err) {
       console.error('Erreur chargement cartes FSRS:', err);
@@ -232,10 +234,12 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [onStatsChange]);
+  }, []);
 
   useEffect(() => {
+    let active = true;
     fetchCards().then((list) => {
+      if (!active) return;
       const due = list.filter((c) => c.isDue);
       if (due.length > 0) {
         setSessionQueue(due);
@@ -245,6 +249,9 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
         setActiveTab('deck');
       }
     });
+    return () => {
+      active = false;
+    };
   }, [fetchCards]);
 
   // Métriques FSRS globales

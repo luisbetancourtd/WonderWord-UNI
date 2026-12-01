@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import type { ViewType, ThemeType, User, AuthResponse, BookSummary } from './types';
 import { apiFetch } from './lib/api';
 import { PaperBackground } from './components/common/PaperBackground';
@@ -154,17 +154,20 @@ export function App() {
     setCurrentView('reader');
   };
 
-  const refreshSidebarStats = () => {
+  const refreshSidebarStats = useCallback(() => {
     Promise.all([
       apiFetch<BookSummary[]>('/books/my-library').catch(() => [] as BookSummary[]),
       apiFetch<VocabCardItem[]>('/books/vocabulary').catch(() => [] as VocabCardItem[]),
     ]).then(([books, cards]) => {
-      setSidebarStats({
-        booksCount: (books || []).length,
-        vocabCount: (cards || []).length,
-      });
+      const nextBooks = (books || []).length;
+      const nextVocab = (cards || []).length;
+      setSidebarStats((prev) =>
+        prev.booksCount === nextBooks && prev.vocabCount === nextVocab
+          ? prev
+          : { booksCount: nextBooks, vocabCount: nextVocab }
+      );
     });
-  };
+  }, []);
 
   const handleBookImported = (bookId: string, totalMyBooks?: number) => {
     setActiveBookId(bookId);
