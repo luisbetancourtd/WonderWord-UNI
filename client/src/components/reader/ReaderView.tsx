@@ -30,6 +30,7 @@ import {
   fetchNeuralTtsAudio,
   speakWithBrowserTts,
 } from '../../lib/tts';
+import { evaluateFrenchLiaison } from '../../lib/frenchLiaison';
 import {
   resolveCorpusWordState,
   normalizeVocabularyLemma,
@@ -200,67 +201,6 @@ const STUDY_PRESETS: {
     text: 'Habe nun, ach! Philosophie, Juristerei und Medizin, und leider auch Theologie durchaus studiert, mit heißem Bemühn. Da steh ich nun, ich armer Tor! Und bin so klug als wie zuvor.',
   },
 ];
-
-// Mots déclencheurs de liaison obligatoire en français devant voyelle ou h muet
-const FRENCH_LIAISON_TRIGGERS = new Set([
-  'les',
-  'des',
-  'ces',
-  'mes',
-  'tes',
-  'ses',
-  'nos',
-  'vos',
-  'leurs',
-  'aux',
-  'un',
-  'en',
-  'on',
-  'mon',
-  'ton',
-  'son',
-  'bon',
-  'bien',
-  'rien',
-  'tout',
-  'très',
-  'plus',
-  'moins',
-  'dans',
-  'sans',
-  'sous',
-  'chez',
-  'est',
-  'sont',
-  'ont',
-  'petit',
-  'grand',
-  'petits',
-  'grands',
-  'autres',
-  'quels',
-  'quelles',
-  'deux',
-  'trois',
-  'six',
-  'huit',
-  'dix',
-]);
-
-function isFrenchVowelStart(word: string): boolean {
-  const cleaned = cleanToken(word).toLowerCase();
-  if (!cleaned) return false;
-  return /^[aeiouyéèêëàâîïôùûüœæ]/.test(cleaned);
-}
-
-function shouldShowLiaison(currentToken: string, nextToken?: string): boolean {
-  if (!nextToken) return false;
-  // Pas de liaison à travers une ponctuation forte
-  if (/[,.;:!?»"—–\-()]/.test(currentToken)) return false;
-  const cleanCurr = cleanToken(currentToken).toLowerCase();
-  if (!FRENCH_LIAISON_TRIGGERS.has(cleanCurr)) return false;
-  return isFrenchVowelStart(nextToken);
-}
 
 function cleanToken(raw: string): string {
   return raw
@@ -1540,19 +1480,21 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
       const content = tokens.map((token, tIdx) => {
         if (/^\s+$/.test(token)) {
-          // Vérifier s'il y a une liaison obligatoire en français entre le mot précédent et le mot suivant
+          // Vérifier s'il y a une liaison française phonologiquement valide (voyelle ou h muet, hors h aspiré & élisions)
           const prevWord = tIdx > 0 ? tokens[tIdx - 1] : undefined;
           const nextWord = tIdx + 1 < tokens.length ? tokens[tIdx + 1] : undefined;
-          const showLiaison =
-            lang === 'fr' &&
-            (isStudyMode ? showStudyLiaisons : true) &&
-            prevWord &&
-            nextWord &&
-            shouldShowLiaison(prevWord, nextWord);
+          const liaison =
+            lang === 'fr' && showStudyLiaisons && prevWord && nextWord
+              ? evaluateFrenchLiaison(prevWord, nextWord)
+              : { hasLiaison: false };
 
-          if (showLiaison) {
+          if (liaison.hasLiaison) {
             return (
-              <span key={tIdx} className="liaison-mark" title="Liaison obligatoire en français">
+              <span
+                key={tIdx}
+                className="liaison-mark"
+                title={liaison.ruleLabel || 'Liaison obligatoire en français'}
+              >
                 ‿
               </span>
             );
@@ -2207,6 +2149,21 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   {fsrsThreshold === 0 ? 'API Masqué' : `Rétention < ${fsrsThreshold}%`}
                 </button>
               </div>
+
+              {bookLang === 'fr' && (
+                <button
+                  type="button"
+                  onClick={() => setShowStudyLiaisons((prev) => !prev)}
+                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-full border text-[10.5px] font-bold transition-colors cursor-pointer ${
+                    showStudyLiaisons
+                      ? 'bg-terre-wash text-terre-ink border-terre'
+                      : 'bg-paper-warm text-ink-3 border-rule hover:text-ink'
+                  }`}
+                  title="Afficher ou masquer les liaisons françaises obligatoires (voyelles & h muet, hors h aspiré)"
+                >
+                  <span>Liaisons (‿)</span>
+                </button>
+              )}
             </div>
 
             {/* Droite : Audio TTS & Typographie A+ / A- */}
