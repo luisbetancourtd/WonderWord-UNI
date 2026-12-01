@@ -32,9 +32,9 @@ services:
       - GEMINI_TTS_MODEL=${GEMINI_TTS_MODEL:-gemini-2.5-flash-preview-tts}
       - TTS_CACHE_DIR=/app/tts-cache
       - APP_URL=${APP_URL:-https://wonderword.luisbetancourt.fr}
+      - PHONETICS_SERVICE_URL=http://phonetics:8001
     volumes:
       - ttscache:/app/tts-cache
-      - PHONETICS_SERVICE_URL=http://phonetics:8001
     depends_on:
       postgres:
         condition: service_healthy
