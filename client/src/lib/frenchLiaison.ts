@@ -52,6 +52,7 @@ const FRENCH_H_ASPIRE_ROOTS = new Set([
   'honte', 'hontes', 'honteux', 'honteuse', 'honteuses', 'honteusement',
   'hoquet', 'hoquets', 'hoqueter', 'horde', 'hordes', 'horion', 'hors',
   'hotte', 'hottes', 'hottée', 'houblon', 'houe', 'houille', 'houiller', 'houillère', 'houillères',
+  'houka', 'houkas',
   'houle', 'houles', 'houleux', 'houleuse', 'houlette', 'houppe', 'houppette', 'hourra', 'hourras',
   'houspiller', 'housse', 'housses', 'houx', 'hoyau',
   'hublot', 'hublots', 'huche', 'huer', 'hue', 'hué', 'huée', 'huées',
@@ -189,7 +190,7 @@ export function isFrenchLiaisonTarget(rawNextToken: string): boolean {
   // Un mot élidé (l'océan, d'équipage, s'arrêter, qu'un, c'est...) commence par une CONSONNE (/l/, /d/, /s/, /k/...)
   if (ELISION_PREFIX_REGEX.test(bareNext)) return false;
 
-  const firstHyphenPart = bareNext.split('-')[0];
+  const firstHyphenPart = bareNext.split(/[,.;:!?—–\-]+/)[0];
 
   // Mots spécifiques qui bloquent la liaison (onze, oui, yacht, yoga, yaourt...)
   if (
@@ -199,11 +200,18 @@ export function isFrenchLiaisonTarget(rawNextToken: string): boolean {
     return false;
   }
 
-  // Cas du « h » : autoriser uniquement si c'est un « h muet » (hors liste du « h aspiré »)
+  // Cas du « h » : autoriser uniquement si c'est un « h muet » (hors liste du « h aspiré », singulier et pluriel)
   if (bareNext.startsWith('h')) {
+    const singularNext = bareNext.endsWith('s') && bareNext.length > 3 ? bareNext.slice(0, -1) : bareNext;
+    const singularHyphen =
+      firstHyphenPart.endsWith('s') && firstHyphenPart.length > 3
+        ? firstHyphenPart.slice(0, -1)
+        : firstHyphenPart;
     if (
       FRENCH_H_ASPIRE_ROOTS.has(bareNext) ||
-      FRENCH_H_ASPIRE_ROOTS.has(firstHyphenPart)
+      FRENCH_H_ASPIRE_ROOTS.has(singularNext) ||
+      FRENCH_H_ASPIRE_ROOTS.has(firstHyphenPart) ||
+      FRENCH_H_ASPIRE_ROOTS.has(singularHyphen)
     ) {
       return false;
     }
@@ -239,8 +247,10 @@ export function evaluateFrenchLiaison(
   if (/[,.;:!?»"”)\]}—–…]$/.test(rawCurr)) return { hasLiaison: false };
 
   // 2. Pas de liaison après un pronom sujet inversé (« avez-vous eu », « sont-ils arrivés », « est-on entré »)
+  //    ni après le pronom sujet « l'un » (« l'un agace », « l'un aime »)
   const bareCurr = stripOuterPunctuationOnly(rawCurr).toLowerCase();
   if (INVERTED_PRONOUN_SUFFIX_REGEX.test(bareCurr)) return { hasLiaison: false };
+  if (/^l['’]un$/.test(bareCurr)) return { hasLiaison: false };
 
   // 3. Le mot suivant doit commencer phonétiquement par une voyelle ou un h muet
   if (!isFrenchLiaisonTarget(rawNext)) return { hasLiaison: false };
