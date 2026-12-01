@@ -40,3 +40,10 @@ Desktop.ini
 # VitePress cache & build
 docs/.vitepress/dist
 docs/.vitepress/cache
+
+# Microservice phonétique (Python / Praat)
+.venv-phonetics/
+.venv/
+__pycache__/
+*.py[cod]
+

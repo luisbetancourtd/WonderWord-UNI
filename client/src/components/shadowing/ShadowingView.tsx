@@ -1,46 +1,278 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Volume2, Mic, Play, Check, Activity, Sparkles, RotateCcw } from 'lucide-react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import {
+  Volume2,
+  Mic,
+  Play,
+  Check,
+  Activity,
+  Sparkles,
+  RotateCcw,
+  Square,
+  AlertCircle,
+  CheckCircle2,
+  Edit3,
+  RefreshCw,
+  Waves,
+} from 'lucide-react';
+import { apiFetch } from '../../lib/api';
 import {
   DEFAULT_GEMINI_VOICES,
   fetchNeuralTtsAudio,
   speakWithBrowserTts,
 } from '../../lib/tts';
+import {
+  startRecording,
+  maxRecordingMs,
+  seriesPath,
+  type RecordingHandle,
+  type PhoneticsAnalysis,
+  type ShadowingLanguage,
+} from '../../lib/phonetics';
 
 interface ShadowingTarget {
   word: string;
   ipa: string;
   sentence: string;
-  language: string;
+  language: ShadowingLanguage;
   bookTitle?: string;
 }
 
+interface LabHealth {
+  status: string;
+  praat?: boolean;
+  espeak?: boolean;
+  vosk?: boolean;
+  version?: string;
+}
+
+const SHADOWING_PRESETS: { id: string; label: string; target: ShadowingTarget }[] = [
+  {
+    id: 'petit-prince',
+    label: 'Le Petit Prince · /ʁ/',
+    target: {
+      word: 'croire',
+      ipa: '/kʁwaʁ/',
+      sentence:
+        "J'ai de sérieuses raisons de croire que la planète d'où venait le petit prince est l'astéroïde B 612.",
+      language: 'fr',
+      bookTitle: 'Le Petit Prince · Chap. IV',
+    },
+  },
+  {
+    id: 'baudelaire',
+    label: 'Baudelaire · Liaison /z/',
+    target: {
+      word: 'hommes',
+      ipa: '/le.z‿ɔm/',
+      sentence:
+        "Souvent, pour s'amuser, les hommes d'équipage prennent des albatros, vastes oiseaux des mers.",
+      language: 'fr',
+      bookTitle: "Les Fleurs du Mal · L'Albatros",
+    },
+  },
+  {
+    id: 'voyelles-y',
+    label: 'Voyelles /y/ & /ø/',
+    target: {
+      word: 'lune',
+      ipa: '/lyn/',
+      sentence: 'Tu veux voir la lune pure au-dessus des rues bleues.',
+      language: 'fr',
+      bookTitle: 'Atelier Articulatoire · Voyelles antérieures arrondies',
+    },
+  },
+  {
+    id: 'nasales',
+    label: 'Nasales /ɑ̃ ɔ̃ ɛ̃/',
+    target: {
+      word: 'vent',
+      ipa: '/vɑ̃/',
+      sentence: 'Un bon vin blanc dans le vent profond du matin.',
+      language: 'fr',
+      bookTitle: 'Atelier Articulatoire · Voyelles nasales',
+    },
+  },
+  {
+    id: 'deutsch',
+    label: 'Deutsch · /øː yː/',
+    target: {
+      word: 'schöne',
+      ipa: '/ˈʃøːnə/',
+      sentence: 'Ich möchte schöne Bücher über Musik und Literatur lesen.',
+      language: 'de',
+      bookTitle: 'Atelier Deutsch · Umlaute & Prosodie',
+    },
+  },
+];
+
+interface HvptPair {
+  id: string;
+  title: string;
+  language: ShadowingLanguage;
+  a: { word: string; ipa: string; hint: string };
+  b: { word: string; ipa: string; hint: string };
+  explanation: string;
+}
+
+const HVPT_PAIRS: HvptPair[] = [
+  {
+    id: 'tu-tout',
+    title: 'Contraste /y/ (u) vs /u/ (ou)',
+    language: 'fr',
+    a: { word: 'tu', ipa: '/ty/', hint: 'Voyelle antérieure fermée arrondie (F2 élevé)' },
+    b: { word: 'tout', ipa: '/tu/', hint: 'Voyelle postérieure fermée arrondie (F2 bas)' },
+    explanation:
+      'Pour [y] (« tu »), la langue est avancée comme pour [i] (F2 ≈ 1900 Hz) avec les lèvres projetées. Pour [u] (« tout »), la langue recule (F2 ≈ 800 Hz).',
+  },
+  {
+    id: 'rue-roue',
+    title: 'Contraste /y/ vs /u/ après /ʁ/',
+    language: 'fr',
+    a: { word: 'rue', ipa: '/ʁy/', hint: 'Antérieure arrondie [y]' },
+    b: { word: 'roue', ipa: '/ʁu/', hint: 'Postérieure arrondie [u]' },
+    explanation:
+      'Après la consonne uvulaire /ʁ/, maintenir la langue vers l’avant distingue « rue » /ʁy/ de « roue » /ʁu/.',
+  },
+  {
+    id: 'pu-pou',
+    title: 'Contraste /y/ vs /u/ après bilabiale',
+    language: 'fr',
+    a: { word: 'pu', ipa: '/py/', hint: 'Antérieure arrondie [y]' },
+    b: { word: 'pou', ipa: '/pu/', hint: 'Postérieure arrondie [u]' },
+    explanation:
+      'La différence acoustique repose sur le deuxième formant F2 : nettement plus aigu pour /py/ que pour /pu/.',
+  },
+  {
+    id: 'bon-banc',
+    title: 'Contraste nasal /ɔ̃/ vs /ɑ̃/',
+    language: 'fr',
+    a: { word: 'bon', ipa: '/bɔ̃/', hint: 'Voyelle nasale arrondie fermée [ɔ̃]' },
+    b: { word: 'banc', ipa: '/bɑ̃/', hint: 'Voyelle nasale ouverte [ɑ̃]' },
+    explanation:
+      '« bon » /bɔ̃/ demande des lèvres arrondies et une mâchoire plus fermée (F1 plus bas) que « banc » /bɑ̃/.',
+  },
+  {
+    id: 'fee-fait',
+    title: 'Contraste mi-fermé /e/ vs mi-ouvert /ɛ/',
+    language: 'fr',
+    a: { word: 'fée', ipa: '/fe/', hint: 'Mi-fermée [e] (F1 bas)' },
+    b: { word: 'fait', ipa: '/fɛ/', hint: 'Mi-ouverte [ɛ] (F1 plus haut)' },
+    explanation:
+      'L’ouverture de la mâchoire augmente la fréquence du premier formant F1 pour /ɛ/ (« fait ») par rapport à /e/ (« fée »).',
+  },
+  {
+    id: 'schoen-schon',
+    title: 'Deutsch · Contraste /øː/ vs /oː/',
+    language: 'de',
+    a: { word: 'schön', ipa: '/ʃøːn/', hint: 'Antérieure arrondie longue [øː]' },
+    b: { word: 'schon', ipa: '/ʃoːn/', hint: 'Postérieure arrondie longue [oː]' },
+    explanation:
+      'En allemand, « schön » /ʃøːn/ avance la langue (F2 élevé) avec les lèvres arrondies, contrairement à « schon » /ʃoːn/.',
+  },
+];
+
+// Prototypes vocaliques de référence pour le mini-trapèze F1/F2 (Hz)
+const VOWEL_CHART_ANCHORS: { ipa: string; f1: number; f2: number }[] = [
+  { ipa: 'i', f1: 290, f2: 2300 },
+  { ipa: 'y', f1: 300, f2: 1850 },
+  { ipa: 'u', f1: 310, f2: 820 },
+  { ipa: 'e', f1: 420, f2: 2100 },
+  { ipa: 'ø', f1: 430, f2: 1550 },
+  { ipa: 'o', f1: 440, f2: 900 },
+  { ipa: 'ɛ', f1: 580, f2: 1850 },
+  { ipa: 'ɔ', f1: 580, f2: 1050 },
+  { ipa: 'a', f1: 760, f2: 1350 },
+];
+
+function normalizeLang(lang?: string): ShadowingLanguage {
+  const low = (lang || 'fr').toLowerCase();
+  if (low === 'de' || low === 'en' || low === 'es' || low === 'ru') return low;
+  return 'fr';
+}
+
+function scoreColorClass(score: number): string {
+  if (score >= 78) return 'text-sauge';
+  if (score >= 55) return 'text-soleil-ink';
+  return 'text-terre-ink';
+}
+
+function scoreBadgeClass(score: number): string {
+  if (score >= 78) return 'bg-sauge-wash text-sauge border-sauge';
+  if (score >= 55) return 'bg-soleil-wash text-soleil-ink border-soleil';
+  return 'bg-terre-wash text-terre-ink border-terre';
+}
+
 export const ShadowingView: React.FC = () => {
-  const [isRecording, setIsRecording] = useState(false);
+  // Cible active
+  const [target, setTarget] = useState<ShadowingTarget>(SHADOWING_PRESETS[0].target);
+  const [isCustomFromExternal, setIsCustomFromExternal] = useState(false);
+  const [showCustomEditor, setShowCustomEditor] = useState(false);
+  const [draftSentence, setDraftSentence] = useState('');
+  const [draftWord, setDraftWord] = useState('');
+  const [draftIpa, setDraftIpa] = useState('');
+  const [draftLang, setDraftLang] = useState<ShadowingLanguage>('fr');
+
+  // État du laboratoire Praat
+  const [labHealth, setLabHealth] = useState<LabHealth | null>(null);
+
+  // Audio Natif HD (Gemini)
   const [selectedTempo, setSelectedTempo] = useState<'0.75x' | '1.0x' | '1.25x'>('1.0x');
   const [selectedVoice, setSelectedVoice] = useState<string>('Kore');
   const [isNativeLoading, setIsNativeLoading] = useState(false);
   const [nativeProvider, setNativeProvider] = useState<'gemini' | 'browser' | null>(null);
-  const [nativeDurationSec, setNativeDurationSec] = useState<number>(2.8);
-  const [hvptFeedback, setHvptFeedback] = useState<string | null>(null);
-  const [customTarget, setCustomTarget] = useState<ShadowingTarget | null>(null);
-  const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
-  const [recordedDurationSec, setRecordedDurationSec] = useState<number>(3.1);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const recordStartRef = useRef<number>(0);
+  const [nativeDurationSec, setNativeDurationSec] = useState<number | null>(null);
   const nativeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const referenceWavRef = useRef<{ key: string; blob: Blob } | null>(null);
 
+  // Capture Micro 16 kHz & Analyse Praat
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingElapsedSec, setRecordingElapsedSec] = useState(0);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [analysis, setAnalysis] = useState<PhoneticsAnalysis | null>(null);
+  const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
+  const [recordedDurationSec, setRecordedDurationSec] = useState<number | null>(null);
+  const [chartMetric, setChartMetric] = useState<'f0' | 'intensity'>('f0');
+
+  const recordingHandleRef = useRef<RecordingHandle | null>(null);
+  const recordingTimerRef = useRef<number | null>(null);
+  const recordingAutoStopRef = useRef<number | null>(null);
+
+  // Gymnase HVPT 2AFC interactif
+  const [hvptIndex, setHvptIndex] = useState(0);
+  const [hvptSecret, setHvptSecret] = useState<'a' | 'b'>(() =>
+    Math.random() < 0.5 ? 'a' : 'b'
+  );
+  const [hvptChoice, setHvptChoice] = useState<'a' | 'b' | null>(null);
+  const [hvptScore, setHvptScore] = useState({ correct: 0, total: 0 });
+
+  const currentHvptPair = HVPT_PAIRS[hvptIndex % HVPT_PAIRS.length];
+
+  // Charger une cible envoyée depuis l'Atelier de Lecture ou le Paquet FSRS + vérifier santé Praat
   useEffect(() => {
     try {
       const saved = localStorage.getItem('wonderword_shadowing_target');
       if (saved) {
-        const parsed = JSON.parse(saved) as ShadowingTarget;
-        if (parsed && parsed.word) {
-          setCustomTarget(parsed);
+        const parsed = JSON.parse(saved) as Partial<ShadowingTarget>;
+        if (parsed && parsed.sentence) {
+          setTarget({
+            word: parsed.word || '',
+            ipa: parsed.ipa || '',
+            sentence: parsed.sentence,
+            language: normalizeLang(parsed.language),
+            bookTitle: parsed.bookTitle || 'Atelier de Lecture',
+          });
+          setIsCustomFromExternal(true);
         }
       }
     } catch {
       // ignore
     }
+
+    apiFetch<LabHealth>('/phonetics/health')
+      .then((h) => setLabHealth(h))
+      .catch(() => setLabHealth({ status: 'unavailable', praat: false }));
+
     return () => {
       if (nativeAudioRef.current) {
         nativeAudioRef.current.pause();
@@ -49,13 +281,47 @@ export const ShadowingView: React.FC = () => {
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
+      if (recordingTimerRef.current) window.clearInterval(recordingTimerRef.current);
+      if (recordingAutoStopRef.current) window.clearTimeout(recordingAutoStopRef.current);
+      recordingHandleRef.current?.cancel();
     };
   }, []);
 
   const tempoToNumber = (t: '0.75x' | '1.0x' | '1.25x') =>
     t === '0.75x' ? 0.75 : t === '1.25x' ? 1.25 : 1.0;
 
-  const playNativeHighQuality = async (text: string, langCode = 'fr') => {
+  const selectPreset = (presetTarget: ShadowingTarget) => {
+    localStorage.removeItem('wonderword_shadowing_target');
+    setTarget(presetTarget);
+    setIsCustomFromExternal(false);
+    setAnalysis(null);
+    setAnalysisError(null);
+    setNativeDurationSec(null);
+    setRecordedDurationSec(null);
+  };
+
+  const applyCustomTarget = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draftSentence.trim()) return;
+    setTarget({
+      sentence: draftSentence.trim(),
+      word: draftWord.trim(),
+      ipa: draftIpa.trim(),
+      language: draftLang,
+      bookTitle: 'Phrase personnalisée · Studio',
+    });
+    setIsCustomFromExternal(true);
+    setShowCustomEditor(false);
+    setAnalysis(null);
+    setAnalysisError(null);
+    setNativeDurationSec(null);
+  };
+
+  const playNativeHighQuality = async (
+    text: string,
+    langCode: ShadowingLanguage = target.language,
+    saveAsReference = true
+  ) => {
     if (isNativeLoading) return;
     if (nativeAudioRef.current) {
       nativeAudioRef.current.pause();
@@ -76,10 +342,16 @@ export const ShadowingView: React.FC = () => {
     setIsNativeLoading(false);
 
     if (neural) {
+      if (saveAsReference) {
+        referenceWavRef.current = {
+          key: `${langCode}:${text.trim()}`,
+          blob: neural.blob,
+        };
+      }
       const audio = new Audio(neural.audioUrl);
       audio.playbackRate = rate;
       audio.onloadedmetadata = () => {
-        if (audio.duration && Number.isFinite(audio.duration)) {
+        if (audio.duration && Number.isFinite(audio.duration) && saveAsReference) {
           setNativeDurationSec(Math.round((audio.duration / rate) * 10) / 10);
         }
       };
@@ -89,99 +361,215 @@ export const ShadowingView: React.FC = () => {
       return;
     }
 
-    // Fallback gracieux vers la meilleure voix navigateur
     setNativeProvider('browser');
     speakWithBrowserTts(text, langCode, rate);
   };
 
-  const resetToDefaultTarget = () => {
-    localStorage.removeItem('wonderword_shadowing_target');
-    setCustomTarget(null);
+  const stopAndAnalyzeRecording = async () => {
+    if (recordingTimerRef.current) {
+      window.clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    if (recordingAutoStopRef.current) {
+      window.clearTimeout(recordingAutoStopRef.current);
+      recordingAutoStopRef.current = null;
+    }
+
+    const handle = recordingHandleRef.current;
+    recordingHandleRef.current = null;
+    setIsRecording(false);
+
+    if (!handle) return;
+
+    try {
+      setIsAnalyzing(true);
+      setAnalysisError(null);
+
+      const recorded = await handle.stop();
+      if (recordedAudioUrl) {
+        URL.revokeObjectURL(recordedAudioUrl);
+      }
+      setRecordedAudioUrl(recorded.playbackUrl);
+      setRecordedDurationSec(Math.round(recorded.duration * 10) / 10);
+
+      const form = new FormData();
+      form.append('audio', recorded.wav, 'recording.wav');
+      form.append('target_text', target.sentence);
+      form.append('target_word', target.word);
+      form.append('target_ipa', target.ipa);
+      form.append('language', target.language);
+
+      // Si on dispose déjà du WAV Gemini HD pour cette phrase et que le total reste < 900 Ko,
+      // l'envoyer comme référence audio réelle pour le DTW Praat (sinon espeak-ng prend le relais serveur).
+      const expectedRefKey = `${target.language}:${target.sentence.trim()}`;
+      if (
+        referenceWavRef.current &&
+        referenceWavRef.current.key === expectedRefKey &&
+        recorded.wav.size + referenceWavRef.current.blob.size <= 900_000
+      ) {
+        form.append('reference_audio', referenceWavRef.current.blob, 'reference-gemini.wav');
+      }
+
+      const result = await apiFetch<PhoneticsAnalysis>('/phonetics/analyze', {
+        method: 'POST',
+        body: form,
+      });
+
+      setAnalysis(result);
+      if (result.reference?.duration) {
+        setNativeDurationSec(Math.round(result.reference.duration * 10) / 10);
+      }
+      if (result.duration) {
+        setRecordedDurationSec(Math.round(result.duration * 10) / 10);
+      }
+      setLabHealth((prev) => ({ ...(prev || {}), status: 'ok', praat: true }));
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Impossible d'analyser votre enregistrement pour le moment.";
+      setAnalysisError(msg);
+    } finally {
+      setIsAnalyzing(false);
+    }
   };
 
   const toggleRecording = async () => {
+    if (isAnalyzing) return;
+
     if (isRecording) {
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-        mediaRecorderRef.current.stop();
-      }
-      setIsRecording(false);
+      await stopAndAnalyzeRecording();
       return;
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      const chunks: BlobPart[] = [];
-      recordStartRef.current = Date.now();
+      setAnalysisError(null);
+      if (nativeAudioRef.current) {
+        nativeAudioRef.current.pause();
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
 
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
-      };
-
-      recorder.onstop = () => {
-        const elapsed = Math.max(
-          0.8,
-          Math.round(((Date.now() - recordStartRef.current) / 1000) * 10) / 10
-        );
-        setRecordedDurationSec(elapsed);
-        const blob = new Blob(chunks, { type: 'audio/webm' });
-        const url = URL.createObjectURL(blob);
-        setRecordedAudioUrl(url);
-        stream.getTracks().forEach((t) => t.stop());
-      };
-
-      mediaRecorderRef.current = recorder;
-      recorder.start();
+      const handle = await startRecording();
+      recordingHandleRef.current = handle;
       setIsRecording(true);
-    } catch {
-      setIsRecording(!isRecording);
+      setRecordingElapsedSec(0);
+
+      const started = Date.now();
+      recordingTimerRef.current = window.setInterval(() => {
+        setRecordingElapsedSec(Math.round(((Date.now() - started) / 1000) * 10) / 10);
+      }, 100);
+
+      recordingAutoStopRef.current = window.setTimeout(() => {
+        void stopAndAnalyzeRecording();
+      }, maxRecordingMs());
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Impossible d'accéder au microphone. Vérifiez les permissions du navigateur.";
+      setAnalysisError(msg);
+      setIsRecording(false);
     }
   };
 
   const handlePlayUserRecording = () => {
-    if (recordedAudioUrl) {
-      const audio = new Audio(recordedAudioUrl);
-      audio.play().catch(() => {});
-    } else {
-      playNativeHighQuality(
-        customTarget
-          ? customTarget.sentence
-          : "J'ai de sérieuses raisons de croire que la planète d'où venait le petit prince est l'astéroïde B 612.",
-        customTarget?.language || 'fr'
-      );
-    }
+    if (!recordedAudioUrl) return;
+    const audio = new Audio(recordedAudioUrl);
+    audio.play().catch(() => {});
   };
 
-  const handleHvptChoice = (choice: 'tu' | 'tout') => {
-    if (choice === 'tu') {
-      setHvptFeedback(
-        'Exact ! Vous avez correctement discriminé la voyelle antérieure fermée arrondie [y] (/ty/), caractérisée par un formant F2 élevé par rapport à [u].'
-      );
-    } else {
-      setHvptFeedback(
-        'Attention : le locuteur natif a prononcé la voyelle antérieure arrondie [y] (lèvres projetées et langue avancée), et non la voyelle postérieure [u].'
-      );
-    }
+  // Courbes SVG réelles issues de Praat (F0 Hz ou Intensité dB)
+  const chartData = useMemo(() => {
+    if (!analysis) return null;
+    const learnerSeries =
+      chartMetric === 'f0' ? analysis.tracks.f0 : analysis.tracks.intensity;
+    const refSeries =
+      analysis.reference.track &&
+      (chartMetric === 'f0'
+        ? analysis.reference.track.f0
+        : analysis.reference.track.intensity);
+
+    const validValues = [
+      ...learnerSeries.filter((v) => Number.isFinite(v) && v > 0),
+      ...(refSeries ? refSeries.filter((v) => Number.isFinite(v) && v > 0) : []),
+    ];
+
+    const min = validValues.length > 0 ? Math.min(...validValues) : 0;
+    const max = validValues.length > 0 ? Math.max(...validValues) : 100;
+    const pad = Math.max(5, (max - min) * 0.12);
+    const domain: [number, number] = [Math.max(0, min - pad), max + pad];
+
+    const learnerPath = seriesPath(learnerSeries, 800, 120, { domain, top: 10, bottom: 10 });
+    const refPath = refSeries
+      ? seriesPath(refSeries, 800, 120, { domain, top: 10, bottom: 10 })
+      : '';
+
+    return { learnerPath, refPath, domain };
+  }, [analysis, chartMetric]);
+
+  // HVPT 2AFC handlers
+  const handleHvptAnswer = (choice: 'a' | 'b') => {
+    if (hvptChoice !== null) return;
+    setHvptChoice(choice);
+    const isCorrect = choice === hvptSecret;
+    setHvptScore((prev) => ({
+      correct: prev.correct + (isCorrect ? 1 : 0),
+      total: prev.total + 1,
+    }));
+  };
+
+  const handleNextHvptTrial = () => {
+    setHvptIndex((prev) => (prev + 1) % HVPT_PAIRS.length);
+    setHvptSecret(Math.random() < 0.5 ? 'a' : 'b');
+    setHvptChoice(null);
+  };
+
+  // Conversion F1/F2 en coordonnées SVG pour le Trapèze Vocalique (F2 inversé en X, F1 en Y)
+  const mapVowelPoint = (f1: number, f2: number) => {
+    const x = ((2550 - Math.max(600, Math.min(2550, f2))) / (2550 - 600)) * 220 + 20;
+    const y = ((Math.max(220, Math.min(920, f1)) - 220) / (920 - 220)) * 125 + 16;
+    return { x, y };
   };
 
   return (
-    <div className="max-w-[1240px] mx-auto w-full px-12 py-12 space-y-10">
-      {/* En-tête */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 pb-4 border-b border-rule">
+    <div className="max-w-[1240px] mx-auto w-full px-8 md:px-12 py-10 space-y-9">
+      {/* ======================================================================
+          EN-TÊTE : STUDIO PHONÉTIQUE PRAAT / PARSELMOUTH + VOIX HD GEMINI
+         ====================================================================== */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-5 border-b border-rule">
         <div>
-          <div className="flex items-center gap-2 mb-2">
-            <span className="w-2 h-2 rounded-full bg-terre" />
+          <div className="flex items-center gap-2.5 mb-2 flex-wrap">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                labHealth?.praat ? 'bg-sauge' : 'bg-terre'
+              }`}
+            />
             <p className="text-[9.5px] uppercase tracking-[0.24em] font-bold text-terre-ink m-0">
-              Sanctuaire Auditif &amp; Articulatoire · Voix HD Gemini
+              Laboratoire Acoustique Praat / Parselmouth · Voix HD Gemini
             </p>
+            <span
+              className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border ${
+                labHealth?.praat
+                  ? 'bg-sauge-wash text-sauge border-sauge'
+                  : 'bg-paper-warm text-ink-3 border-rule'
+              }`}
+            >
+              {labHealth?.praat
+                ? `Praat actif${labHealth.espeak ? ' · DTW + espeak-ng' : ''}`
+                : labHealth === null
+                ? 'Vérification labo…'
+                : 'Labo en attente'}
+            </span>
           </div>
-          <h1 className="font-serif text-[42px] font-normal leading-tight text-ink m-0">
+          <h1 className="font-serif text-[38px] md:text-[42px] font-normal leading-tight text-ink m-0">
             Phonétique &amp; Shadowing
           </h1>
         </div>
 
         {/* Sélecteur de voix HD et de tempo */}
-        <div className="flex items-center gap-3 flex-wrap self-start sm:self-auto">
+        <div className="flex items-center gap-3 flex-wrap self-start lg:self-auto">
           <select
             value={selectedVoice}
             onChange={(e) => setSelectedVoice(e.target.value)}
@@ -195,7 +583,7 @@ export const ShadowingView: React.FC = () => {
             ))}
           </select>
 
-          <div className="flex items-center gap-1 bg-black/5 p-1 rounded-full text-xs font-bold border border-rule-soft">
+          <div className="flex items-center gap-1 bg-black/[0.05] p-1 rounded-full text-xs font-bold border border-rule-soft">
             <span className="text-ink-3 px-2 text-[10.5px] uppercase tracking-wider">Tempo</span>
             {(['0.75x', '1.0x', '1.25x'] as const).map((tempo) => (
               <button
@@ -220,44 +608,144 @@ export const ShadowingView: React.FC = () => {
         </div>
       </div>
 
-      {/* HERO CARD DE SHADOWING */}
-      <div className="bg-paper rounded-3xl p-10 border border-rule shadow-md relative overflow-hidden space-y-8">
-        {/* Halo décoratif */}
-        <div
-          aria-hidden="true"
-          className="absolute -right-8 -top-8 w-80 h-64 rounded-full bg-sauge-wash pointer-events-none filter blur-2xl opacity-60"
-        />
+      {/* BARRE DE PRESETS PHONÉTIQUES + ÉDITEUR DE PHRASE LIBRE */}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[10px] uppercase tracking-wider font-extrabold text-ink-3 mr-1">
+            Corpus d’entraînement :
+          </span>
+          {SHADOWING_PRESETS.map((preset) => {
+            const isSelected = target.sentence === preset.target.sentence;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => selectPreset(preset.target)}
+                className={`text-[11px] font-bold px-3 py-1 rounded-full border transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'bg-sauge text-white border-sauge shadow-sm'
+                    : 'bg-paper text-ink-2 border-rule hover:border-sauge hover:text-sauge'
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
 
+        <button
+          type="button"
+          onClick={() => {
+            setDraftSentence(target.sentence);
+            setDraftWord(target.word);
+            setDraftIpa(target.ipa);
+            setDraftLang(target.language);
+            setShowCustomEditor((prev) => !prev);
+          }}
+          className="inline-flex items-center gap-1.5 text-[11px] font-bold px-3.5 py-1.5 rounded-full bg-paper-warm border border-rule text-ink-2 hover:text-prune hover:border-prune transition-colors cursor-pointer"
+        >
+          <Edit3 size={12} />
+          <span>{showCustomEditor ? 'Fermer l’éditeur' : 'Phrase libre'}</span>
+        </button>
+      </div>
+
+      {showCustomEditor && (
+        <form
+          onSubmit={applyCustomTarget}
+          className="bg-paper border border-prune rounded-2xl p-5 shadow-sm space-y-3 animate-in fade-in"
+        >
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <div className="md:col-span-3">
+              <label className="block text-[10px] uppercase tracking-wider font-bold text-ink-3 mb-1">
+                Phrase à pratiquer *
+              </label>
+              <input
+                type="text"
+                required
+                value={draftSentence}
+                onChange={(e) => setDraftSentence(e.target.value)}
+                placeholder="Saisissez une phrase en français, allemand, anglais…"
+                className="w-full bg-paper-warm border border-rule rounded-xl px-3.5 py-2 text-sm text-ink outline-none focus:border-prune"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] uppercase tracking-wider font-bold text-ink-3 mb-1">
+                Langue
+              </label>
+              <select
+                value={draftLang}
+                onChange={(e) => setDraftLang(e.target.value as ShadowingLanguage)}
+                className="w-full bg-paper-warm border border-rule rounded-xl px-3 py-2 text-sm font-semibold text-ink outline-none cursor-pointer"
+              >
+                <option value="fr">Français</option>
+                <option value="de">Deutsch</option>
+                <option value="en">English</option>
+                <option value="es">Español</option>
+                <option value="ru">Русский</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input
+              type="text"
+              value={draftWord}
+              onChange={(e) => setDraftWord(e.target.value)}
+              placeholder="Mot focal (optionnel, ex. croire)"
+              className="bg-paper-warm border border-rule rounded-xl px-3.5 py-2 text-xs text-ink outline-none focus:border-prune"
+            />
+            <input
+              type="text"
+              value={draftIpa}
+              onChange={(e) => setDraftIpa(e.target.value)}
+              placeholder="Cible API (optionnel, ex. /kʁwaʁ/)"
+              className="bg-paper-warm border border-rule rounded-xl px-3.5 py-2 text-xs font-ipa text-sauge outline-none focus:border-prune"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCustomEditor(false)}
+              className="px-4 py-1.5 rounded-full border border-rule text-xs font-semibold text-ink-2 cursor-pointer"
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-1.5 rounded-full bg-prune hover:bg-prune-2 text-white text-xs font-bold cursor-pointer"
+            >
+              Appliquer cette phrase
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* ======================================================================
+          HERO CARD DE SHADOWING : PHRASE + ENREGISTREMENT + COURBE PRAAT RÉELLE
+         ====================================================================== */}
+      <div className="bg-paper rounded-3xl p-8 md:p-10 border border-rule shadow-md relative overflow-hidden space-y-7">
         {/* Détail d'extrait */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3 flex-wrap">
-            <span className="text-[10px] uppercase tracking-widest font-extrabold text-sauge bg-sauge-wash border border-sauge/25 rounded-full px-3 py-1">
-              {customTarget
-                ? `${customTarget.language.toUpperCase()} · Mot cible : « ${customTarget.word} »`
-                : 'Français · B1'}
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="text-[10px] uppercase tracking-widest font-extrabold text-sauge bg-sauge-wash border border-sauge rounded-full px-3 py-1">
+              {target.language.toUpperCase()}
+              {target.word ? ` · Focus : « ${target.word} »` : ''}
             </span>
             <span className="text-[10px] uppercase tracking-wider font-extrabold text-prune bg-prune-wash rounded-full px-2.5 py-1">
               {nativeProvider === 'browser'
                 ? 'Voix Navigateur (Secours)'
                 : `Voix Studio HD · ${selectedVoice}`}
             </span>
-            <span className="text-[13px] text-ink-2">
-              {customTarget ? (
-                <>
-                  Extrait de <em>« {customTarget.bookTitle || 'Atelier de Lecture'} »</em> ·
-                  Sélectionné dans le Lecteur
-                </>
-              ) : (
-                <>
-                  Extrait de <em>« Le Petit Prince »</em> · Chap. IV (Page 34)
-                </>
-              )}
-            </span>
+            {target.bookTitle && (
+              <span className="text-[12.5px] text-ink-2">
+                <em>{target.bookTitle}</em>
+              </span>
+            )}
           </div>
-          {customTarget && (
+
+          {isCustomFromExternal && (
             <button
               type="button"
-              onClick={resetToDefaultTarget}
+              onClick={() => selectPreset(SHADOWING_PRESETS[0].target)}
               className="inline-flex items-center gap-1.5 text-[11px] font-bold text-ink-3 hover:text-ink px-3 py-1 rounded-full border border-rule bg-paper-warm transition-colors cursor-pointer"
             >
               <RotateCcw size={12} /> Restaurer la phrase canonique
@@ -265,378 +753,633 @@ export const ShadowingView: React.FC = () => {
           )}
         </div>
 
-        {/* Phrase Cible avec Ruby Phonétique */}
-        <div className="text-center py-4">
-          {customTarget ? (
-            <>
-              <h2 className="font-serif text-[30px] md:text-[34px] leading-[2.0] text-ink font-normal m-0 mb-3">
-                {customTarget.sentence.split(/\s+/).map((tok, idx) => {
-                  const cleanTok = tok.replace(/[.,;!?«»"()—–]/g, '');
-                  const isTarget = cleanTok.toLowerCase() === customTarget.word.toLowerCase();
-                  return (
-                    <React.Fragment key={idx}>
-                      {isTarget ? (
-                        <ruby className="px-1.5 bg-soleil-wash rounded-md">
-                          {tok}
-                          <rt className="font-ipa text-terre-ink font-bold underline">
-                            {customTarget.ipa}
-                          </rt>
-                        </ruby>
-                      ) : (
-                        <span>{tok}</span>
-                      )}{' '}
-                    </React.Fragment>
-                  );
-                })}
-              </h2>
-              <p className="text-[14px] text-ink-2 italic m-0">
-                Focus phonétique sélectionné dans l’Atelier : <strong>{customTarget.word}</strong>{' '}
-                <span className="font-ipa text-sauge font-bold">{customTarget.ipa}</span>
-              </p>
-            </>
-          ) : (
-            <>
-              <h2 className="font-serif text-[34px] md:text-[38px] leading-[2.1] text-ink font-normal m-0 mb-3">
-                <ruby className="px-1">
-                  J’ai<rt className="font-ipa text-sauge font-bold">ʒe</rt>
-                </ruby>{' '}
-                <ruby className="px-1">
-                  de<rt className="font-ipa text-ink-3">də</rt>
-                </ruby>{' '}
-                <ruby className="px-1">
-                  sérieuses<rt className="font-ipa text-ink-3">seʁjøz</rt>
-                </ruby>{' '}
-                <ruby className="px-1">
-                  raisons<rt className="font-ipa text-ink-3">ʁɛzɔ̃</rt>
-                </ruby>{' '}
-                <ruby className="px-1">
-                  de<rt className="font-ipa text-ink-3">də</rt>
-                </ruby>{' '}
-                <ruby className="px-1">
-                  croire<rt className="font-ipa text-terre-ink font-bold underline">kʁwaʁ</rt>
-                </ruby>{' '}
-                <ruby className="px-1">
-                  que<rt className="font-ipa text-ink-3">kə</rt>
-                </ruby>{' '}
-                <ruby className="px-1">
-                  la<rt className="font-ipa text-ink-3">la</rt>
-                </ruby>{' '}
-                <ruby className="px-1">
-                  planète<rt className="font-ipa text-ink-3">planɛt</rt>
-                </ruby>
-                …
-              </h2>
-              <p className="text-[15px] text-ink-2 italic m-0">
-                « J’ai de sérieuses raisons de croire que la planète d’où venait le petit prince
-                est l’astéroïde B 612… »
-              </p>
-            </>
+        {/* Phrase Cible avec Ruby Phonétique sur le mot focal */}
+        <div className="text-center py-2 space-y-2.5">
+          <h2 className="font-serif text-[28px] md:text-[34px] leading-[1.95] text-ink font-normal m-0">
+            {target.sentence.split(/\s+/).map((tok, idx) => {
+              const cleanTok = tok.replace(/[.,;!?«»"()—–]/g, '');
+              const isTarget =
+                Boolean(target.word) &&
+                cleanTok.toLowerCase() === target.word.toLowerCase();
+              return (
+                <React.Fragment key={idx}>
+                  {isTarget ? (
+                    <ruby className="px-1.5 bg-soleil-wash rounded-md">
+                      {tok}
+                      {target.ipa && (
+                        <rt className="font-ipa text-terre-ink font-bold underline">
+                          {target.ipa}
+                        </rt>
+                      )}
+                    </ruby>
+                  ) : (
+                    <span>{tok}</span>
+                  )}{' '}
+                </React.Fragment>
+              );
+            })}
+          </h2>
+          {target.word && target.ipa && (
+            <p className="text-[13.5px] text-ink-2 italic m-0">
+              Cible articulatoire : <strong className="text-ink">{target.word}</strong>{' '}
+              <span className="font-ipa text-sauge font-bold">{target.ipa}</span>
+            </p>
           )}
         </div>
 
-        {/* COURBE MÉLODIQUE & PROSODIE (DTW) */}
-        <div className="bg-gradient-to-b from-paper-warm to-paper border border-rule rounded-2xl p-6 shadow-inner">
-          <div className="flex justify-between items-center mb-4">
-            <div className="flex items-center gap-2">
-              <span className="w-6 h-6 rounded-full bg-sauge-wash flex items-center justify-center text-sauge">
-                <Activity size={14} />
-              </span>
-              <span className="text-[11px] font-extrabold uppercase tracking-widest text-sauge">
-                Courbe Mélodique &amp; Prosodie (DTW)
-              </span>
-            </div>
-            <div className="flex gap-4 text-xs font-semibold text-ink-2">
-              <span>
-                Locuteur Natif :{' '}
-                <strong className="text-sauge">{nativeDurationSec.toFixed(1)}s</strong>
-              </span>
-              <span>
-                Votre Enregistrement :{' '}
-                <strong className="text-terre">{recordedDurationSec.toFixed(1)}s</strong>
-              </span>
-            </div>
-          </div>
-
-          {/* Graphique SVG des Ondes */}
-          <div className="w-full overflow-hidden">
-            <svg viewBox="0 0 800 120" className="w-full h-28 block overflow-visible">
-              <defs>
-                <linearGradient id="nativeGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--sauge)" stopOpacity="0.25" />
-                  <stop offset="100%" stopColor="var(--sauge)" stopOpacity="0.0" />
-                </linearGradient>
-              </defs>
-
-              <line
-                x1="0"
-                y1="60"
-                x2="800"
-                y2="60"
-                stroke="rgba(36,29,36,0.08)"
-                strokeDasharray="4 4"
-              />
-
-              {/* Aire Natif */}
-              <path
-                d="M 20 60 Q 70 20 120 60 T 220 60 T 320 15 T 420 60 T 520 25 T 620 60 T 720 30 T 780 60 L 780 60 L 20 60 Z"
-                fill="url(#nativeGrad)"
-              />
-
-              {/* Ligne Natif */}
-              <path
-                d="M 20 60 Q 70 20 120 60 T 220 60 T 320 15 T 420 60 T 520 25 T 620 60 T 720 30 T 780 60"
-                fill="none"
-                stroke="var(--sauge)"
-                strokeWidth="3.5"
-                strokeLinecap="round"
-              />
-
-              {/* Ligne Enregistrement Utilisateur */}
-              <path
-                d="M 20 60 Q 75 25 130 60 T 235 60 T 340 30 T 450 60 T 560 20 T 670 60 T 750 35 T 790 60"
-                fill="none"
-                stroke="var(--terre)"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeDasharray="6 3"
-              />
-
-              {/* Encadré d'alerte */}
-              <rect
-                x="420"
-                y="8"
-                width="350"
-                height="104"
-                rx="10"
-                fill="rgba(196,99,47,0.08)"
-                stroke="rgba(196,99,47,0.3)"
-                strokeDasharray="4 4"
-              />
-              <text
-                x="595"
-                y="105"
-                textAnchor="middle"
-                fontSize="10.5"
-                fontFamily="'Hanken Grotesk',sans-serif"
-                fontWeight="800"
-                fill="var(--terre-ink)"
-              >
-                ▲ SEGMENT OÙ LE DÉBIT A RALENTI (+22%)
-              </text>
-            </svg>
-          </div>
-
-          <div className="flex justify-center gap-7 mt-3 text-xs font-semibold">
-            <span className="flex items-center gap-2">
-              <span className="w-3.5 h-1 bg-sauge rounded-full" /> Locuteur Natif (HD)
-            </span>
-            <span className="flex items-center gap-2">
-              <span className="w-3.5 h-1 bg-terre rounded-full border-t border-dashed" /> Votre
-              Essai Enregistré
-            </span>
-          </div>
-        </div>
-
-        {/* BOUTONS D'ACTION */}
-        <div className="flex justify-center items-center gap-5 pt-2 flex-wrap">
+        {/* BOUTONS D'ACTION PRINCIPAUX */}
+        <div className="flex justify-center items-center gap-4 flex-wrap">
           <button
             type="button"
-            disabled={isNativeLoading}
-            onClick={() =>
-              playNativeHighQuality(
-                customTarget
-                  ? customTarget.sentence
-                  : "J'ai de sérieuses raisons de croire que la planète d'où venait le petit prince est l'astéroïde B 612.",
-                customTarget?.language || 'fr'
-              )
-            }
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-paper border border-rule text-xs font-bold text-ink hover:bg-paper-warm transition-all shadow-sm cursor-pointer disabled:opacity-60"
+            disabled={isNativeLoading || isRecording}
+            onClick={() => playNativeHighQuality(target.sentence, target.language, true)}
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-paper-warm border border-rule text-xs font-bold text-ink hover:border-sauge transition-all shadow-sm cursor-pointer disabled:opacity-60"
           >
             {isNativeLoading ? (
               <span className="w-4 h-4 border-2 border-sauge border-t-transparent rounded-full animate-spin" />
             ) : (
               <Volume2 size={16} className="text-sauge" />
             )}
-            <span>{isNativeLoading ? 'Synthèse HD…' : 'Écouter le Natif (HD)'}</span>
+            <span>{isNativeLoading ? 'Synthèse HD…' : '1. Écouter le Natif (HD)'}</span>
           </button>
 
           <button
             type="button"
+            disabled={isAnalyzing}
             onClick={toggleRecording}
-            className={`inline-flex items-center gap-2.5 px-9 py-3.5 rounded-full text-white text-xs font-extrabold uppercase tracking-widest transition-all shadow-lg cursor-pointer ${
+            className={`inline-flex items-center gap-2.5 px-8 py-3.5 rounded-full text-white text-xs font-extrabold uppercase tracking-widest transition-all shadow-lg cursor-pointer disabled:opacity-70 ${
               isRecording
-                ? 'bg-terre animate-pulse shadow-terre/40 scale-105'
-                : 'bg-prune hover:bg-prune-2 shadow-prune/30 hover:-translate-y-0.5'
+                ? 'bg-terre animate-pulse scale-105'
+                : 'bg-prune hover:bg-prune-2 hover:-translate-y-0.5'
             }`}
           >
-            <Mic size={18} />
-            <span>{isRecording ? 'Arrêter l’enregistrement' : 'Enregistrer votre voix'}</span>
+            {isAnalyzing ? (
+              <>
+                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                <span>Analyse Praat / DTW…</span>
+              </>
+            ) : isRecording ? (
+              <>
+                <Square size={15} />
+                <span>Arrêter ({recordingElapsedSec.toFixed(1)}s)</span>
+              </>
+            ) : (
+              <>
+                <Mic size={17} />
+                <span>2. Enregistrer &amp; Analyser</span>
+              </>
+            )}
           </button>
 
           <button
             type="button"
+            disabled={!recordedAudioUrl || isRecording}
             onClick={handlePlayUserRecording}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-paper border border-rule text-xs font-bold text-ink hover:bg-paper-warm transition-all shadow-sm cursor-pointer"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-paper-warm border border-rule text-xs font-bold text-ink hover:border-terre transition-all shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            <Play size={16} className="text-terre" />
-            <span>Écouter votre voix</span>
+            <Play size={15} className="text-terre" />
+            <span>Réécouter ma voix</span>
           </button>
         </div>
-      </div>
 
-      {/* DIAGNOSTIC ARTICULATOIRE EN 3 AXES */}
-      <div className="space-y-4">
-        <div className="flex items-center gap-3.5">
-          <span className="text-[10px] uppercase tracking-[0.22em] font-extrabold text-ink-3">
-            Diagnostic Articulatoire en 3 Axes
-          </span>
-          <span className="flex-1 h-px bg-rule" />
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {/* AXE 1: RECONNAISSANCE LEXICALE */}
-          <div className="bg-paper rounded-2xl p-6 border border-rule shadow-sm border-l-4 border-l-sauge flex flex-col justify-between">
+        {analysisError && (
+          <div className="bg-terre-wash border border-terre rounded-2xl p-4 flex items-start gap-3 text-xs text-terre-ink">
+            <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
             <div>
-              <div className="flex justify-between items-center mb-3">
-                <span className="text-[10px] uppercase tracking-wider font-extrabold text-sauge">
-                  1. Reconnaissance Lexicale
-                </span>
-                <span className="text-[11px] bg-sauge-wash text-sauge px-2.5 py-0.5 rounded-full font-bold flex items-center gap-1">
-                  <Check size={12} /> Phrase Complète
-                </span>
-              </div>
-              <p className="font-serif text-[16px] text-ink mb-1.5 font-normal">
-                « {customTarget ? customTarget.sentence.slice(0, 48) : 'J’ai de sérieuses raisons'}… »
-              </p>
-              <p className="text-[12.5px] text-ink-2 leading-relaxed">
-                Le moteur acoustique a détecté 100 % des unités lexicales canoniques sans omission
-                ni substitution.
-              </p>
-            </div>
-            <div className="mt-4 pt-3 border-t border-rule-soft text-[11.5px] text-sauge font-bold">
-              Seuil lexical P1 validé avec succès.
+              <strong className="block mb-0.5">Analyse acoustique interrompue</strong>
+              <span>{analysisError}</span>
             </div>
           </div>
+        )}
 
-          {/* AXE 2: TIMBRE & ARTICULATION */}
-          <div className="bg-paper rounded-2xl p-6 border border-rule shadow-sm border-l-4 border-l-soleil flex flex-col justify-between">
-            <div>
-              <div className="flex justify-between items-center mb-3">
-                <span className="text-[10px] uppercase tracking-wider font-extrabold text-soleil-ink">
-                  2. Timbre &amp; Articulation
-                </span>
-                <span className="text-[11px] bg-soleil-wash text-soleil-ink px-2.5 py-0.5 rounded-full font-bold">
-                  Focus {customTarget ? customTarget.ipa : 'sur /ʁ/'}
-                </span>
-              </div>
-              <p className="font-ipa text-[15px] text-ink mb-1.5 font-normal">
-                {customTarget ? (
-                  <>
-                    Mot cible :{' '}
-                    <strong className="text-terre-ink underline">{customTarget.ipa}</strong>
-                  </>
-                ) : (
-                  <>
-                    /ʒe də seʁjøz ʁɛzɔ̃ də <strong className="text-terre-ink underline">kʁwaʁ</strong>/
-                  </>
+        {/* COURBE MÉLODIQUE F0 & PROSODIE (DTW RÉEL PRAAT) */}
+        <div className="bg-paper-warm border border-rule rounded-2xl p-6 space-y-4">
+          <div className="flex justify-between items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="w-6 h-6 rounded-full bg-sauge-wash flex items-center justify-center text-sauge">
+                <Activity size={14} />
+              </span>
+              <span className="text-[11px] font-extrabold uppercase tracking-widest text-sauge">
+                Courbe Acoustique Praat &amp; Alignement DTW
+              </span>
+
+              {analysis && (
+                <div className="inline-flex bg-paper border border-rule rounded-full p-0.5 text-[10.5px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setChartMetric('f0')}
+                    className={`px-2.5 py-0.5 rounded-full cursor-pointer transition-colors ${
+                      chartMetric === 'f0' ? 'bg-sauge text-white' : 'text-ink-2 hover:text-ink'
+                    }`}
+                  >
+                    Intonation F0 (Hz)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChartMetric('intensity')}
+                    className={`px-2.5 py-0.5 rounded-full cursor-pointer transition-colors ${
+                      chartMetric === 'intensity'
+                        ? 'bg-sauge text-white'
+                        : 'text-ink-2 hover:text-ink'
+                    }`}
+                  >
+                    Intensité (dB)
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-4 text-xs font-semibold text-ink-2 flex-wrap">
+              <span>
+                Référence :{' '}
+                <strong className="text-sauge">
+                  {nativeDurationSec !== null ? `${nativeDurationSec.toFixed(1)}s` : '—'}
+                </strong>
+                {analysis?.reference.source && (
+                  <span className="text-[10px] text-ink-3 ml-1">
+                    ({analysis.reference.source === 'upload' ? 'Gemini HD' : 'espeak-ng'})
+                  </span>
                 )}
-              </p>
-              <p className="text-[12.5px] text-ink-2 leading-relaxed">
-                {customTarget
-                  ? `Veillez à la tenue formantique et à la tension articulatoire sur « ${customTarget.word} » (${customTarget.ipa}).`
-                  : 'La consonne uvulaire /ʁ/ dans « croire » demande une friction postérieure douce au niveau du voile du palais.'}
-              </p>
-            </div>
-            <div className="mt-4 pt-3 border-t border-rule-soft text-[11.5px] text-terre-ink font-bold">
-              Cible phonétique :{' '}
-              {customTarget ? `${customTarget.word} ${customTarget.ipa}` : '/ʁ/ uvulaire français'}.
+              </span>
+              <span>
+                Votre essai :{' '}
+                <strong className="text-terre">
+                  {recordedDurationSec !== null ? `${recordedDurationSec.toFixed(1)}s` : '—'}
+                </strong>
+              </span>
+              {analysis?.reference.dtwSimilarity !== null &&
+                analysis?.reference.dtwSimilarity !== undefined && (
+                  <span>
+                    DTW :{' '}
+                    <strong className="text-prune">
+                      {Math.round(analysis.reference.dtwSimilarity)} %
+                    </strong>
+                  </span>
+                )}
             </div>
           </div>
 
-          {/* AXE 3: PROSODIE & FLUIDITÉ */}
-          <div className="bg-paper rounded-2xl p-6 border border-rule shadow-sm border-l-4 border-l-terre flex flex-col justify-between">
-            <div>
-              <div className="flex justify-between items-center mb-3">
-                <span className="text-[10px] uppercase tracking-wider font-extrabold text-terre-ink">
-                  3. Prosodie &amp; Fluidité
-                </span>
-                <span className="text-[11px] bg-terre-wash text-terre-ink px-2.5 py-0.5 rounded-full font-bold">
-                  -22% 2ᵉ moitié
-                </span>
-              </div>
-              <p className="text-[15px] font-bold text-ink mb-1.5">Débit régulier à l’attaque</p>
-              <p className="text-[12.5px] text-ink-2 leading-relaxed">
-                Micro-pause détectée en milieu de groupe rythmique. Enchaînez le syntagme dans un
-                seul souffle prosodique continu.
+          {!analysis || !chartData ? (
+            <div className="py-10 text-center space-y-2 border border-dashed border-rule rounded-xl bg-paper">
+              <Waves size={28} className="text-sauge mx-auto opacity-70" />
+              <p className="text-xs text-ink-2 m-0 max-w-md mx-auto">
+                Écoutez d’abord la voix native HD, puis cliquez sur{' '}
+                <strong>« 2. Enregistrer &amp; Analyser »</strong> pour calculer votre vraie courbe
+                F0/Intensité, vos formants F1/F2 et votre alignement DTW avec Praat.
               </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-rule-soft text-[11.5px] text-prune font-bold">
-              Conseil clé : enchaînement vocalique sans rupture.
-            </div>
-          </div>
+          ) : (
+            <>
+              <div className="w-full overflow-hidden bg-paper rounded-xl border border-rule-soft p-3">
+                <svg viewBox="0 0 800 120" className="w-full h-32 block overflow-visible">
+                  <line
+                    x1="0"
+                    y1="60"
+                    x2="800"
+                    y2="60"
+                    stroke="rgba(36,29,36,0.08)"
+                    strokeDasharray="4 4"
+                  />
+                  {chartData.refPath && (
+                    <path
+                      d={chartData.refPath}
+                      fill="none"
+                      stroke="var(--sauge)"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
+                  {chartData.learnerPath && (
+                    <path
+                      d={chartData.learnerPath}
+                      fill="none"
+                      stroke="var(--terre)"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeDasharray="6 3"
+                    />
+                  )}
+                </svg>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 flex-wrap text-xs">
+                <div className="flex items-center gap-6 font-semibold">
+                  {chartData.refPath && (
+                    <span className="flex items-center gap-2 text-ink-2">
+                      <span className="w-4 h-1 bg-sauge rounded-full" />
+                      Référence native ({analysis.reference.source === 'upload' ? 'Gemini HD' : 'espeak-ng'})
+                    </span>
+                  )}
+                  <span className="flex items-center gap-2 text-ink-2">
+                    <span className="w-4 h-1 bg-terre rounded-full" />
+                    Votre enregistrement ({chartMetric === 'f0' ? 'F0 Hz' : 'Intensité dB'})
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-3 text-[11px] font-mono text-ink-3 flex-wrap">
+                  <span>F0 moy : {Math.round(analysis.prosody.f0Mean)} Hz</span>
+                  <span>·</span>
+                  <span>Étendue : {analysis.prosody.f0RangeSt.toFixed(1)} st</span>
+                  <span>·</span>
+                  <span>Débit : {analysis.prosody.articulationRate.toFixed(1)} syll./s</span>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
-      {/* SECTION DU GYMNASE HVPT (DISCRIMINATION DES VOYELLES) */}
+      {/* ======================================================================
+          DIAGNOSTIC ARTICULATOIRE PRAAT EN 3 AXES + TRAPÈZE VOCALIQUE F1/F2
+         ====================================================================== */}
+      {analysis && (
+        <div className="space-y-5 animate-in fade-in">
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div className="flex items-center gap-3 flex-1">
+              <span className="text-[10px] uppercase tracking-[0.22em] font-extrabold text-ink-3">
+                Diagnostic Acoustique Praat (Heuristiques Relatives)
+              </span>
+              <span className="flex-1 h-px bg-rule" />
+            </div>
+            <span
+              className={`text-xs font-extrabold px-4 py-1.5 rounded-full border ${scoreBadgeClass(
+                analysis.overall
+              )}`}
+            >
+              Indice global : {Math.round(analysis.overall)} / 100
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            {/* AXE 1 : PAROLE & RECONNAISSANCE LEXICALE */}
+            <div className="bg-paper rounded-2xl p-6 border border-rule shadow-sm border-l-4 border-l-sauge flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-[10px] uppercase tracking-wider font-extrabold text-sauge">
+                    1. Parole &amp; Lexique
+                  </span>
+                  <span className="text-[11px] bg-sauge-wash text-sauge px-2.5 py-0.5 rounded-full font-bold">
+                    {analysis.axes.lexical.available && analysis.axes.lexical.score !== null
+                      ? `${Math.round(analysis.axes.lexical.score)} / 100`
+                      : `${analysis.prosody.syllables} syllabes`}
+                  </span>
+                </div>
+
+                {analysis.axes.lexical.available && analysis.axes.lexical.text ? (
+                  <p className="font-serif text-[15px] text-ink m-0">
+                    « {analysis.axes.lexical.text} »
+                  </p>
+                ) : (
+                  <p className="text-xs text-ink-2 leading-relaxed m-0">
+                    {analysis.axes.lexical.detail}
+                  </p>
+                )}
+
+                <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+                  <div className="bg-paper-warm rounded-xl p-2.5 border border-rule-soft">
+                    <div className="text-ink-3">Parole active</div>
+                    <div className="font-bold text-ink">
+                      {analysis.speech.speechDuration.toFixed(2)} s
+                    </div>
+                  </div>
+                  <div className="bg-paper-warm rounded-xl p-2.5 border border-rule-soft">
+                    <div className="text-ink-3">Pauses détectées</div>
+                    <div className="font-bold text-ink">
+                      {analysis.speech.pauseCount}
+                      {analysis.speech.longestPauseMs > 0
+                        ? ` (max ${Math.round(analysis.speech.longestPauseMs)} ms)`
+                        : ''}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-rule-soft text-[11px] text-ink-3">
+                Moteur : {analysis.service} v{analysis.version}
+              </div>
+            </div>
+
+            {/* AXE 2 : TIMBRE, FORMANTS F1/F2, NASALITÉ & /ʁ/ */}
+            <div className="bg-paper rounded-2xl p-6 border border-rule shadow-sm border-l-4 border-l-soleil flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-[10px] uppercase tracking-wider font-extrabold text-soleil-ink">
+                    2. Timbre &amp; Formants (F1/F2)
+                  </span>
+                  <span
+                    className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border ${scoreBadgeClass(
+                      analysis.axes.articulation.score
+                    )}`}
+                  >
+                    {Math.round(analysis.axes.articulation.score)} / 100
+                  </span>
+                </div>
+
+                <p className="text-xs text-ink-2 leading-relaxed m-0">
+                  {analysis.axes.articulation.detail}
+                </p>
+
+                {analysis.vowel && (
+                  <div className="bg-paper-warm rounded-xl p-3 border border-rule-soft flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="text-ink-3 block text-[10px] uppercase font-bold">
+                        Voyelle focale mesurée
+                      </span>
+                      <span className="font-ipa text-base font-bold text-ink">
+                        [{analysis.vowel.detected}]
+                      </span>
+                      {analysis.vowel.target && (
+                        <span className="text-ink-3 ml-1.5">
+                          (cible <strong className="font-ipa text-sauge">/{analysis.vowel.target}/</strong>)
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-right font-mono text-[10.5px] text-ink-2">
+                      <div>F1 : {Math.round(analysis.vowel.f1)} Hz</div>
+                      <div>F2 : {Math.round(analysis.vowel.f2)} Hz</div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Mini Trapèze Vocalique F1/F2 */}
+                {analysis.vowels.length > 0 && (
+                  <div className="bg-paper-warm rounded-xl p-2 border border-rule-soft">
+                    <svg viewBox="0 0 260 155" className="w-full h-36 block">
+                      <text x="8" y="11" fontSize="8.5" fill="var(--ink-3)">
+                        F2 élevé (ant.)
+                      </text>
+                      <text x="192" y="11" fontSize="8.5" fill="var(--ink-3)">
+                        F2 bas (post.)
+                      </text>
+                      {/* Prototypes vocaliques */}
+                      {VOWEL_CHART_ANCHORS.map((a) => {
+                        const pt = mapVowelPoint(a.f1, a.f2);
+                        return (
+                          <g key={a.ipa}>
+                            <circle cx={pt.x} cy={pt.y} r="2.2" fill="rgba(36,29,36,0.22)" />
+                            <text
+                              x={pt.x + 4}
+                              y={pt.y + 3}
+                              fontSize="9.5"
+                              fill="var(--ink-3)"
+                              fontFamily="monospace"
+                            >
+                              {a.ipa}
+                            </text>
+                          </g>
+                        );
+                      })}
+                      {/* Voyelles détectées chez l'utilisateur */}
+                      {analysis.vowels.slice(0, 12).map((v, i) => {
+                        const pt = mapVowelPoint(v.f1, v.f2);
+                        const isFocal = analysis.vowel && v.start === analysis.vowel.start;
+                        return (
+                          <circle
+                            key={i}
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={isFocal ? 5.5 : 3.5}
+                            fill={
+                              v.match === true
+                                ? 'var(--sauge)'
+                                : isFocal
+                                ? 'var(--terre)'
+                                : 'var(--prune)'
+                            }
+                            stroke="var(--paper)"
+                            strokeWidth="1.2"
+                          >
+                            <title>{`[${v.detected}] F1=${Math.round(v.f1)}Hz F2=${Math.round(
+                              v.f2
+                            )}Hz`}</title>
+                          </circle>
+                        );
+                      })}
+                    </svg>
+                  </div>
+                )}
+              </div>
+
+              {/* Badges Nasalité & /ʁ/ */}
+              <div className="pt-3 border-t border-rule-soft flex flex-wrap gap-2 text-[10.5px] font-bold">
+                {analysis.nasality && analysis.nasality.verdict !== 'not_applicable' && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-prune-wash text-prune">
+                    Nasalité :{' '}
+                    {analysis.nasality.verdict === 'nasal_like'
+                      ? 'Indice nasal détecté'
+                      : analysis.nasality.verdict === 'oral_like'
+                      ? 'Plutôt orale'
+                      : 'Non concluant'}
+                  </span>
+                )}
+                {analysis.consonant.r && analysis.consonant.r.inTarget && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-soleil-wash text-soleil-ink">
+                    /ʁ/ :{' '}
+                    {analysis.consonant.r.verdict === 'uvular_like'
+                      ? 'Friction uvulaire'
+                      : analysis.consonant.r.verdict === 'alveolar_like'
+                      ? 'Tendance alvéolaire'
+                      : 'À préciser'}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* AXE 3 : PROSODIE, RYTHME & PROFIL DE TEMPO */}
+            <div className="bg-paper rounded-2xl p-6 border border-rule shadow-sm border-l-4 border-l-terre flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-[10px] uppercase tracking-wider font-extrabold text-terre-ink">
+                    3. Prosodie &amp; Fluidité (DTW)
+                  </span>
+                  <span
+                    className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border ${
+                      analysis.axes.rhythm.reliable === false
+                        ? 'bg-paper-warm text-ink-3 border-rule'
+                        : scoreBadgeClass(analysis.axes.rhythm.score)
+                    }`}
+                  >
+                    {analysis.axes.rhythm.reliable === false
+                      ? 'Clip court'
+                      : `${Math.round(analysis.axes.rhythm.score)} / 100`}
+                  </span>
+                </div>
+
+                <p className="text-xs text-ink-2 leading-relaxed m-0">
+                  {analysis.axes.rhythm.detail}
+                </p>
+
+                {/* Profil de tempo sur 3 tiers */}
+                {analysis.reference.tempoProfile && analysis.reference.tempoProfile.length >= 3 && (
+                  <div className="bg-paper-warm rounded-xl p-3 border border-rule-soft space-y-2">
+                    <div className="text-[10px] uppercase tracking-wider font-bold text-ink-3">
+                      Profil de tempo (vs référence)
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      {['Attaque', 'Milieu', 'Finale'].map((lbl, idx) => {
+                        const val = analysis.reference.tempoProfile[idx] || 1;
+                        const pct = Math.round((val - 1) * 100);
+                        return (
+                          <div key={lbl} className="bg-paper rounded-lg p-2 border border-rule-soft">
+                            <div className="text-[10px] text-ink-3">{lbl}</div>
+                            <div
+                              className={`text-xs font-extrabold ${
+                                Math.abs(pct) <= 15 ? 'text-sauge' : 'text-terre-ink'
+                              }`}
+                            >
+                              {pct >= 0 ? `+${pct}%` : `${pct}%`}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-3 border-t border-rule-soft text-[11px] font-semibold text-ink-2">
+                Ratio durée :{' '}
+                <strong className={scoreColorClass(analysis.axes.rhythm.score)}>
+                  {analysis.reference.durationRatio !== null
+                    ? `${analysis.reference.durationRatio.toFixed(2)}×`
+                    : '—'}
+                </strong>
+              </div>
+            </div>
+          </div>
+
+          {/* CONSEILS PÉDAGOGIQUES PRAAT */}
+          {analysis.advice && analysis.advice.length > 0 && (
+            <div className="bg-paper border border-rule rounded-2xl p-6 shadow-sm space-y-3">
+              <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-widest font-extrabold text-prune">
+                <CheckCircle2 size={14} />
+                <span>Recommandations articulatoires personnalisées</span>
+              </div>
+              <ul className="space-y-2 m-0 pl-5 text-xs text-ink leading-relaxed">
+                {analysis.advice.map((tip, idx) => (
+                  <li key={idx}>{tip}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ======================================================================
+          GYMNASE PHONÉTIQUE HVPT (2AFC ALÉATOIRE EN VOIX HD GEMINI)
+         ====================================================================== */}
       <div className="bg-paper rounded-3xl p-8 border border-rule shadow-sm space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex items-center gap-2.5 mb-1 flex-wrap">
               <Sparkles size={14} className="text-bleuet-ink" />
               <span className="text-[10px] uppercase tracking-widest font-extrabold text-bleuet-ink">
-                Gymnase Phonétique HVPT (2AFC)
+                Gymnase Phonétique HVPT (2AFC · {hvptIndex + 1}/{HVPT_PAIRS.length})
               </span>
+              {hvptScore.total > 0 && (
+                <span className="text-[10.5px] font-bold bg-sauge-wash text-sauge px-2.5 py-0.5 rounded-full">
+                  Score : {hvptScore.correct} / {hvptScore.total} (
+                  {Math.round((hvptScore.correct / hvptScore.total) * 100)}%)
+                </span>
+              )}
             </div>
             <h3 className="font-serif text-[24px] font-normal text-ink m-0">
-              Contraste /u/ (ou) vs /y/ (u) en Français
+              {currentHvptPair.title}
             </h3>
-            <p className="text-[13px] text-ink-2 mt-1">
-              Écoutez la voix de référence et sélectionnez laquelle des deux paires minimales a été
-              articulée.
+            <p className="text-[13px] text-ink-2 mt-1 m-0">
+              Écoutez le stimulus aléatoire en voix HD et identifiez la paire minimale prononcée.
             </p>
           </div>
 
-          <button
-            type="button"
-            disabled={isNativeLoading}
-            onClick={() => playNativeHighQuality('tu', 'fr')}
-            className="self-start sm:self-auto bg-sauge hover:bg-sauge-2 text-white font-bold text-[11.5px] px-5 py-2.5 rounded-full flex items-center gap-2 transition-colors shadow cursor-pointer disabled:opacity-60"
-          >
-            <Volume2 size={15} />
-            <span>Écouter le Stimulus (HD)</span>
-          </button>
+          <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+            <button
+              type="button"
+              disabled={isNativeLoading}
+              onClick={() =>
+                playNativeHighQuality(
+                  currentHvptPair[hvptSecret].word,
+                  currentHvptPair.language,
+                  false
+                )
+              }
+              className="bg-sauge hover:bg-sauge-2 text-white font-bold text-[11.5px] px-5 py-2.5 rounded-full flex items-center gap-2 transition-colors shadow cursor-pointer disabled:opacity-60"
+            >
+              <Volume2 size={15} />
+              <span>Écouter le Stimulus (HD)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleNextHvptTrial}
+              className="bg-paper-warm hover:bg-paper-2 border border-rule text-ink font-bold text-[11.5px] px-4 py-2.5 rounded-full flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <RefreshCw size={13} />
+              <span>Paire suivante</span>
+            </button>
+          </div>
         </div>
 
-        {/* Cartes de choix */}
-        <div className="grid grid-cols-2 gap-6">
-          <button
-            type="button"
-            onClick={() => handleHvptChoice('tu')}
-            className="bg-paper-warm hover:bg-paper-2 border-2 border-rule hover:border-sauge p-6 rounded-2xl flex flex-col items-center gap-2 transition-all cursor-pointer group shadow-sm"
-          >
-            <span className="font-serif text-[38px] text-ink group-hover:text-sauge">tu</span>
-            <span className="font-ipa text-[18px] text-sauge font-bold">/ty/</span>
-            <span className="text-[11.5px] text-ink-3">
-              « tu » (Voyelle antérieure fermée arrondie)
-            </span>
-          </button>
+        {/* Cartes de choix A / B */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          {(['a', 'b'] as const).map((side) => {
+            const option = currentHvptPair[side];
+            const isChosen = hvptChoice === side;
+            const isCorrectTarget = hvptSecret === side;
+            const revealed = hvptChoice !== null;
 
-          <button
-            type="button"
-            onClick={() => handleHvptChoice('tout')}
-            className="bg-paper-warm hover:bg-paper-2 border-2 border-rule hover:border-prune p-6 rounded-2xl flex flex-col items-center gap-2 transition-all cursor-pointer group shadow-sm"
-          >
-            <span className="font-serif text-[38px] text-ink group-hover:text-prune">tout</span>
-            <span className="font-ipa text-[18px] text-prune font-bold">/tu/</span>
-            <span className="text-[11.5px] text-ink-3">
-              « tout » (Voyelle postérieure fermée)
-            </span>
-          </button>
+            let borderClass = 'border-rule hover:border-sauge';
+            if (revealed && isCorrectTarget) borderClass = 'border-sauge bg-sauge-wash';
+            else if (revealed && isChosen && !isCorrectTarget)
+              borderClass = 'border-terre bg-terre-wash';
+
+            return (
+              <button
+                key={side}
+                type="button"
+                onClick={() => handleHvptAnswer(side)}
+                className={`bg-paper-warm border-2 p-6 rounded-2xl flex flex-col items-center gap-1.5 transition-all cursor-pointer shadow-sm ${borderClass}`}
+              >
+                <span className="font-serif text-[36px] text-ink">{option.word}</span>
+                <span className="font-ipa text-[17px] text-sauge font-bold">{option.ipa}</span>
+                <span className="text-[11.5px] text-ink-3 text-center">{option.hint}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {hvptFeedback && (
-          <div className="bg-sauge-wash border-l-4 border-sauge p-4 rounded-r-xl text-[13px] text-ink animate-fade-in">
-            {hvptFeedback}
+        {hvptChoice !== null && (
+          <div
+            className={`border-l-4 p-4 rounded-r-xl text-[13px] text-ink flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in ${
+              hvptChoice === hvptSecret
+                ? 'bg-sauge-wash border-sauge'
+                : 'bg-terre-wash border-terre'
+            }`}
+          >
+            <div>
+              <strong className="block mb-0.5 flex items-center gap-1.5">
+                {hvptChoice === hvptSecret ? (
+                  <>
+                    <Check size={14} className="text-sauge" /> Exact ! Le stimulus était bien «{' '}
+                    {currentHvptPair[hvptSecret].word} » ({currentHvptPair[hvptSecret].ipa}).
+                  </>
+                ) : (
+                  <>
+                    Attention : le locuteur natif a prononcé « {currentHvptPair[hvptSecret].word} »
+                    ({currentHvptPair[hvptSecret].ipa}).
+                  </>
+                )}
+              </strong>
+              <span>{currentHvptPair.explanation}</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleNextHvptTrial}
+              className="self-start sm:self-center flex-shrink-0 bg-paper border border-rule hover:border-prune text-xs font-bold text-prune px-4 py-2 rounded-full cursor-pointer"
+            >
+              Essai suivant →
+            </button>
           </div>
         )}
       </div>

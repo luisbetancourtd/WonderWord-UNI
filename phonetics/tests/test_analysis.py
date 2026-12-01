@@ -1,0 +1,225 @@
+"""Offline regression tests for the acoustic pipeline.
+
+Run from the repository root:
+
+    .venv-phonetics/Scripts/python.exe -m unittest discover -s phonetics/tests -v
+
+The signals are synthetic vowel-like resonators, so the tests verify the
+pipeline's internal coherence (classification, DTW ordering, short-clip guard)
+rather than absolute phonetic accuracy.
+"""
+
+from __future__ import annotations
+
+import io
+import math
+import sys
+import unittest
+import wave
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.analysis import (  # noqa: E402
+    _count_ipa_syllables,
+    analyze_shadowing,
+    describe_nasality,
+    dtw_cosine,
+    extract_frames,
+    load_sound,
+    speech_segments,
+    speech_threshold,
+    word_error_rate,
+)
+
+SAMPLE_RATE = 16000
+
+
+def resonator(source: np.ndarray, frequency: float, bandwidth: float) -> np.ndarray:
+    radius = math.exp(-math.pi * bandwidth / SAMPLE_RATE)
+    theta = 2 * math.pi * frequency / SAMPLE_RATE
+    a1, a2 = 2 * radius * math.cos(theta), -radius * radius
+    output = np.zeros_like(source)
+    for index in range(2, source.size):
+        output[index] = source[index] + a1 * output[index - 1] + a2 * output[index - 2]
+    return output
+
+
+def vowel(
+    f1: float,
+    f2: float,
+    f3: float = 2500.0,
+    *,
+    duration: float = 0.55,
+    f0: float = 125.0,
+    bandwidth1: float = 90.0,
+) -> np.ndarray:
+    total = int(SAMPLE_RATE * (0.12 + duration + 0.18))
+    source = np.zeros(total)
+    source[:: int(SAMPLE_RATE / f0)] = 1.0
+    source += 0.02 * np.random.default_rng(7).standard_normal(total)
+    signal = (
+        resonator(source, f1, bandwidth1)
+        + 0.7 * resonator(source, f2, 120)
+        + 0.35 * resonator(source, f3, 160)
+    )
+    envelope = np.zeros(total)
+    start = int(SAMPLE_RATE * 0.12)
+    end = int(SAMPLE_RATE * (0.12 + duration))
+    ramp = int(SAMPLE_RATE * 0.03)
+    envelope[start : start + ramp] = np.linspace(0, 1, ramp)
+    envelope[start + ramp : end - ramp] = 1.0
+    envelope[end - ramp : end] = np.linspace(1, 0, ramp)
+    signal *= envelope
+    return 0.7 * signal / (np.max(np.abs(signal)) or 1.0)
+
+
+def wav_bytes(signal: np.ndarray) -> bytes:
+    pcm = (np.clip(signal, -1, 1) * 32767).astype(np.int16)
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(SAMPLE_RATE)
+        handle.writeframes(pcm.tobytes())
+    return buffer.getvalue()
+
+
+def features(signal: np.ndarray) -> np.ndarray:
+    from app.analysis import _mfcc_features
+
+    sound = load_sound(wav_bytes(signal), "test.wav")
+    frames = extract_frames(sound)
+    threshold = speech_threshold(frames)
+    segments = speech_segments(frames, threshold)
+    matrix = _mfcc_features(sound, segments[0][0], segments[-1][1])
+    assert matrix is not None
+    return matrix
+
+
+class VowelClassificationTests(unittest.TestCase):
+    def analyse(self, signal: np.ndarray, ipa: str) -> dict:
+        return analyze_shadowing(
+            wav_bytes(signal),
+            "test.wav",
+            target_text="test",
+            target_word="test",
+            target_ipa=ipa,
+            language="fr",
+        )
+
+    def test_front_rounded_vowel_matches(self) -> None:
+        result = self.analyse(vowel(290, 1900), "ty")
+        self.assertEqual(result["vowel"]["detected"], "y")
+        self.assertTrue(result["vowel"]["match"])
+        self.assertGreater(result["axes"]["articulation"]["score"], 80)
+
+    def test_back_vowel_does_not_match_front_target(self) -> None:
+        result = self.analyse(vowel(330, 800), "ty")
+        self.assertEqual(result["vowel"]["target"], "y")
+        self.assertFalse(result["vowel"]["match"])
+        self.assertLess(result["axes"]["articulation"]["score"], 90)
+
+    def test_single_vowel_rhythm_is_not_scored(self) -> None:
+        result = self.analyse(vowel(290, 1900), "ty")
+        self.assertFalse(result["axes"]["rhythm"]["reliable"])
+        self.assertNotIn("débit", " ".join(result["advice"]).lower())
+        self.assertEqual(result["overall"], result["axes"]["articulation"]["score"])
+
+    def test_nasal_target_is_reported_separately(self) -> None:
+        result = self.analyse(vowel(700, 1200, bandwidth1=280), "tɑ̃")
+        self.assertTrue(result["nasality"]["targetNasal"])
+        self.assertIn(result["nasality"]["verdict"], {"nasal_like", "oral_like"})
+        self.assertNotIn("\u0303", result["vowel"]["detected"])
+
+    def test_english_lax_vowel_has_a_prototype(self) -> None:
+        result = analyze_shadowing(
+            wav_bytes(vowel(390, 1950)),
+            "test.wav",
+            target_text="sit",
+            target_word="sit",
+            target_ipa="sɪt",
+            language="en",
+        )
+        self.assertEqual(result["vowel"]["detected"], "ɪ")
+        self.assertTrue(result["vowel"]["match"])
+
+    def test_focal_word_selects_expected_nucleus(self) -> None:
+        sentence = np.concatenate([vowel(290, 1900), vowel(750, 1450)])
+        result = analyze_shadowing(
+            wav_bytes(sentence),
+            "test.wav",
+            target_text="tu la",
+            target_word="la",
+            target_ipa="la",
+            language="fr",
+        )
+        self.assertGreaterEqual(len(result["vowels"]), 2)
+        self.assertEqual(result["vowel"]["detected"], "a")
+        self.assertTrue(result["vowel"]["match"])
+
+
+class ReferenceTests(unittest.TestCase):
+    def test_dtw_ranks_identity_above_other_vowel(self) -> None:
+        front = features(vowel(290, 1900))
+        noisy = features(vowel(290, 1900) + 0.01 * np.random.default_rng(3).standard_normal(vowel(290, 1900).size))
+        back = features(vowel(330, 800))
+        same = dtw_cosine(front, front)
+        close = dtw_cosine(front, noisy)
+        different = dtw_cosine(front, back)
+        assert same and close and different
+        self.assertGreater(1 - same[0], 1 - close[0])
+        self.assertGreater(1 - close[0], 1 - different[0])
+
+    def test_reference_enables_rhythm_axis(self) -> None:
+        signal = vowel(290, 1900)
+        stretched = np.interp(
+            np.linspace(0, 1, int(signal.size * 1.4)),
+            np.linspace(0, 1, signal.size),
+            signal,
+        )
+        result = analyze_shadowing(
+            wav_bytes(signal),
+            "test.wav",
+            target_text="tu",
+            target_word="tu",
+            target_ipa="ty",
+            language="fr",
+            reference_audio=wav_bytes(stretched),
+            reference_filename="reference.wav",
+        )
+        self.assertTrue(result["reference"]["available"])
+        self.assertIsNotNone(result["reference"]["dtwSimilarity"])
+        self.assertTrue(result["axes"]["rhythm"]["reliable"])
+        self.assertGreater(result["reference"]["durationRatio"], 0)
+
+
+class HelperTests(unittest.TestCase):
+    def test_ipa_syllable_count(self) -> None:
+        self.assertEqual(_count_ipa_syllables("kʁwaʁ"), 1)
+        self.assertEqual(_count_ipa_syllables("sɪt"), 1)
+        self.assertEqual(_count_ipa_syllables("sɛʁjøz"), 2)
+        self.assertEqual(_count_ipa_syllables("ʃɑ̃"), 1)
+        self.assertEqual(_count_ipa_syllables(""), 0)
+
+    def test_word_error_rate(self) -> None:
+        self.assertAlmostEqual(word_error_rate("tu la voir", "tu la voir"), 0.0)
+        self.assertAlmostEqual(word_error_rate("tu la voir", "tu voir"), 1 / 3)
+        self.assertAlmostEqual(word_error_rate("tu", "tu la voir"), 2.0)
+
+    def test_nasality_reports_not_applicable_for_oral_target(self) -> None:
+        report = describe_nasality(0.2, 120.0, ["y"])
+        self.assertEqual(report["verdict"], "not_applicable")
+        self.assertIsNone(report["match"])
+
+    def test_invalid_audio_is_rejected(self) -> None:
+        from app.analysis import AudioDecodeError
+
+        with self.assertRaises(AudioDecodeError):
+            analyze_shadowing(b"not audio", "broken.wav")
+
+
+if __name__ == "__main__":
+    unittest.main()

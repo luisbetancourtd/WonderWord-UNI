@@ -178,6 +178,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
 
   // États de la Session de Révision FSRS
   const [sessionQueue, setSessionQueue] = useState<VocabularyCardItem[]>([]);
+  const [sessionInitialTotal, setSessionInitialTotal] = useState(0);
   const [sessionActive, setSessionActive] = useState(false);
   const [isFlipped, setIsFlipped] = useState(false);
   const [clozeMode, setClozeMode] = useState(false);
@@ -243,6 +244,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
       const due = list.filter((c) => c.isDue);
       if (due.length > 0) {
         setSessionQueue(due);
+        setSessionInitialTotal(due.length);
         setSessionActive(true);
         setActiveTab('review');
       } else if (list.length === 0) {
@@ -339,6 +341,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
     }
 
     setSessionQueue(finalQueue);
+    setSessionInitialTotal(finalQueue.length);
     setSessionActive(true);
     setIsFlipped(false);
     setShowRescueTranslation(false);
@@ -351,6 +354,27 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
       newlyMastered: 0,
     });
     setActiveTab('review');
+  };
+
+  const startSingleCardReview = (card: VocabularyCardItem) => {
+    stopAudio();
+    const othersDue = cards.filter((c) => c.id !== card.id && c.isDue);
+    const queue = [card, ...othersDue];
+    setSessionQueue(queue);
+    setSessionInitialTotal(queue.length);
+    setSessionActive(true);
+    setIsFlipped(false);
+    setShowRescueTranslation(false);
+    setSessionStats({
+      reviewed: 0,
+      again: 0,
+      hard: 0,
+      good: 0,
+      easy: 0,
+      newlyMastered: 0,
+    });
+    setActiveTab('review');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const speakWord = useCallback(
@@ -804,38 +828,59 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
           ) : sessionActive && currentSessionCard ? (
             <div className="max-w-[820px] mx-auto space-y-5">
               {/* Barre de progression et contrôles de session */}
-              <div className="bg-paper-warm border border-rule rounded-2xl px-5 py-3 flex items-center justify-between gap-4 flex-wrap">
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-ink">
-                    File active : {sessionQueue.length}{' '}
-                    {sessionQueue.length === 1 ? 'carte restante' : 'cartes restantes'}
-                  </span>
-                  <span className="text-[11px] text-ink-3 font-mono">
-                    · {sessionStats.reviewed} révisée{sessionStats.reviewed > 1 ? 's' : ''}
-                  </span>
+              <div className="bg-paper-warm border border-rule rounded-2xl px-5 py-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-4 flex-wrap">
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs font-bold text-ink">
+                      File active : {sessionQueue.length}{' '}
+                      {sessionQueue.length === 1 ? 'carte restante' : 'cartes restantes'}
+                    </span>
+                    <span className="text-[11px] text-ink-3 font-mono">
+                      · {sessionStats.reviewed} révisée{sessionStats.reviewed > 1 ? 's' : ''}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <label className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-ink-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={clozeMode}
+                        onChange={(e) => setClozeMode(e.target.checked)}
+                        className="accent-prune cursor-pointer"
+                      />
+                      <span>Mode Cloze (texte à trous)</span>
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopAudio();
+                        setSessionActive(false);
+                      }}
+                      className="text-[11px] font-bold text-ink-3 hover:text-ink px-2.5 py-1 rounded-full border border-rule-soft cursor-pointer"
+                    >
+                      Terminer la session
+                    </button>
+                  </div>
                 </div>
-
-                <div className="flex items-center gap-3 flex-wrap">
-                  <label className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-ink-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={clozeMode}
-                      onChange={(e) => setClozeMode(e.target.checked)}
-                      className="accent-prune cursor-pointer"
-                    />
-                    <span>Mode Cloze (texte à trous)</span>
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      stopAudio();
-                      setSessionActive(false);
+                <div className="w-full h-1.5 bg-paper-2 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-sauge rounded-full transition-all duration-300"
+                    style={{
+                      width: `${
+                        sessionInitialTotal > 0
+                          ? Math.min(
+                              100,
+                              Math.round(
+                                ((sessionInitialTotal - sessionQueue.length) /
+                                  sessionInitialTotal) *
+                                  100
+                              )
+                            )
+                          : 0
+                      }%`,
                     }}
-                    className="text-[11px] font-bold text-ink-3 hover:text-ink px-2.5 py-1 rounded-full border border-rule-soft cursor-pointer"
-                  >
-                    Terminer la session
-                  </button>
+                  />
                 </div>
               </div>
 
@@ -1056,14 +1101,24 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
 
                     {/* Actions secondaires en bas de carte */}
                     <div className="flex items-center justify-between gap-3 pt-3 border-t border-rule-soft flex-wrap text-xs">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleMastered(currentSessionCard)}
-                        className="inline-flex items-center gap-1.5 font-bold text-sauge hover:underline cursor-pointer"
-                      >
-                        <Check size={13} />
-                        <span>Marquer immédiatement apprise</span>
-                      </button>
+                      <div className="flex items-center gap-4 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => setIsFlipped(false)}
+                          className="inline-flex items-center gap-1 text-ink-3 hover:text-ink font-semibold cursor-pointer"
+                        >
+                          <RotateCcw size={12} />
+                          <span>Masquer la réponse</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleMastered(currentSessionCard)}
+                          className="inline-flex items-center gap-1.5 font-bold text-sauge hover:underline cursor-pointer"
+                        >
+                          <Check size={13} />
+                          <span>Marquer apprise</span>
+                        </button>
+                      </div>
 
                       <button
                         type="button"
@@ -1507,11 +1562,13 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                           <p className="text-xs text-ink-2 leading-relaxed m-0">
                             {card.definition}
                           </p>
-                          {card.translation && (
-                            <p className="text-[11px] font-semibold text-prune m-0">
-                              Secours : {card.translation}
-                            </p>
-                          )}
+                          {card.translation &&
+                            card.translation.trim().toLowerCase() !==
+                              card.word.trim().toLowerCase() && (
+                              <p className="text-[11px] font-semibold text-prune m-0">
+                                Secours : {card.translation}
+                              </p>
+                            )}
 
                           {card.contextSentence && (
                             <blockquote className="pl-3 border-l-2 border-soleil text-xs italic text-ink-2 m-0">
@@ -1521,19 +1578,18 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
 
                           {/* Barre télémétrie FSRS-4.5 par carte */}
                           <div className="bg-paper-warm rounded-xl px-3.5 py-2.5 border border-rule-soft space-y-1.5">
-                            <div className="flex items-center justify-between text-[10.5px] font-semibold">
+                            <div className="flex items-center justify-between text-[10.5px] font-semibold gap-2 flex-wrap">
                               <span className={card.isDue ? 'text-terre-ink font-bold' : 'text-ink-2'}>
                                 {formatNextReviewLabel(card)}
                               </span>
                               <span className="font-mono text-ink-3">
-                                S={card.stability}j · D={card.difficulty.toFixed(1)} · {card.reps}{' '}
-                                {card.reps > 1 ? 'rappels' : 'rappel'}
+                                R={isMastered ? '99%' : card.reps > 0 ? `${card.retrievability}%` : 'Nouveau'} · S={card.stability}j · D={card.difficulty.toFixed(1)}
                               </span>
                             </div>
                             <div className="w-full h-1.5 bg-paper-2 rounded-full overflow-hidden">
                               <div
                                 className={`h-full rounded-full transition-all ${
-                                  card.retrievability >= 80
+                                  card.retrievability >= 80 || isMastered
                                     ? 'bg-sauge'
                                     : card.retrievability >= 50
                                     ? 'bg-soleil'
@@ -1552,20 +1608,32 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                         </div>
 
                         <div className="pt-3 border-t border-rule-soft flex items-center justify-between gap-2 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleMastered(card)}
-                            className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full transition-colors cursor-pointer ${
-                              isMastered
-                                ? 'bg-sauge text-white hover:bg-sauge-2'
-                                : 'bg-sauge-wash text-sauge border border-sauge hover:bg-sauge hover:text-white'
-                            }`}
-                          >
-                            <Check size={12} />
-                            <span>
-                              {isMastered ? 'Maîtrisée ✓ (Réactiver)' : 'Marquer apprise ✓'}
-                            </span>
-                          </button>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => startSingleCardReview(card)}
+                              className="inline-flex items-center gap-1 text-[11px] font-bold px-3 py-1 rounded-full bg-prune-wash text-prune border border-prune hover:bg-prune hover:text-white transition-colors cursor-pointer"
+                              title="Réviser immédiatement cette carte en mode Flashcard FSRS"
+                            >
+                              <Play size={11} />
+                              <span>Réviser</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleToggleMastered(card)}
+                              className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full transition-colors cursor-pointer ${
+                                isMastered
+                                  ? 'bg-sauge text-white hover:bg-sauge-2'
+                                  : 'bg-sauge-wash text-sauge border border-sauge hover:bg-sauge hover:text-white'
+                              }`}
+                            >
+                              <Check size={12} />
+                              <span>
+                                {isMastered ? 'Maîtrisée ✓' : 'Apprise ✓'}
+                              </span>
+                            </button>
+                          </div>
 
                           <button
                             type="button"
@@ -1573,7 +1641,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                             className="text-[11px] font-bold text-prune hover:underline inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Mic size={12} />
-                            <span>Pratiquer en Shadowing</span>
+                            <span>Shadowing</span>
                           </button>
                         </div>
                       </>

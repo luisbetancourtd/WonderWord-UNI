@@ -15,7 +15,7 @@ export const DEFAULT_GEMINI_VOICES: TtsVoiceItem[] = [
 ];
 
 // Cache côté navigateur des URLs Blob WAV pour lecture instantanée sans rappel réseau
-const clientAudioBlobCache = new Map<string, string>();
+const clientAudioBlobCache = new Map<string, { url: string; blob: Blob }>();
 
 const LOCALE_MAP: Record<string, string> = {
   fr: 'fr-FR',
@@ -85,6 +85,7 @@ export function speakWithBrowserTts(
 
 export interface NeuralAudioResult {
   audioUrl: string;
+  blob: Blob;
   provider: 'gemini';
   voiceName: string;
   cached: boolean;
@@ -92,7 +93,7 @@ export interface NeuralAudioResult {
 
 /**
  * Appelle le backend /api/tts/speak (Google AI Studio Gemini 2.5 Flash TTS + cache WAV)
- * Retourne un objectURL prêt à être lu par HTMLAudioElement, ou null si indisponible (fallback navigateur).
+ * Retourne un objectURL et son Blob WAV prêt pour HTMLAudioElement ou référence Praat, ou null si indisponible.
  */
 export async function fetchNeuralTtsAudio(params: {
   text: string;
@@ -105,10 +106,11 @@ export async function fetchNeuralTtsAudio(params: {
 
   const voice = params.voiceName || (params.mode === 'shadowing' ? 'Kore' : 'Aoede');
   const cacheKey = `${params.mode || 'reading'}:${params.language}:${voice}:${cleanText}`;
-  const cachedUrl = clientAudioBlobCache.get(cacheKey);
-  if (cachedUrl) {
+  const cachedEntry = clientAudioBlobCache.get(cacheKey);
+  if (cachedEntry) {
     return {
-      audioUrl: cachedUrl,
+      audioUrl: cachedEntry.url,
+      blob: cachedEntry.blob,
       provider: 'gemini',
       voiceName: voice,
       cached: true,
@@ -141,10 +143,11 @@ export async function fetchNeuralTtsAudio(params: {
     }
 
     const objectUrl = URL.createObjectURL(blob);
-    clientAudioBlobCache.set(cacheKey, objectUrl);
+    clientAudioBlobCache.set(cacheKey, { url: objectUrl, blob });
 
     return {
       audioUrl: objectUrl,
+      blob,
       provider: 'gemini',
       voiceName: resp.headers.get('X-TTS-Voice') || voice,
       cached: resp.headers.get('X-TTS-Cache') === 'HIT',

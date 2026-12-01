@@ -1,0 +1,1248 @@
+"""Acoustic analysis for the WonderWord shadowing laboratory.
+
+The service uses Praat (through the ``parselmouth`` bindings) to measure the
+learner's production and to compare it with a synthesized reference.  It is
+deliberately conservative: every heuristic is labelled as such in the response
+so the React client never presents a guess as a clinical measurement.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unicodedata
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+import parselmouth
+
+__version__ = "0.1.0"
+
+SUPPORTED_LANGUAGES = {"fr", "de", "en", "es", "ru"}
+ESPEAK_VOICES = {
+    "fr": "fr-fr",
+    "de": "de-de",
+    "en": "en-us",
+    "es": "es-es",
+    "ru": "ru",
+}
+SYLLABLE_RATE_BASELINE = {"fr": 4.6, "de": 4.1, "en": 4.2, "es": 4.8, "ru": 4.4}
+
+# Canonical F1/F2 centroids (Hz) for a mixed adult voice.  They are used to
+# place a measured vowel on the chart and to compare it with the target.  The
+# tolerance is intentionally wide: vocal-tract length varies a lot between
+# speakers, so the decisive contrasts (e.g. /y/ vs /u/) rely on F2 direction.
+VOWEL_PROTOTYPES: dict[str, tuple[float, float]] = {
+    "i": (280.0, 2400.0),
+    "y": (290.0, 1900.0),
+    "u": (330.0, 800.0),
+    "e": (420.0, 2100.0),
+    "ø": (430.0, 1600.0),
+    "o": (480.0, 900.0),
+    "ə": (500.0, 1450.0),
+    "ɜ": (560.0, 1350.0),
+    "ɛ": (600.0, 1900.0),
+    "œ": (600.0, 1400.0),
+    "ɔ": (600.0, 950.0),
+    "ɪ": (390.0, 1950.0),
+    "ʊ": (440.0, 1050.0),
+    "ʌ": (640.0, 1250.0),
+    "æ": (660.0, 1700.0),
+    "ɨ": (350.0, 1500.0),
+    "a": (750.0, 1450.0),
+    "ɑ": (750.0, 1050.0),
+    "ɛ\u0303": (600.0, 1850.0),
+    "ɑ\u0303": (700.0, 1200.0),
+    "ɔ\u0303": (550.0, 1000.0),
+    "œ\u0303": (600.0, 1400.0),
+}
+
+IPA_VOWEL_SYMBOLS = set("iyeøuɛœoɔaɑəɨʉɯɪʊɤʌæɐɜɞɒɘɵɤ")
+
+# Nasal prototypes are close to their oral counterparts, so formant-only
+# classification cannot tell /o/ from /ɔ̃/.  The classifier therefore reports
+# oral categories and nasality is judged on its own axis.
+ORAL_PROTOTYPES = {
+    symbol: centroid
+    for symbol, centroid in VOWEL_PROTOTYPES.items()
+    if "\u0303" not in symbol
+}
+
+
+class AudioDecodeError(Exception):
+    """Raised when neither Praat nor ffmpeg can read the uploaded audio."""
+
+
+@dataclass
+class Frame:
+    t: float
+    f0: float
+    intensity: float
+    f1: float
+    f2: float
+    f3: float
+    b1: float
+    zcr: float
+    centroid: float
+
+
+@dataclass
+class Nucleus:
+    start: float
+    end: float
+    f1: float
+    f2: float
+    f3: float
+    b1: float
+    f0: float
+    intensity: float
+    frames: int
+
+    @property
+    def duration(self) -> float:
+        return max(0.0, self.end - self.start)
+
+
+# ---------------------------------------------------------------------------
+# Audio loading
+# ---------------------------------------------------------------------------
+
+
+def _decode_with_ffmpeg(source: str, destination: str) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise AudioDecodeError(
+            "Impossible de décoder l'audio : installez ffmpeg ou envoyez un WAV PCM."
+        )
+    try:
+        subprocess.run(
+            [ffmpeg, "-y", "-i", source, "-ac", "1", "-ar", "16000", destination],
+            check=True,
+            capture_output=True,
+            timeout=60,
+        )
+    except subprocess.SubprocessError as error:
+        raise AudioDecodeError(
+            "Fichier audio illisible : convertissez-le en WAV PCM mono 16 kHz."
+        ) from error
+
+
+def load_sound(raw: bytes, filename: str = "upload.wav") -> parselmouth.Sound:
+    """Decode uploaded bytes into a mono 16 kHz Praat Sound."""
+
+    suffix = os.path.splitext(filename)[1].lower() or ".wav"
+    with tempfile.TemporaryDirectory(prefix="ww-audio-") as tmp:
+        source = os.path.join(tmp, f"source{suffix}")
+        with open(source, "wb") as handle:
+            handle.write(raw)
+
+        try:
+            sound = parselmouth.Sound(source)
+        except Exception:
+            converted = os.path.join(tmp, "converted.wav")
+            _decode_with_ffmpeg(source, converted)
+            try:
+                sound = parselmouth.Sound(converted)
+            except Exception as error:
+                raise AudioDecodeError(
+                    "Fichier audio illisible : convertissez-le en WAV PCM mono 16 kHz."
+                ) from error
+
+        return sound.convert_to_mono().resample(16000)
+
+
+# ---------------------------------------------------------------------------
+# Frame-level measurements
+# ---------------------------------------------------------------------------
+
+
+def _frame_spectral(values: np.ndarray, sample_rate: float, time: float) -> tuple[float, float]:
+    half = max(32, int(sample_rate * 0.01))
+    centre = int(time * sample_rate)
+    frame = values[max(0, centre - half) : centre + half]
+    if frame.size < 32:
+        return 0.0, 0.0
+
+    zcr = float(np.mean(np.abs(np.diff(np.signbit(frame).astype(np.int8)))))
+    window = np.hanning(frame.size)
+    spectrum = np.abs(np.fft.rfft(frame * window)) ** 2
+    frequencies = np.fft.rfftfreq(frame.size, 1.0 / sample_rate)
+    total = float(spectrum.sum())
+    centroid = float((spectrum * frequencies).sum() / total) if total > 0 else 0.0
+    return zcr, centroid
+
+
+def extract_frames(sound: parselmouth.Sound) -> list[Frame]:
+    formant = sound.to_formant_burg(
+        time_step=0.01,
+        max_number_of_formants=5,
+        maximum_formant=5500,
+        window_length=0.025,
+    )
+    pitch = sound.to_pitch(time_step=0.01, pitch_floor=75, pitch_ceiling=500)
+    intensity = sound.to_intensity(minimum_pitch=75, time_step=0.01)
+
+    values = sound.values[0] if sound.values.ndim > 1 else sound.values
+    sample_rate = sound.sampling_frequency
+    frames: list[Frame] = []
+
+    for raw_time in formant.xs():
+        time = float(raw_time)
+        f0 = pitch.get_value_at_time(time)
+        f0 = 0.0 if f0 is None or math.isnan(f0) else float(f0)
+        level = intensity.get_value(time)
+        level = 0.0 if level is None or math.isnan(level) else float(level)
+
+        f1 = _formant_value(formant, 1, time)
+        f2 = _formant_value(formant, 2, time)
+        f3 = _formant_value(formant, 3, time)
+        b1 = _bandwidth_value(formant, 1, time)
+        zcr, centroid = _frame_spectral(values, sample_rate, time)
+        frames.append(Frame(time, f0, level, f1, f2, f3, b1, zcr, centroid))
+
+    return frames
+
+
+def _formant_value(formant: parselmouth.Formant, index: int, time: float) -> float:
+    try:
+        value = formant.get_value_at_time(index, time)
+    except Exception:
+        return 0.0
+    if value is None or math.isnan(value) or value <= 0:
+        return 0.0
+    return float(value)
+
+
+def _bandwidth_value(formant: parselmouth.Formant, index: int, time: float) -> float:
+    try:
+        value = formant.get_bandwidth_at_time(index, time)
+    except Exception:
+        return 0.0
+    if value is None or math.isnan(value) or value <= 0:
+        return 0.0
+    return float(value)
+
+
+def valid_formants(frame: Frame) -> bool:
+    return (
+        120.0 < frame.f1 < 1200.0
+        and 400.0 < frame.f2 < 3500.0
+        and (frame.f3 == 0.0 or frame.f3 > frame.f2)
+    )
+
+
+# ---------------------------------------------------------------------------
+# Speech activity and vowel nuclei
+# ---------------------------------------------------------------------------
+
+
+def speech_threshold(frames: list[Frame]) -> float:
+    levels = np.array([frame.intensity for frame in frames if frame.intensity > 0])
+    if levels.size == 0:
+        return 35.0
+    return max(35.0, float(np.percentile(levels, 95)) - 25.0)
+
+
+def speech_segments(frames: list[Frame], threshold: float) -> list[tuple[float, float]]:
+    segments: list[tuple[float, float]] = []
+    current: list[Frame] = []
+    for frame in frames:
+        if frame.intensity < threshold:
+            continue
+        if current and frame.t - current[-1].t > 0.06:
+            if current[-1].t - current[0].t >= 0.06:
+                segments.append((current[0].t, current[-1].t))
+            current = []
+        current.append(frame)
+    if current and current[-1].t - current[0].t >= 0.06:
+        segments.append((current[0].t, current[-1].t))
+    return segments
+
+
+def vowel_nuclei(frames: list[Frame], threshold: float) -> list[Nucleus]:
+    level_floor = threshold + 9.0
+    candidates = [
+        frame
+        for frame in frames
+        if frame.f0 > 0 and frame.intensity >= level_floor and valid_formants(frame)
+    ]
+
+    groups: list[list[Frame]] = []
+    current: list[Frame] = []
+    for frame in candidates:
+        if current and frame.t - current[-1].t > 0.045:
+            groups.append(current)
+            current = []
+        current.append(frame)
+    if current:
+        groups.append(current)
+
+    nuclei: list[Nucleus] = []
+    for group in groups:
+        if len(group) < 4:
+            continue
+        start, end = group[0].t, group[-1].t
+        if end - start < 0.045:
+            continue
+        nuclei.append(
+            Nucleus(
+                start=start,
+                end=end,
+                f1=float(np.median([frame.f1 for frame in group])),
+                f2=float(np.median([frame.f2 for frame in group])),
+                f3=float(np.median([frame.f3 for frame in group if frame.f3 > 0]) or 0.0),
+                b1=float(np.median([frame.b1 for frame in group if frame.b1 > 0]) or 0.0),
+                f0=float(np.median([frame.f0 for frame in group])),
+                intensity=float(np.mean([frame.intensity for frame in group])),
+                frames=len(group),
+            )
+        )
+    return nuclei
+
+
+def primary_nucleus(nuclei: list[Nucleus]) -> Nucleus | None:
+    if not nuclei:
+        return None
+    return max(nuclei, key=lambda nucleus: nucleus.duration * max(1.0, nucleus.intensity - 40.0))
+
+
+def _word_position(text: str, word: str) -> float | None:
+    """Relative position (0-1) of ``word`` inside ``text``.
+
+    Used to pick the nucleus that most likely belongs to the focal word when
+    the learner shadows a whole sentence.  This is a coarse ordinal heuristic,
+    not a forced alignment: if the word is absent, the caller falls back to the
+    most salient nucleus.
+    """
+
+    words = re.findall(r"[^\W\d_]+", _normalise_ipa(text).lower(), flags=re.UNICODE)
+    target = re.findall(r"[^\W\d_]+", _normalise_ipa(word).lower(), flags=re.UNICODE)
+    if not words or not target:
+        return None
+    needle = target[0]
+    for index, candidate in enumerate(words):
+        if candidate == needle or candidate.startswith(needle) or needle.startswith(candidate):
+            return (index + 0.5) / len(words)
+    return None
+
+
+def focal_nucleus(
+    nuclei: list[Nucleus],
+    speech_start: float,
+    speech_end: float,
+    target_text: str,
+    target_word: str,
+) -> Nucleus | None:
+    salient = primary_nucleus(nuclei)
+    if not nuclei:
+        return salient
+    position = _word_position(target_text, target_word)
+    if position is None or speech_end <= speech_start:
+        return salient
+    expected = speech_start + position * (speech_end - speech_start)
+    return min(
+        nuclei,
+        key=lambda nucleus: abs((nucleus.start + nucleus.end) / 2.0 - expected),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Vowel description
+# ---------------------------------------------------------------------------
+
+
+def _normalise_ipa(text: str) -> str:
+    return unicodedata.normalize("NFC", text or "")
+
+
+def target_vowels(ipa: str) -> list[str]:
+    text = _normalise_ipa(ipa)
+    found: list[str] = []
+    for index, symbol in enumerate(text):
+        if symbol not in IPA_VOWEL_SYMBOLS:
+            continue
+        nasal = index + 1 < len(text) and text[index + 1] in {"\u0303", "~"}
+        found.append(symbol + "\u0303" if nasal else symbol)
+    return found
+
+
+def base_vowel(symbol: str) -> str:
+    return symbol.replace("\u0303", "").replace("~", "")
+
+
+def _targets_per_nucleus(targets: list[str], count: int) -> list[str | None]:
+    """Map target vowels onto detected nuclei in reading order.
+
+    Comparing every nucleus with the closest of all targets would hide a
+    missing vowel (an /o/ can look "close enough" to /a/ in another position).
+    Proportional alignment is coarse but keeps the correspondence honest.
+    """
+
+    if count <= 0:
+        return []
+    if not targets:
+        return [None] * count
+    if len(targets) == 1:
+        return targets * count
+
+    mapped: list[str] = []
+    for index in range(count):
+        position = (
+            0
+            if count == 1
+            else round(index * (len(targets) - 1) / (count - 1))
+        )
+        mapped.append(targets[min(len(targets) - 1, max(0, position))])
+    return mapped
+
+
+def vowel_distance(f1: float, f2: float, target: str) -> float:
+    prototype = VOWEL_PROTOTYPES.get(_normalise_ipa(target)) or VOWEL_PROTOTYPES.get(
+        base_vowel(target)
+    )
+    if prototype is None:
+        return 99.0
+    return math.sqrt(((f1 - prototype[0]) / 180.0) ** 2 + ((f2 - prototype[1]) / 340.0) ** 2)
+
+
+def classify_vowel(f1: float, f2: float) -> tuple[str, float, float]:
+    best_symbol = "?"
+    best_distance = 99.0
+    for symbol, (cf1, cf2) in ORAL_PROTOTYPES.items():
+        distance = math.sqrt(((f1 - cf1) / 180.0) ** 2 + ((f2 - cf2) / 340.0) ** 2)
+        if distance < best_distance:
+            best_symbol, best_distance = symbol, distance
+    confidence = max(0.0, min(1.0, 1.0 - best_distance / 2.2))
+    return best_symbol, best_distance, confidence
+
+
+def describe_nucleus(nucleus: Nucleus, targets: list[str]) -> dict[str, Any]:
+    detected, category_distance, category_confidence = classify_vowel(nucleus.f1, nucleus.f2)
+
+    target = None
+    distance = None
+    match = None
+    confidence = category_confidence
+    if targets:
+        scored = [(vowel_distance(nucleus.f1, nucleus.f2, item), item) for item in targets]
+        distance, target = min(scored, key=lambda item: item[0])
+        # 1.15 keeps real contrasts apart (e.g. /y/ vs /ø/ = 1.67, /a/ vs /ɑ/
+        # = 1.15) while tolerating the /e/-/ɛ/ and /o/-/u/ neighbourhoods.
+        match = distance <= 1.15
+        confidence = max(0.0, min(1.0, 1.0 - distance / 2.2))
+
+    return {
+        "start": round(nucleus.start, 3),
+        "end": round(nucleus.end, 3),
+        "duration": round(nucleus.duration, 3),
+        "f1": round(nucleus.f1, 1),
+        "f2": round(nucleus.f2, 1),
+        "f3": round(nucleus.f3, 1),
+        "f0": round(nucleus.f0, 1),
+        "detected": detected,
+        "categoryDistance": round(category_distance, 2),
+        "target": target,
+        "distance": round(distance, 2) if distance is not None else None,
+        "match": match,
+        "confidence": round(confidence, 2),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Nasality and /ʁ/ heuristics
+# ---------------------------------------------------------------------------
+
+
+def nasality_from_bandwidth(bandwidth: float | None) -> tuple[float, float | None]:
+    """Approximate nasal coupling from Praat's F1 bandwidth estimate.
+
+    Nasal coupling widens and detunes F1.  This is only reported as an
+    indicator for nasal targets: back oral vowels such as /u/ also show a wide
+    F1 bandwidth, so the value must never be interpreted out of context.
+    """
+
+    if not bandwidth or math.isnan(bandwidth):
+        return 0.5, None
+    index = max(0.0, min(1.0, (bandwidth - 90.0) / 180.0))
+    return index, float(bandwidth)
+
+
+def describe_nasality(
+    index: float, bandwidth: float | None, targets: list[str]
+) -> dict[str, Any]:
+    target_nasal = any("\u0303" in vowel or "~" in vowel for vowel in targets)
+    if bandwidth is None:
+        verdict = "inconclusive"
+        match = None
+    elif not target_nasal:
+        verdict = "not_applicable"
+        match = None
+    else:
+        nasal_like = index >= 0.5
+        verdict = "nasal_like" if nasal_like else "oral_like"
+        match = nasal_like
+    return {
+        "index": round(index, 2),
+        "bandwidthHz": round(bandwidth, 1) if bandwidth is not None else None,
+        "verdict": verdict,
+        "targetNasal": target_nasal,
+        "match": match,
+        "confidence": "low",
+    }
+
+
+def describe_r(
+    frames: list[Frame],
+    nuclei: list[Nucleus],
+    threshold: float,
+    target_ipa: str,
+) -> dict[str, Any] | None:
+    # Only the French uvular fricative is modelled here.  Spanish/Russian
+    # trills and English approximants must not receive French /ʁ/ advice.
+    if "ʁ" not in _normalise_ipa(target_ipa):
+        return None
+
+    def inside_nucleus(frame: Frame) -> bool:
+        return any(nucleus.start - 0.02 <= frame.t <= nucleus.end + 0.02 for nucleus in nuclei)
+
+    consonants = [
+        frame
+        for frame in frames
+        if frame.intensity >= threshold and not inside_nucleus(frame)
+    ]
+    if len(consonants) < 3:
+        return {
+            "inTarget": True,
+            "verdict": "insufficient",
+            "confidence": "low",
+            "voicingRatio": None,
+            "meanZcr": None,
+            "spectralCentroid": None,
+        }
+
+    voicing = float(np.mean([1.0 if frame.f0 > 0 else 0.0 for frame in consonants]))
+    mean_zcr = float(np.mean([frame.zcr for frame in consonants]))
+    centroid = float(np.mean([frame.centroid for frame in consonants]))
+
+    if voicing >= 0.35 and centroid <= 2500.0:
+        verdict = "uvular_like"
+    elif mean_zcr >= 0.18 or centroid >= 2600.0:
+        verdict = "alveolar_like"
+    else:
+        verdict = "unclear"
+
+    return {
+        "inTarget": True,
+        "verdict": verdict,
+        "confidence": "low",
+        "voicingRatio": round(voicing, 2),
+        "meanZcr": round(mean_zcr, 3),
+        "spectralCentroid": round(centroid, 1),
+    }
+
+
+# ---------------------------------------------------------------------------
+# DTW comparison with the reference
+# ---------------------------------------------------------------------------
+
+
+def _mfcc_features(
+    sound: parselmouth.Sound,
+    start: float,
+    end: float,
+    max_frames: int = 500,
+) -> np.ndarray | None:
+    mfcc = sound.to_mfcc(number_of_coefficients=12)
+    matrix = mfcc.to_matrix()
+    values = matrix.values[1:]  # drop c0 (energy) to compare spectral shape
+    times = matrix.xs()
+    mask = (times >= start) & (times <= end)
+    values = values[:, mask]
+    if values.shape[1] < 8:
+        return None
+
+    if values.shape[1] > max_frames:
+        indices = np.linspace(0, values.shape[1] - 1, max_frames).astype(int)
+        values = values[:, indices]
+
+    # Remove the per-frame mean and normalise the vector.  A temporal z-score
+    # (the usual CMVN recipe) destroys sustained vowels: their coefficients are
+    # almost constant, so dividing by a tiny standard deviation amplifies noise.
+    values = values - values.mean(axis=0, keepdims=True)
+    values = values / (np.linalg.norm(values, axis=0, keepdims=True) + 1e-6)
+    return values.T
+
+
+def dtw_cosine(first: np.ndarray, second: np.ndarray) -> tuple[float, list[tuple[int, int]]] | None:
+    """Banded DTW with a cosine distance. Returns the average distance and path."""
+
+    first = first / (np.linalg.norm(first, axis=1, keepdims=True) + 1e-9)
+    second = second / (np.linalg.norm(second, axis=1, keepdims=True) + 1e-9)
+    cost = 1.0 - first @ second.T
+    n, m = cost.shape
+    band = max(15, abs(n - m) + int(0.20 * max(n, m)))
+
+    accumulated = np.full((n + 1, m + 1), np.inf)
+    backtrack = np.full((n + 1, m + 1), -1, dtype=np.int8)
+    accumulated[0, 0] = 0.0
+
+    for i in range(1, n + 1):
+        for j in range(max(1, i - band), min(m, i + band) + 1):
+            candidates = (
+                accumulated[i - 1, j - 1],
+                accumulated[i - 1, j],
+                accumulated[i, j - 1],
+            )
+            direction = int(np.argmin(candidates))
+            accumulated[i, j] = cost[i - 1, j - 1] + candidates[direction]
+            backtrack[i, j] = direction
+
+    if not np.isfinite(accumulated[n, m]):
+        return None
+
+    path: list[tuple[int, int]] = []
+    i, j = n, m
+    while i > 0 and j > 0:
+        path.append((i - 1, j - 1))
+        direction = backtrack[i, j]
+        if direction == 0:
+            i -= 1
+            j -= 1
+        elif direction == 1:
+            i -= 1
+        elif direction == 2:
+            j -= 1
+        else:
+            break
+    path.reverse()
+    if not path:
+        return None
+    return float(accumulated[n, m] / len(path)), path
+
+
+def tempo_profile(path: list[tuple[int, int]], parts: int = 3) -> list[float]:
+    if len(path) < parts * 4:
+        return []
+    max_i = max(point[0] for point in path) + 1
+    max_j = max(point[1] for point in path) + 1
+    global_slope = max_i / max(1, max_j)
+    profile: list[float] = []
+    for index in range(parts):
+        low = int(len(path) * index / parts)
+        high = int(len(path) * (index + 1) / parts)
+        chunk = path[low:high]
+        if len(chunk) < 2:
+            profile.append(1.0)
+            continue
+        delta_i = chunk[-1][0] - chunk[0][0]
+        delta_j = chunk[-1][1] - chunk[0][1]
+        slope = (delta_i + 0.5) / (delta_j + 0.5)
+        profile.append(float(slope / max(1e-6, global_slope)))
+    return [round(value, 2) for value in profile]
+
+
+# ---------------------------------------------------------------------------
+# Reference synthesis
+# ---------------------------------------------------------------------------
+
+
+def synthesize_reference(text: str, language: str, destination: str) -> bool:
+    if not text.strip():
+        return False
+    binary = os.environ.get("ESPEAK_BIN", "espeak-ng")
+    if not shutil.which(binary):
+        return False
+    voice = ESPEAK_VOICES.get(language, "fr-fr")
+    try:
+        subprocess.run(
+            [binary, "-v", voice, "-s", "145", "-w", destination, text],
+            check=True,
+            capture_output=True,
+            timeout=30,
+        )
+    except Exception:
+        return False
+    return os.path.exists(destination) and os.path.getsize(destination) > 44
+
+
+# ---------------------------------------------------------------------------
+# Optional lexical recognition (Vosk)
+# ---------------------------------------------------------------------------
+
+_VOSK_MODEL: Any | None = None
+
+
+def _normalise_words(text: str) -> list[str]:
+    lowered = _normalise_ipa(text).lower()
+    return re.findall(r"[^\W\d_]+", lowered, flags=re.UNICODE)
+
+
+def word_error_rate(reference: str, hypothesis: str) -> float:
+    expected = _normalise_words(reference)
+    observed = _normalise_words(hypothesis)
+    if not expected:
+        return 0.0
+    previous = list(range(len(observed) + 1))
+    for index, expected_word in enumerate(expected, start=1):
+        current = [index]
+        for column, observed_word in enumerate(observed, start=1):
+            cost = 0 if expected_word == observed_word else 1
+            current.append(
+                min(
+                    previous[column] + 1,
+                    current[column - 1] + 1,
+                    previous[column - 1] + cost,
+                )
+            )
+        previous = current
+    return previous[-1] / len(expected)
+
+
+def transcribe_with_vosk(
+    sound: parselmouth.Sound,
+    language: str,
+    target_text: str,
+) -> dict[str, Any]:
+    global _VOSK_MODEL
+
+    model_path = os.environ.get("VOSK_MODEL_PATH", "")
+    model_language = os.environ.get("VOSK_MODEL_LANG", "fr")
+    if not model_path or not os.path.isdir(model_path) or language != model_language:
+        return {
+            "available": False,
+            "status": "not_configured",
+            "score": None,
+            "text": None,
+            "detail": "Modèle Vosk non installé pour cette langue sur le serveur.",
+        }
+
+    try:
+        from vosk import KaldiRecognizer, Model  # type: ignore
+    except Exception:
+        return {
+            "available": False,
+            "status": "not_installed",
+            "score": None,
+            "text": None,
+            "detail": "Le paquet Python « vosk » n'est pas installé.",
+        }
+
+    try:
+        if _VOSK_MODEL is None:
+            _VOSK_MODEL = Model(model_path)
+        values = sound.values[0] if sound.values.ndim > 1 else sound.values
+        pcm = (np.clip(values, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
+        recogniser = KaldiRecognizer(_VOSK_MODEL, int(sound.sampling_frequency))
+        recogniser.SetWords(True)
+        recogniser.AcceptWaveform(pcm)
+        payload = json.loads(recogniser.FinalResult())
+        text = str(payload.get("text", "")).strip()
+        score = None
+        if target_text.strip():
+            score = round(max(0.0, 1.0 - word_error_rate(target_text, text)) * 100.0, 1)
+        return {
+            "available": True,
+            "status": "ok",
+            "score": score,
+            "text": text,
+            "detail": "Transcription Vosk / Kaldi.",
+        }
+    except Exception as error:  # pragma: no cover - depends on an optional model
+        return {
+            "available": False,
+            "status": "error",
+            "score": None,
+            "text": None,
+            "detail": f"Échec de la reconnaissance Vosk : {error}",
+        }
+
+
+# ---------------------------------------------------------------------------
+# Aggregation
+# ---------------------------------------------------------------------------
+
+
+def _count_syllables(text: str) -> int:
+    words = re.findall(r"[^\W\d_]+", text, flags=re.UNICODE)
+    total = 0
+    for word in words:
+        groups = re.findall(r"[aeiouyàâäéèêëîïôöùûüœæ]+", word.lower())
+        total += max(1, len(groups))
+    return total
+
+
+def _count_ipa_syllables(ipa: str) -> int:
+    """Count vowel groups in an IPA string (diacritics stay attached)."""
+
+    if not ipa:
+        return 0
+    count = 0
+    inside = False
+    for symbol in unicodedata.normalize("NFD", ipa):
+        if symbol in IPA_VOWEL_SYMBOLS:
+            if not inside:
+                count += 1
+                inside = True
+        elif symbol in {"\u0303", "~", "ː", "ˑ", "\u032f", "\u0329"}:
+            continue
+        else:
+            inside = False
+    return count
+
+
+def _clamp(value: float, low: float = 0.0, high: float = 100.0) -> float:
+    return max(low, min(high, value))
+
+
+def _downsample(values: list[float], maximum: int = 120) -> list[float]:
+    array = np.asarray(values, dtype=float)
+    if array.size <= maximum:
+        return [round(float(value), 2) for value in array]
+    indices = np.linspace(0, array.size - 1, maximum).astype(int)
+    return [round(float(value), 2) for value in array[indices]]
+
+
+def _frames_track(
+    frames: list[Frame], start: float, end: float
+) -> dict[str, list[float | None]]:
+    selected = [frame for frame in frames if start - 0.03 <= frame.t <= end + 0.03]
+    if not selected:
+        return {"times": [], "f0": [], "intensity": [], "f1": [], "f2": []}
+    origin = selected[0].t
+    times = [round(frame.t - origin, 3) for frame in selected]
+    return {
+        "times": _downsample(times),
+        "f0": _downsample([frame.f0 if frame.f0 > 0 else 0.0 for frame in selected]),
+        "intensity": _downsample([frame.intensity for frame in selected]),
+        "f1": _downsample([frame.f1 for frame in selected]),
+        "f2": _downsample([frame.f2 for frame in selected]),
+    }
+
+
+def _reference_track(sound: parselmouth.Sound, frames: list[Frame]) -> dict[str, Any]:
+    threshold = speech_threshold(frames)
+    segments = speech_segments(frames, threshold)
+    start = segments[0][0] if segments else 0.0
+    end = segments[-1][1] if segments else sound.duration
+    return {
+        "duration": round(sound.duration, 2),
+        "speechDuration": round(sum(b - a for a, b in segments), 2),
+        "track": _frames_track(frames, start, end),
+    }
+
+
+def analyze_shadowing(
+    audio: bytes,
+    filename: str,
+    *,
+    target_text: str = "",
+    target_word: str = "",
+    target_ipa: str = "",
+    language: str = "fr",
+    reference_audio: bytes | None = None,
+    reference_filename: str = "reference.wav",
+) -> dict[str, Any]:
+    language = language if language in SUPPORTED_LANGUAGES else "fr"
+    requested_targets = target_vowels(target_ipa)
+
+    sound = load_sound(audio, filename)
+    frames = extract_frames(sound)
+    threshold = speech_threshold(frames)
+    segments = speech_segments(frames, threshold)
+
+    if segments:
+        speech_start, speech_end = segments[0][0], segments[-1][1]
+    else:
+        speech_start, speech_end = 0.0, sound.duration
+
+    nuclei = vowel_nuclei(frames, threshold)
+    primary = focal_nucleus(nuclei, speech_start, speech_end, target_text, target_word)
+    targets_per_nucleus = _targets_per_nucleus(requested_targets, len(nuclei))
+    described_nuclei = [
+        describe_nucleus(nucleus, [target]) if target else describe_nucleus(nucleus, [])
+        for nucleus, target in zip(nuclei, targets_per_nucleus)
+    ]
+    described_primary = describe_nucleus(primary, requested_targets) if primary else None
+
+    nasality = None
+    if primary:
+        nasal_index, nasal_bandwidth = nasality_from_bandwidth(primary.b1)
+        nasality = describe_nasality(nasal_index, nasal_bandwidth, requested_targets)
+
+    r_analysis = describe_r(frames, nuclei, threshold, target_ipa)
+
+    voiced = [
+        frame.f0
+        for frame in frames
+        if frame.f0 > 0 and speech_start - 0.05 <= frame.t <= speech_end + 0.05
+    ]
+    f0_mean = float(np.mean(voiced)) if voiced else 0.0
+    f0_min = float(np.min(voiced)) if voiced else 0.0
+    f0_max = float(np.max(voiced)) if voiced else 0.0
+    f0_range = (
+        12.0 * math.log2(f0_max / f0_min) if f0_min > 0 and f0_max > f0_min else 0.0
+    )
+    levels = [
+        frame.intensity
+        for frame in frames
+        if frame.intensity > 0 and speech_start - 0.05 <= frame.t <= speech_end + 0.05
+    ]
+
+    speech_duration = sum(end - start for start, end in segments)
+    if speech_duration <= 0:
+        speech_duration = max(0.1, speech_end - speech_start)
+
+    # Speech rate should reflect what was actually produced.  Detected vowel
+    # nuclei are the most reliable count; the target text is only a fallback
+    # when formant tracking was too poor to find at least two nuclei.
+    text_syllables = _count_syllables(target_text) or _count_ipa_syllables(target_ipa)
+    syllables = len(nuclei) if len(nuclei) >= 2 else text_syllables
+    if syllables == 0:
+        syllables = max(1, len(nuclei))
+    articulation_rate = syllables / max(0.1, speech_duration)
+
+    pauses = [
+        (segments[index][0] - segments[index - 1][1])
+        for index in range(1, len(segments))
+        if segments[index][0] - segments[index - 1][1] >= 0.12
+    ]
+
+    # Reference + DTW -----------------------------------------------------
+    reference: dict[str, Any] = {
+        "available": False,
+        "source": None,
+        "duration": None,
+        "speechDuration": None,
+        "durationRatio": None,
+        "dtwSimilarity": None,
+        "tempoProfile": [],
+        "track": None,
+    }
+
+    reference_sound: parselmouth.Sound | None = None
+    if reference_audio:
+        try:
+            reference_sound = load_sound(reference_audio, reference_filename)
+            reference["source"] = "upload"
+        except AudioDecodeError:
+            reference_sound = None
+
+    if reference_sound is None:
+        with tempfile.TemporaryDirectory(prefix="ww-ref-") as tmp:
+            destination = os.path.join(tmp, "reference.wav")
+            if synthesize_reference(target_text, language, destination):
+                try:
+                    reference_sound = parselmouth.Sound(destination).convert_to_mono().resample(16000)
+                    reference["source"] = "espeak-ng"
+                except Exception:
+                    reference_sound = None
+
+    if reference_sound is not None:
+        reference_frames = extract_frames(reference_sound)
+        reference_data = _reference_track(reference_sound, reference_frames)
+        reference.update(reference_data)
+        reference["available"] = True
+
+        reference_threshold = speech_threshold(reference_frames)
+        reference_segments = speech_segments(reference_frames, reference_threshold)
+        ref_start = reference_segments[0][0] if reference_segments else 0.0
+        ref_end = reference_segments[-1][1] if reference_segments else reference_sound.duration
+        reference["speechDuration"] = round(
+            sum(end - start for start, end in reference_segments), 2
+        )
+        if reference["speechDuration"] and reference["speechDuration"] > 0:
+            reference["durationRatio"] = round(
+                speech_duration / reference["speechDuration"], 2
+            )
+
+        user_features = _mfcc_features(sound, speech_start, speech_end)
+        ref_features = _mfcc_features(reference_sound, ref_start, ref_end)
+        if user_features is not None and ref_features is not None:
+            alignment = dtw_cosine(user_features, ref_features)
+            if alignment is not None:
+                average_cost, path = alignment
+                reference["dtwSimilarity"] = round(max(0.0, min(1.0, 1.0 - average_cost)), 3)
+                reference["tempoProfile"] = tempo_profile(path)
+
+    lexical = transcribe_with_vosk(sound, language, target_text)
+
+    # Scores --------------------------------------------------------------
+    articulation = 55.0
+    if described_primary:
+        distance = described_primary.get("distance")
+        confidence = float(described_primary.get("confidence") or 0.0)
+        if distance is None:
+            articulation = 55.0 + 25.0 * confidence
+        elif described_primary.get("match"):
+            articulation = 72.0 + 26.0 * confidence
+        else:
+            articulation = _clamp(95.0 - float(distance) * 24.0, 20.0, 90.0)
+
+    if r_analysis:
+        if r_analysis["verdict"] == "alveolar_like":
+            articulation -= 12.0
+        elif r_analysis["verdict"] == "uvular_like":
+            articulation += 5.0
+
+    if nasality and nasality["targetNasal"]:
+        if nasality["verdict"] == "nasal_like":
+            articulation += 4.0
+        elif nasality["verdict"] == "oral_like":
+            articulation -= 6.0
+
+    articulation = _clamp(articulation)
+
+    pause_penalty = min(15.0, sum(1 for pause in pauses if pause >= 0.18) * 4.0)
+    rhythm_reliable = True
+    short_clip = False
+    if reference["dtwSimilarity"] is not None and reference["durationRatio"]:
+        duration_score = math.exp(-abs(math.log(max(0.2, reference["durationRatio"]))) * 1.5)
+        rhythm = (0.55 * duration_score + 0.45 * reference["dtwSimilarity"]) * 100.0
+        rhythm -= pause_penalty
+    else:
+        baseline = SYLLABLE_RATE_BASELINE.get(language, 4.5)
+        rhythm = math.exp(-abs(articulation_rate - baseline) / baseline * 1.8) * 100.0
+        rhythm -= pause_penalty
+        # A single word or a very short clip cannot yield a meaningful
+        # articulation rate: finishing a vowel early must not look like a
+        # rhythm error, so the axis is reported as non-evaluated instead.
+        short_clip = speech_duration < 0.9 or syllables <= 1
+        if short_clip:
+            rhythm = 65.0
+            rhythm_reliable = False
+
+    rhythm = _clamp(rhythm)
+
+    if lexical.get("available") and lexical.get("score") is not None:
+        lexical_score = float(lexical["score"])
+        if rhythm_reliable:
+            overall = articulation * 0.45 + rhythm * 0.30 + lexical_score * 0.25
+        else:
+            overall = articulation * 0.60 + lexical_score * 0.40
+    else:
+        lexical_score = None
+        if rhythm_reliable:
+            overall = articulation * 0.55 + rhythm * 0.45
+        else:
+            overall = articulation
+
+    advice = _build_advice(
+        described_primary=described_primary,
+        target_ipa=target_ipa,
+        nasality=nasality,
+        r_analysis=r_analysis,
+        reference=reference,
+        rhythm=rhythm,
+        rhythm_reliable=rhythm_reliable,
+        lexical=lexical,
+        language=language,
+        articulation_rate=articulation_rate,
+        pauses=pauses,
+    )
+
+    return {
+        "ok": True,
+        "service": "wonderword-phonetics",
+        "version": __version__,
+        "language": language,
+        "target": {
+            "text": target_text,
+            "word": target_word,
+            "ipa": target_ipa,
+            "vowels": requested_targets,
+        },
+        "duration": round(sound.duration, 2),
+        "speech": {
+            "start": round(speech_start, 3),
+            "end": round(speech_end, 3),
+            "speechDuration": round(speech_duration, 3),
+            "pauseCount": len(pauses),
+            "longestPauseMs": round(max(pauses) * 1000.0) if pauses else 0,
+        },
+        "prosody": {
+            "f0Mean": round(f0_mean, 1),
+            "f0Min": round(f0_min, 1),
+            "f0Max": round(f0_max, 1),
+            "f0RangeSt": round(f0_range, 1),
+            "intensityMean": round(float(np.mean(levels)), 1) if levels else 0.0,
+            "syllables": syllables,
+            "articulationRate": round(articulation_rate, 2),
+        },
+        "reference": reference,
+        "vowels": described_nuclei,
+        "vowel": described_primary,
+        "consonant": {"r": r_analysis},
+        "nasality": nasality,
+        "axes": {
+            "lexical": lexical,
+            "articulation": {
+                "score": round(articulation, 1),
+                "detail": _articulation_detail(described_primary, r_analysis, nasality),
+            },
+            "rhythm": {
+                "score": round(rhythm, 1),
+                "reliable": rhythm_reliable,
+                "detail": _rhythm_detail(
+                    reference, articulation_rate, pauses, language, short_clip
+                ),
+            },
+        },
+        "overall": round(_clamp(overall), 1),
+        "advice": advice,
+        "tracks": _frames_track(frames, speech_start, speech_end),
+    }
+
+
+def _articulation_detail(
+    primary: dict[str, Any] | None,
+    r_analysis: dict[str, Any] | None,
+    nasality: dict[str, Any] | None,
+) -> str:
+    if not primary:
+        return "Aucune voyelle stable détectée : rapprochez le micro et parlez un peu plus fort."
+    parts = [
+        f"Voyelle mesurée : /{primary['detected']}/ (F1 {primary['f1']:.0f} Hz, "
+        f"F2 {primary['f2']:.0f} Hz)."
+    ]
+    if primary.get("target"):
+        if primary.get("match"):
+            parts.append(f"Correspond à la cible /{primary['target']}/.")
+        else:
+            parts.append(f"La cible était /{primary['target']}/.")
+    if r_analysis and r_analysis["verdict"] != "insufficient":
+        verdict = {
+            "uvular_like": "fricative uvulaire probable",
+            "alveolar_like": "réalisation alvéolaire probable",
+            "unclear": "réalisation ambiguë",
+        }[r_analysis["verdict"]]
+        parts.append(f"/ʁ/ : {verdict}.")
+    if nasality and nasality["targetNasal"]:
+        nasal_verdict = {
+            "presente": "présente.",
+            "insuffisante": "insuffisante.",
+            "inconclusive": "non concluante (largeur de F1 indisponible).",
+        }
+        key = {
+            "nasal_like": "presente",
+            "oral_like": "insuffisante",
+        }.get(nasality["verdict"], "inconclusive")
+        parts.append(f"Nasalité {nasal_verdict[key]}")
+    return " ".join(parts)
+
+
+def _rhythm_detail(
+    reference: dict[str, Any],
+    articulation_rate: float,
+    pauses: list[float],
+    language: str,
+    short_clip: bool = False,
+) -> str:
+    if reference.get("available") and reference.get("durationRatio") is not None:
+        ratio = float(reference["durationRatio"])
+        comparison = "plus lent" if ratio > 1.0 else "plus rapide"
+        base = (
+            f"Durée {abs(1.0 - ratio) * 100:.0f}% {comparison} que la référence "
+            f"({ratio:.2f}×)."
+        )
+    elif short_clip:
+        base = (
+            "Extrait trop court pour un débit fiable (moins de 0,9 s ou une seule "
+            "syllabe) : le rythme n'est pas noté."
+        )
+    else:
+        baseline = SYLLABLE_RATE_BASELINE.get(language, 4.5)
+        base = (
+            f"Débit articulatoire {articulation_rate:.1f} syllabes/s "
+            f"(repère {baseline:.1f})."
+        )
+    if pauses:
+        base += f" {len(pauses)} pause(s), la plus longue {max(pauses) * 1000:.0f} ms."
+    else:
+        base += " Aucune pause longue détectée."
+    return base
+
+
+def _build_advice(
+    *,
+    described_primary: dict[str, Any] | None,
+    target_ipa: str,
+    nasality: dict[str, Any] | None,
+    r_analysis: dict[str, Any] | None,
+    reference: dict[str, Any],
+    rhythm: float,
+    rhythm_reliable: bool,
+    lexical: dict[str, Any],
+    language: str,
+    articulation_rate: float,
+    pauses: list[float],
+) -> list[str]:
+    advice: list[str] = []
+
+    if described_primary and described_primary.get("target"):
+        if described_primary.get("match"):
+            advice.append(
+                f"La voyelle cible /{described_primary['target']}/ est bien réalisée "
+                f"(F2 = {described_primary['f2']:.0f} Hz)."
+            )
+        else:
+            advice.append(
+                f"La voyelle mesurée (/{described_primary['detected']}/, F2 = "
+                f"{described_primary['f2']:.0f} Hz) s'éloigne de /{described_primary['target']}/. "
+                "Travaillez la position de la langue et l'arrondissement des lèvres."
+            )
+
+    if r_analysis and r_analysis["verdict"] == "alveolar_like":
+        advice.append(
+            "La consonne /ʁ/ semble alvéolaire (comme la « r » espagnole). "
+            "Cherchez une friction plus postérieure, au niveau de la luette."
+        )
+    elif r_analysis and r_analysis["verdict"] == "uvular_like":
+        advice.append("La friction uvulaire de /ʁ/ est perceptible : gardez ce point d'articulation.")
+
+    if nasality and nasality["targetNasal"] and nasality["verdict"] == "oral_like":
+        advice.append(
+            "Indice de nasalité faible (largeur de F1 étroite) : laissez passer l'air par le nez "
+            "et abaissez légèrement le voile du palais."
+        )
+
+    if reference.get("tempoProfile"):
+        profile = reference["tempoProfile"]
+        slowest = max(range(len(profile)), key=lambda index: profile[index])
+        if profile[slowest] >= 1.18:
+            advice.append(
+                f"Le rythme ralentit dans le {(slowest + 1)}e tiers de l'énoncé "
+                f"({profile[slowest]:.2f}×). Enchaînez sans reprendre votre souffle."
+            )
+    if pauses:
+        advice.append(
+            f"Une pause de {max(pauses) * 1000:.0f} ms coupe la phrase : gardez un seul "
+            "souffle pour les groupes de sens."
+        )
+
+    if not lexical.get("available"):
+        advice.append(
+            "Le diagnostic lexical automatique (Vosk) n'est pas encore actif sur ce serveur : "
+            "les scores portent sur l'acoustique et le rythme."
+        )
+    elif lexical.get("score") is not None and float(lexical["score"]) < 80:
+        advice.append(
+            f"La transcription automatique ne retrouve que {lexical['score']:.0f}% des mots cibles. "
+            "Articulez davantage les consonnes finales."
+        )
+
+    if rhythm < 55 and not pauses and rhythm_reliable:
+        advice.append(
+            "Le débit est éloigné du repère de la langue : essayez de caler votre phrase "
+            "sur la durée de la référence."
+        )
+
+    if not advice:
+        advice.append("Production stable : continuez à comparer votre courbe avec la référence.")
+
+    return advice[:5]
