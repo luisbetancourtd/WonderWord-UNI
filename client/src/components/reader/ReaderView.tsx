@@ -26,6 +26,11 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import {
+  DEFAULT_GEMINI_VOICES,
+  fetchNeuralTtsAudio,
+  speakWithBrowserTts,
+} from '../../lib/tts';
+import {
   resolveCorpusWordState,
   normalizeVocabularyLemma,
   type CorpusEntryItem,
@@ -547,12 +552,16 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [selectedPassage, setSelectedPassage] = useState<string>('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Lecteur Audio TTS V.O. (Web Speech API)
+  // Lecteur Audio TTS V.O. (Google AI Studio Gemini HD + fallback Web Speech API)
   const [showTtsBar, setShowTtsBar] = useState(false);
   const [isTtsPlaying, setIsTtsPlaying] = useState(false);
+  const [isTtsLoading, setIsTtsLoading] = useState(false);
   const [ttsRate, setTtsRate] = useState<0.8 | 1.0 | 1.2>(1.0);
   const [ttsProgress, setTtsProgress] = useState(0);
-  const ttsUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const [ttsVoice, setTtsVoice] = useState<string>('Aoede');
+  const [ttsActiveProvider, setTtsActiveProvider] = useState<'gemini' | 'browser' | null>(null);
+  const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsAudioKeyRef = useRef<string>('');
 
   const bookLang: SupportedLang = useMemo(() => {
     const raw = (chapterData?.book.language || 'fr').toLowerCase();
@@ -635,14 +644,23 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     return map;
   }, [corpusItems]);
 
-  // Arrêter la synthèse vocale au changement de chapitre, mode ou démontage
+  // Arrêter toute synthèse vocale (Gemini WAV ou navigateur) au changement de page, chapitre, mode ou démontage
   useEffect(() => {
     return () => {
+      if (ttsAudioRef.current) {
+        ttsAudioRef.current.pause();
+        ttsAudioRef.current.currentTime = 0;
+        ttsAudioRef.current = null;
+        ttsAudioKeyRef.current = '';
+      }
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
+      setIsTtsPlaying(false);
+      setIsTtsLoading(false);
+      setTtsProgress(0);
     };
-  }, [bookId, currentChapterNum, readerMode]);
+  }, [bookId, currentChapterNum, currentSubPage, readerMode]);
 
   // Charger le chapitre et les annotations du livre pour le Mode 2
   useEffect(() => {
@@ -819,113 +837,133 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     });
   };
 
-  // Prononcer un texte via Web Speech API
+  // Prononcer un mot isolé ou une courte sélection via Web Speech API (instantané, 0 quota)
   const speakText = (text: string, lang: SupportedLang = activeLang, customRate?: number) => {
     if (!('speechSynthesis' in window)) {
       showToast('La synthèse vocale n’est pas supportée par ce navigateur.');
       return;
     }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    const localeMap: Record<SupportedLang, string> = {
-      fr: 'fr-FR',
-      de: 'de-DE',
-      en: 'en-US',
-      es: 'es-ES',
-      ru: 'ru-RU',
-    };
-    utterance.lang = localeMap[lang] || 'fr-FR';
-    utterance.rate = customRate || ttsRate;
-
-    const voices = window.speechSynthesis.getVoices();
-    const matchingVoice =
-      voices.find((v) => v.lang.toLowerCase().startsWith(lang) && v.localService) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith(lang));
-    if (matchingVoice) {
-      utterance.voice = matchingVoice;
-    }
-
-    utterance.onstart = () => setIsTtsPlaying(true);
-    utterance.onend = () => {
-      setIsTtsPlaying(false);
-      setTtsProgress(100);
-    };
-    utterance.onerror = () => setIsTtsPlaying(false);
-
-    window.speechSynthesis.speak(utterance);
+    speakWithBrowserTts(text, lang, customRate || ttsRate);
   };
 
-  // Contrôler la lecture vocale intégrale du chapitre ou du texte d'étude
-  const handleToggleChapterTts = () => {
-    if (!('speechSynthesis' in window)) return;
-
-    if (isTtsPlaying) {
-      window.speechSynthesis.cancel();
-      setIsTtsPlaying(false);
-      return;
-    }
-
-    const plainText =
-      readerMode === 'study'
-        ? studyText.trim()
-        : (chapterData?.chapter.contentHtml || '')
-            .replace(/<[^>]*>/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim();
-
-    if (!plainText) return;
-
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(plainText);
-    const localeMap: Record<SupportedLang, string> = {
-      fr: 'fr-FR',
-      de: 'de-DE',
-      en: 'en-US',
-      es: 'es-ES',
-      ru: 'ru-RU',
-    };
-    utterance.lang = localeMap[activeLang] || 'fr-FR';
-    utterance.rate = ttsRate;
-
-    const voices = window.speechSynthesis.getVoices();
-    const matchingVoice = voices.find((v) => v.lang.toLowerCase().startsWith(activeLang));
-    if (matchingVoice) {
-      utterance.voice = matchingVoice;
-    }
-
-    utterance.onboundary = (event) => {
-      if (plainText.length > 0 && typeof event.charIndex === 'number') {
-        setTtsProgress(Math.min(100, Math.round((event.charIndex / plainText.length) * 100)));
-      }
-    };
-
-    utterance.onend = () => {
-      setIsTtsPlaying(false);
-      setTtsProgress(100);
-    };
-
-    utterance.onerror = () => {
-      setIsTtsPlaying(false);
-    };
-
-    ttsUtteranceRef.current = utterance;
-    setIsTtsPlaying(true);
-    window.speechSynthesis.speak(utterance);
-  };
-
+  // Arrêter complètement le lecteur audio de la page (Gemini HD ou navigateur)
   const handleStopChapterTts = () => {
+    if (ttsAudioRef.current) {
+      ttsAudioRef.current.pause();
+      ttsAudioRef.current.currentTime = 0;
+    }
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
     setIsTtsPlaying(false);
+    setIsTtsLoading(false);
     setTtsProgress(0);
+  };
+
+  // Lecture haute définition de la page courante (Google AI Studio Gemini 2.5 Flash TTS + fallback navigateur)
+  const handleToggleChapterTts = async () => {
+    if (isTtsLoading) return;
+
+    const plainText =
+      readerMode === 'study'
+        ? studyText.trim()
+        : visibleParagraphs
+            .map((p) => p.text)
+            .join(' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+    if (!plainText) {
+      showToast('Aucun texte à lire sur cette page.');
+      return;
+    }
+
+    const playbackKey = `${readerMode}:${activeLang}:${ttsVoice}:${plainText.slice(0, 120)}:${plainText.length}`;
+
+    // 1. Si l'audio Gemini HD de cette page est déjà chargé, basculer lecture / pause sans rappeler l'API
+    if (ttsAudioRef.current && ttsAudioKeyRef.current === playbackKey) {
+      if (isTtsPlaying) {
+        ttsAudioRef.current.pause();
+        setIsTtsPlaying(false);
+      } else {
+        ttsAudioRef.current.playbackRate = ttsRate;
+        ttsAudioRef.current.play().catch(() => {});
+        setIsTtsPlaying(true);
+      }
+      return;
+    }
+
+    // 2. Si lecture navigateur en cours, arrêter
+    if (isTtsPlaying) {
+      handleStopChapterTts();
+      return;
+    }
+
+    // 3. Nettoyer toute lecture précédente puis demander l'audio Gemini HD (caché côté serveur & client)
+    handleStopChapterTts();
+    setIsTtsLoading(true);
+
+    const neural = await fetchNeuralTtsAudio({
+      text: plainText,
+      language: activeLang,
+      voiceName: ttsVoice,
+      mode: 'reading',
+    });
+
+    setIsTtsLoading(false);
+
+    if (neural) {
+      const audio = new Audio(neural.audioUrl);
+      audio.playbackRate = ttsRate;
+      audio.ontimeupdate = () => {
+        if (audio.duration && Number.isFinite(audio.duration) && audio.duration > 0) {
+          setTtsProgress(Math.min(100, Math.round((audio.currentTime / audio.duration) * 100)));
+        }
+      };
+      audio.onended = () => {
+        setIsTtsPlaying(false);
+        setTtsProgress(100);
+      };
+      audio.onerror = () => {
+        setIsTtsPlaying(false);
+      };
+
+      ttsAudioRef.current = audio;
+      ttsAudioKeyRef.current = playbackKey;
+      setTtsActiveProvider('gemini');
+      setIsTtsPlaying(true);
+      audio.play().catch(() => setIsTtsPlaying(false));
+      return;
+    }
+
+    // 4. Fallback gracieux vers la meilleure voix naturelle du navigateur
+    setTtsActiveProvider('browser');
+    setIsTtsPlaying(true);
+    speakWithBrowserTts(plainText, activeLang, ttsRate, {
+      onProgress: (pct) => setTtsProgress(pct),
+      onEnd: () => setIsTtsPlaying(false),
+      onError: () => setIsTtsPlaying(false),
+    });
   };
 
   const handleChangeTtsRate = (newRate: 0.8 | 1.0 | 1.2) => {
     setTtsRate(newRate);
-    if (isTtsPlaying) {
+    if (ttsAudioRef.current) {
+      ttsAudioRef.current.playbackRate = newRate;
+    } else if (isTtsPlaying) {
       handleStopChapterTts();
     }
+  };
+
+  const handleChangeTtsVoice = (newVoice: string) => {
+    setTtsVoice(newVoice);
+    if (ttsAudioRef.current) {
+      ttsAudioRef.current.pause();
+      ttsAudioRef.current = null;
+      ttsAudioKeyRef.current = '';
+    }
+    setIsTtsPlaying(false);
+    setTtsProgress(0);
   };
 
   // Clic sur n'importe quel mot (dans Estudio & Taller ou dans Visor de Libro)
@@ -2286,61 +2324,104 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </span>
           </div>
 
-          {/* 2. BARRE FLOTTANTE D'AUDIO TTS */}
+          {/* 2. BARRE FLOTTANTE D'AUDIO TTS HD (GEMINI 2.5 FLASH TTS) */}
           {showTtsBar && (
             <div className="bg-paper-warm border border-rule rounded-[18px] p-3.5 px-5 shadow-sm flex items-center justify-between gap-4 flex-wrap animate-in fade-in">
               <div className="flex items-center gap-3">
                 <button
                   type="button"
+                  disabled={isTtsLoading}
                   onClick={handleToggleChapterTts}
-                  className="w-9 h-9 rounded-full bg-sauge hover:bg-sauge-2 text-white flex items-center justify-center shadow transition-transform active:scale-95"
-                  title={isTtsPlaying ? 'Mettre en pause' : 'Lire le chapitre'}
+                  className="w-9 h-9 rounded-full bg-sauge hover:bg-sauge-2 text-white flex items-center justify-center shadow transition-transform active:scale-95 disabled:opacity-70 cursor-pointer"
+                  title={
+                    isTtsLoading
+                      ? 'Génération de la voix HD en cours…'
+                      : isTtsPlaying
+                      ? 'Mettre en pause'
+                      : 'Lire la page en voix HD'
+                  }
                 >
-                  {isTtsPlaying ? <Pause size={15} /> : <Play size={15} />}
+                  {isTtsLoading ? (
+                    <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  ) : isTtsPlaying ? (
+                    <Pause size={15} />
+                  ) : (
+                    <Play size={15} />
+                  )}
                 </button>
-                {isTtsPlaying && (
+                {(isTtsPlaying || ttsProgress > 0) && (
                   <button
                     type="button"
                     onClick={handleStopChapterTts}
-                    className="w-8 h-8 rounded-full bg-paper border border-rule text-ink-2 flex items-center justify-center hover:text-ink"
+                    className="w-8 h-8 rounded-full bg-paper border border-rule text-ink-2 flex items-center justify-center hover:text-ink cursor-pointer"
                     title="Arrêter"
                   >
                     <Square size={12} />
                   </button>
                 )}
                 <div>
-                  <p className="text-[12.5px] font-bold text-ink m-0">
-                    Lecture Naturelle · Voix {langLabelMap[bookLang]}
-                  </p>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="text-[12.5px] font-bold text-ink m-0">
+                      Lecture HD · {langLabelMap[bookLang]}
+                    </p>
+                    <span
+                      className={`text-[9.5px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                        ttsActiveProvider === 'browser'
+                          ? 'bg-paper border border-rule text-ink-3'
+                          : 'bg-prune-wash text-prune'
+                      }`}
+                    >
+                      {isTtsLoading
+                        ? 'Synthèse Gemini…'
+                        : ttsActiveProvider === 'browser'
+                        ? 'Voix Navigateur'
+                        : `Gemini HD · ${ttsVoice}`}
+                    </span>
+                  </div>
                   <p className="text-[11px] text-ink-3 m-0">
-                    {chapterData?.chapter.title || `Chapitre ${currentChapterNum}`} · Sous-page{' '}
+                    {chapterData?.chapter.title || `Chapitre ${currentChapterNum}`} · Page{' '}
                     {currentSubPage}/{totalSubPages} · {ttsProgress}%
                   </p>
                 </div>
               </div>
 
-              <div className="flex-1 max-w-[280px] h-1.5 bg-rule-soft rounded-full overflow-hidden">
+              <div className="flex-1 min-w-[120px] max-w-[240px] h-1.5 bg-rule-soft rounded-full overflow-hidden">
                 <div
                   className="h-full bg-sauge transition-all duration-300 rounded-full"
                   style={{ width: `${ttsProgress}%` }}
                 />
               </div>
 
-              <div className="flex items-center gap-1.5">
-                {([0.8, 1.0, 1.2] as const).map((rate) => (
-                  <button
-                    key={rate}
-                    type="button"
-                    onClick={() => handleChangeTtsRate(rate)}
-                    className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border transition-colors ${
-                      ttsRate === rate
-                        ? 'bg-sauge-wash text-sauge border-sauge'
-                        : 'border-rule-soft text-ink-2 hover:text-ink'
-                    }`}
-                  >
-                    {rate.toFixed(1)}x
-                  </button>
-                ))}
+              <div className="flex items-center gap-2 flex-wrap">
+                <select
+                  value={ttsVoice}
+                  onChange={(e) => handleChangeTtsVoice(e.target.value)}
+                  className="bg-paper border border-rule rounded-full px-3 py-1 text-[11px] font-bold text-ink outline-none cursor-pointer"
+                  title="Choisir la voix neuronale Gemini HD"
+                >
+                  {DEFAULT_GEMINI_VOICES.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      Voix {v.label} ({v.gender}) · {v.description}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="flex items-center gap-1">
+                  {([0.8, 1.0, 1.2] as const).map((rate) => (
+                    <button
+                      key={rate}
+                      type="button"
+                      onClick={() => handleChangeTtsRate(rate)}
+                      className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border transition-colors cursor-pointer ${
+                        ttsRate === rate
+                          ? 'bg-sauge-wash text-sauge border-sauge'
+                          : 'border-rule-soft text-ink-2 hover:text-ink'
+                      }`}
+                    >
+                      {rate.toFixed(1)}x
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}

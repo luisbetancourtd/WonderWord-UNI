@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Volume2, Mic, Play, Check, Activity, Sparkles, RotateCcw } from 'lucide-react';
+import {
+  DEFAULT_GEMINI_VOICES,
+  fetchNeuralTtsAudio,
+  speakWithBrowserTts,
+} from '../../lib/tts';
 
 interface ShadowingTarget {
   word: string;
@@ -12,12 +17,17 @@ interface ShadowingTarget {
 export const ShadowingView: React.FC = () => {
   const [isRecording, setIsRecording] = useState(false);
   const [selectedTempo, setSelectedTempo] = useState<'0.75x' | '1.0x' | '1.25x'>('1.0x');
+  const [selectedVoice, setSelectedVoice] = useState<string>('Kore');
+  const [isNativeLoading, setIsNativeLoading] = useState(false);
+  const [nativeProvider, setNativeProvider] = useState<'gemini' | 'browser' | null>(null);
+  const [nativeDurationSec, setNativeDurationSec] = useState<number>(2.8);
   const [hvptFeedback, setHvptFeedback] = useState<string | null>(null);
   const [customTarget, setCustomTarget] = useState<ShadowingTarget | null>(null);
   const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
   const [recordedDurationSec, setRecordedDurationSec] = useState<number>(3.1);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordStartRef = useRef<number>(0);
+  const nativeAudioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     try {
@@ -31,22 +41,57 @@ export const ShadowingView: React.FC = () => {
     } catch {
       // ignore
     }
+    return () => {
+      if (nativeAudioRef.current) {
+        nativeAudioRef.current.pause();
+        nativeAudioRef.current = null;
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
   }, []);
 
-  const speakText = (text: string, langCode = 'fr') => {
-    if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    const langMap: Record<string, string> = {
-      fr: 'fr-FR',
-      de: 'de-DE',
-      en: 'en-US',
-      es: 'es-ES',
-      ru: 'ru-RU',
-    };
-    utterance.lang = langMap[langCode] || 'fr-FR';
-    utterance.rate = selectedTempo === '0.75x' ? 0.75 : selectedTempo === '1.25x' ? 1.2 : 0.95;
-    window.speechSynthesis.speak(utterance);
+  const tempoToNumber = (t: '0.75x' | '1.0x' | '1.25x') =>
+    t === '0.75x' ? 0.75 : t === '1.25x' ? 1.25 : 1.0;
+
+  const playNativeHighQuality = async (text: string, langCode = 'fr') => {
+    if (isNativeLoading) return;
+    if (nativeAudioRef.current) {
+      nativeAudioRef.current.pause();
+      nativeAudioRef.current.currentTime = 0;
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+
+    const rate = tempoToNumber(selectedTempo);
+    setIsNativeLoading(true);
+    const neural = await fetchNeuralTtsAudio({
+      text,
+      language: langCode,
+      voiceName: selectedVoice,
+      mode: 'shadowing',
+    });
+    setIsNativeLoading(false);
+
+    if (neural) {
+      const audio = new Audio(neural.audioUrl);
+      audio.playbackRate = rate;
+      audio.onloadedmetadata = () => {
+        if (audio.duration && Number.isFinite(audio.duration)) {
+          setNativeDurationSec(Math.round((audio.duration / rate) * 10) / 10);
+        }
+      };
+      nativeAudioRef.current = audio;
+      setNativeProvider('gemini');
+      audio.play().catch(() => {});
+      return;
+    }
+
+    // Fallback gracieux vers la meilleure voix navigateur
+    setNativeProvider('browser');
+    speakWithBrowserTts(text, langCode, rate);
   };
 
   const resetToDefaultTarget = () => {
@@ -98,7 +143,7 @@ export const ShadowingView: React.FC = () => {
       const audio = new Audio(recordedAudioUrl);
       audio.play().catch(() => {});
     } else {
-      speakText(
+      playNativeHighQuality(
         customTarget
           ? customTarget.sentence
           : "J'ai de sérieuses raisons de croire que la planète d'où venait le petit prince est l'astéroïde B 612.",
@@ -127,7 +172,7 @@ export const ShadowingView: React.FC = () => {
           <div className="flex items-center gap-2 mb-2">
             <span className="w-2 h-2 rounded-full bg-terre" />
             <p className="text-[9.5px] uppercase tracking-[0.24em] font-bold text-terre-ink m-0">
-              Sanctuaire Auditif &amp; Articulatoire
+              Sanctuaire Auditif &amp; Articulatoire · Voix HD Gemini
             </p>
           </div>
           <h1 className="font-serif text-[42px] font-normal leading-tight text-ink m-0">
@@ -135,23 +180,43 @@ export const ShadowingView: React.FC = () => {
           </h1>
         </div>
 
-        {/* Sélecteur de tempo */}
-        <div className="flex items-center gap-1 bg-black/5 p-1 rounded-full text-xs font-bold border border-rule-soft self-start sm:self-auto">
-          <span className="text-ink-3 px-2 text-[10.5px] uppercase tracking-wider">Tempo</span>
-          {(['0.75x', '1.0x', '1.25x'] as const).map((tempo) => (
-            <button
-              key={tempo}
-              type="button"
-              onClick={() => setSelectedTempo(tempo)}
-              className={`px-2.5 py-1 rounded-full transition-all cursor-pointer ${
-                selectedTempo === tempo
-                  ? 'bg-paper text-sauge shadow font-extrabold'
-                  : 'text-ink-2 hover:text-ink font-medium'
-              }`}
-            >
-              {tempo}
-            </button>
-          ))}
+        {/* Sélecteur de voix HD et de tempo */}
+        <div className="flex items-center gap-3 flex-wrap self-start sm:self-auto">
+          <select
+            value={selectedVoice}
+            onChange={(e) => setSelectedVoice(e.target.value)}
+            className="bg-paper border border-rule rounded-full px-3.5 py-1.5 text-xs font-bold text-ink outline-none cursor-pointer shadow-sm"
+            title="Voix neuronale Gemini HD pour l'écoute native"
+          >
+            {DEFAULT_GEMINI_VOICES.map((v) => (
+              <option key={v.id} value={v.id}>
+                Gemini HD · {v.label} ({v.gender})
+              </option>
+            ))}
+          </select>
+
+          <div className="flex items-center gap-1 bg-black/5 p-1 rounded-full text-xs font-bold border border-rule-soft">
+            <span className="text-ink-3 px-2 text-[10.5px] uppercase tracking-wider">Tempo</span>
+            {(['0.75x', '1.0x', '1.25x'] as const).map((tempo) => (
+              <button
+                key={tempo}
+                type="button"
+                onClick={() => {
+                  setSelectedTempo(tempo);
+                  if (nativeAudioRef.current) {
+                    nativeAudioRef.current.playbackRate = tempoToNumber(tempo);
+                  }
+                }}
+                className={`px-2.5 py-1 rounded-full transition-all cursor-pointer ${
+                  selectedTempo === tempo
+                    ? 'bg-paper text-sauge shadow font-extrabold'
+                    : 'text-ink-2 hover:text-ink font-medium'
+                }`}
+              >
+                {tempo}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -165,11 +230,16 @@ export const ShadowingView: React.FC = () => {
 
         {/* Détail d'extrait */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <span className="text-[10px] uppercase tracking-widest font-extrabold text-sauge bg-sauge-wash border border-sauge/25 rounded-full px-3 py-1">
               {customTarget
                 ? `${customTarget.language.toUpperCase()} · Mot cible : « ${customTarget.word} »`
                 : 'Français · B1'}
+            </span>
+            <span className="text-[10px] uppercase tracking-wider font-extrabold text-prune bg-prune-wash rounded-full px-2.5 py-1">
+              {nativeProvider === 'browser'
+                ? 'Voix Navigateur (Secours)'
+                : `Voix Studio HD · ${selectedVoice}`}
             </span>
             <span className="text-[13px] text-ink-2">
               {customTarget ? (
@@ -277,7 +347,8 @@ export const ShadowingView: React.FC = () => {
             </div>
             <div className="flex gap-4 text-xs font-semibold text-ink-2">
               <span>
-                Locuteur Natif : <strong className="text-sauge">2.8s</strong>
+                Locuteur Natif :{' '}
+                <strong className="text-sauge">{nativeDurationSec.toFixed(1)}s</strong>
               </span>
               <span>
                 Votre Enregistrement :{' '}
@@ -357,7 +428,7 @@ export const ShadowingView: React.FC = () => {
 
           <div className="flex justify-center gap-7 mt-3 text-xs font-semibold">
             <span className="flex items-center gap-2">
-              <span className="w-3.5 h-1 bg-sauge rounded-full" /> Locuteur Natif
+              <span className="w-3.5 h-1 bg-sauge rounded-full" /> Locuteur Natif (HD)
             </span>
             <span className="flex items-center gap-2">
               <span className="w-3.5 h-1 bg-terre rounded-full border-t border-dashed" /> Votre
@@ -370,18 +441,23 @@ export const ShadowingView: React.FC = () => {
         <div className="flex justify-center items-center gap-5 pt-2 flex-wrap">
           <button
             type="button"
+            disabled={isNativeLoading}
             onClick={() =>
-              speakText(
+              playNativeHighQuality(
                 customTarget
                   ? customTarget.sentence
                   : "J'ai de sérieuses raisons de croire que la planète d'où venait le petit prince est l'astéroïde B 612.",
                 customTarget?.language || 'fr'
               )
             }
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-paper border border-rule text-xs font-bold text-ink hover:bg-paper-warm transition-all shadow-sm cursor-pointer"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-paper border border-rule text-xs font-bold text-ink hover:bg-paper-warm transition-all shadow-sm cursor-pointer disabled:opacity-60"
           >
-            <Volume2 size={16} className="text-sauge" />
-            <span>Écouter le Natif</span>
+            {isNativeLoading ? (
+              <span className="w-4 h-4 border-2 border-sauge border-t-transparent rounded-full animate-spin" />
+            ) : (
+              <Volume2 size={16} className="text-sauge" />
+            )}
+            <span>{isNativeLoading ? 'Synthèse HD…' : 'Écouter le Natif (HD)'}</span>
           </button>
 
           <button
@@ -522,11 +598,12 @@ export const ShadowingView: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => speakText('tu', 'fr')}
-            className="self-start sm:self-auto bg-sauge hover:bg-sauge-2 text-white font-bold text-[11.5px] px-5 py-2.5 rounded-full flex items-center gap-2 transition-colors shadow cursor-pointer"
+            disabled={isNativeLoading}
+            onClick={() => playNativeHighQuality('tu', 'fr')}
+            className="self-start sm:self-auto bg-sauge hover:bg-sauge-2 text-white font-bold text-[11.5px] px-5 py-2.5 rounded-full flex items-center gap-2 transition-colors shadow cursor-pointer disabled:opacity-60"
           >
             <Volume2 size={15} />
-            <span>Écouter le Stimulus</span>
+            <span>Écouter le Stimulus (HD)</span>
           </button>
         </div>
 

@@ -28,14 +28,37 @@ services:
       - JWT_SECRET=${JWT_SECRET:-wonderword-production-secret-2026}
       - RESEND_API_KEY=${RESEND_API_KEY}
       - RESEND_FROM_EMAIL=${RESEND_FROM_EMAIL:-WonderWord <onboarding@resend.dev>}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GEMINI_TTS_MODEL=${GEMINI_TTS_MODEL:-gemini-2.5-flash-preview-tts}
+      - TTS_CACHE_DIR=/app/tts-cache
       - APP_URL=${APP_URL:-https://wonderword.luisbetancourt.fr}
+    volumes:
+      - ttscache:/app/tts-cache
+      - PHONETICS_SERVICE_URL=http://phonetics:8001
     depends_on:
       postgres:
+        condition: service_healthy
+      phonetics:
         condition: service_healthy
     networks:
       - wonderword-network
 
-  # 3. Base de données PostgreSQL
+  # 3. Microservice phonétique (Python / Praat / Parselmouth)
+  phonetics:
+    build:
+      context: ./phonetics
+      dockerfile: Dockerfile
+    container_name: wonderword-phonetics
+    restart: always
+    ports:
+      - "127.0.0.1:8001:8001"
+    environment:
+      - PHONETICS_MAX_UPLOAD_MB=15
+      - ESPEAK_BIN=espeak-ng
+    networks:
+      - wonderword-network
+
+  # 4. Base de données PostgreSQL
   postgres:
     image: postgres:17-alpine
     container_name: wonderword-postgres
@@ -62,3 +85,4 @@ networks:
 
 volumes:
   pgdata:
+  ttscache:

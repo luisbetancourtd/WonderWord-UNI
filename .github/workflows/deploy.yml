@@ -29,6 +29,7 @@ jobs:
             
             echo "==> Mise à jour des variables d'environnement..."
             echo "RESEND_API_KEY=${{ secrets.RESEND_API_KEY }}" > .env
+            echo "GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" >> .env
             
             echo "==> Reconstruction et redémarrage des conteneurs Docker..."
             docker compose up -d --build
