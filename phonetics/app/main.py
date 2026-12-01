@@ -41,13 +41,17 @@ app.add_middleware(
 
 @app.get("/health")
 def health() -> dict[str, object]:
+    has_vosk = bool(os.environ.get("VOSK_MODEL_PATH"))
+    has_gemini = bool(os.environ.get("GEMINI_API_KEY", "").strip())
     return {
         "status": "ok",
         "service": "wonderword-phonetics",
         "version": __version__,
         "praat": True,
         "espeak": bool(shutil.which(os.environ.get("ESPEAK_BIN", "espeak-ng"))),
-        "vosk": bool(os.environ.get("VOSK_MODEL_PATH")),
+        "vosk": has_vosk,
+        "asr": has_vosk or has_gemini,
+        "asrProvider": "vosk" if has_vosk else ("gemini" if has_gemini else None),
     }
 
 

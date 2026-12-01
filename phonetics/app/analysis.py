@@ -8,6 +8,8 @@ so the React client never presents a guess as a clinical measurement.
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 import math
 import os
@@ -16,6 +18,8 @@ import shutil
 import subprocess
 import tempfile
 import unicodedata
+import urllib.request
+import wave
 from dataclasses import dataclass
 from typing import Any
 
@@ -704,6 +708,105 @@ def word_error_rate(reference: str, hypothesis: str) -> float:
     return previous[-1] / len(expected)
 
 
+_GEMINI_LANG_NAMES = {
+    "fr": "français",
+    "de": "allemand",
+    "en": "anglais",
+    "es": "espagnol",
+    "ru": "russe",
+}
+
+
+def _sound_to_wav_bytes(sound: parselmouth.Sound) -> bytes:
+    values = sound.values[0] if sound.values.ndim > 1 else sound.values
+    pcm = (np.clip(values, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(int(sound.sampling_frequency))
+        handle.writeframes(pcm)
+    return buf.getvalue()
+
+
+def _transcribe_with_gemini(
+    sound: parselmouth.Sound,
+    language: str,
+    target_text: str,
+) -> dict[str, Any] | None:
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return None
+
+    model = os.environ.get("GEMINI_ASR_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    lang_name = _GEMINI_LANG_NAMES.get(language, "français")
+    wav_b64 = base64.b64encode(_sound_to_wav_bytes(sound)).decode("ascii")
+
+    prompt = (
+        f"Transcris fidèlement mot à mot cet enregistrement audio en {lang_name}. "
+        "Utilise des chiffres pour les nombres (ex. 612). "
+        "N'invente aucun mot absent et ne corrige pas les omissions. "
+        "Renvoie uniquement la transcription brute, sans guillemets ni commentaire."
+    )
+
+    body = json.dumps(
+        {
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [
+                        {"text": prompt},
+                        {"inlineData": {"mimeType": "audio/wav", "data": wav_b64}},
+                    ],
+                }
+            ],
+            "generationConfig": {
+                "temperature": 0.0,
+                "maxOutputTokens": 256,
+            },
+        }
+    ).encode("utf-8")
+
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{model}:generateContent?key={api_key}"
+    )
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=18) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        parts = (
+            payload.get("candidates", [{}])[0]
+            .get("content", {})
+            .get("parts", [])
+        )
+        text = " ".join(str(p.get("text", "")).strip() for p in parts if p.get("text")).strip()
+        text = text.strip("«»\"' ")
+        if not text:
+            return None
+
+        score = None
+        if target_text.strip():
+            wer = word_error_rate(target_text, text)
+            score = round(max(0.0, 1.0 - wer) * 100.0, 1)
+
+        return {
+            "available": True,
+            "status": "ok",
+            "score": score,
+            "text": text,
+            "detail": f"Transcription automatique ({model}) comparée à la phrase cible.",
+        }
+    except Exception:
+        return None
+
+
 def transcribe_with_vosk(
     sound: parselmouth.Sound,
     language: str,
@@ -714,12 +817,15 @@ def transcribe_with_vosk(
     model_path = os.environ.get("VOSK_MODEL_PATH", "")
     model_language = os.environ.get("VOSK_MODEL_LANG", "fr")
     if not model_path or not os.path.isdir(model_path) or language != model_language:
+        gemini_result = _transcribe_with_gemini(sound, language, target_text)
+        if gemini_result is not None:
+            return gemini_result
         return {
             "available": False,
             "status": "not_configured",
             "score": None,
             "text": None,
-            "detail": "Modèle Vosk non installé pour cette langue sur le serveur.",
+            "detail": "Reconnaissance lexicale (Vosk / Gemini ASR) non configurée sur ce serveur.",
         }
 
     try:

@@ -55,6 +55,8 @@ services:
     environment:
       - PHONETICS_MAX_UPLOAD_MB=15
       - ESPEAK_BIN=espeak-ng
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GEMINI_ASR_MODEL=${GEMINI_ASR_MODEL:-gemini-2.5-flash}
     networks:
       - wonderword-network
 

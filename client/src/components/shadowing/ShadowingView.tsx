@@ -42,6 +42,8 @@ interface LabHealth {
   praat?: boolean;
   espeak?: boolean;
   vosk?: boolean;
+  asr?: boolean;
+  asrProvider?: 'vosk' | 'gemini' | null;
   version?: string;
 }
 
@@ -557,7 +559,13 @@ export const ShadowingView: React.FC = () => {
               }`}
             >
               {labHealth?.praat
-                ? `Praat actif${labHealth.espeak ? ' · DTW + espeak-ng' : ''}`
+                ? `Praat actif${labHealth.espeak ? ' · DTW' : ''}${
+                    labHealth.asr
+                      ? labHealth.asrProvider === 'vosk'
+                        ? ' · ASR Vosk'
+                        : ' · ASR Gemini'
+                      : ''
+                  }`
                 : labHealth === null
                 ? 'Vérification labo…'
                 : 'Labo en attente'}
@@ -1020,17 +1028,33 @@ export const ShadowingView: React.FC = () => {
                   <span className="text-[10px] uppercase tracking-wider font-extrabold text-sauge">
                     1. Parole &amp; Lexique
                   </span>
-                  <span className="text-[11px] bg-sauge-wash text-sauge px-2.5 py-0.5 rounded-full font-bold">
-                    {analysis.axes.lexical.available && analysis.axes.lexical.score !== null
-                      ? `${Math.round(analysis.axes.lexical.score)} / 100`
-                      : `${analysis.prosody.syllables} syllabes`}
-                  </span>
+                  {analysis.axes.lexical.available && analysis.axes.lexical.score !== null ? (
+                    <span
+                      className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border ${scoreBadgeClass(
+                        analysis.axes.lexical.score
+                      )}`}
+                    >
+                      {Math.round(analysis.axes.lexical.score)} / 100
+                    </span>
+                  ) : (
+                    <span className="text-[11px] bg-sauge-wash text-sauge px-2.5 py-0.5 rounded-full font-bold">
+                      {analysis.prosody.syllables} syllabes
+                    </span>
+                  )}
                 </div>
 
                 {analysis.axes.lexical.available && analysis.axes.lexical.text ? (
-                  <p className="font-serif text-[15px] text-ink m-0">
-                    « {analysis.axes.lexical.text} »
-                  </p>
+                  <div className="bg-paper-warm rounded-xl p-3 border border-rule-soft space-y-1">
+                    <span className="text-[9.5px] uppercase tracking-wider font-extrabold text-ink-3 block">
+                      Transcription détectée
+                    </span>
+                    <p className="font-serif italic text-[15px] text-ink m-0 leading-snug">
+                      « {analysis.axes.lexical.text} »
+                    </p>
+                    <p className="text-[11px] text-ink-2 m-0 pt-1">
+                      {analysis.axes.lexical.detail}
+                    </p>
+                  </div>
                 ) : (
                   <p className="text-xs text-ink-2 leading-relaxed m-0">
                     {analysis.axes.lexical.detail}
@@ -1041,7 +1065,8 @@ export const ShadowingView: React.FC = () => {
                   <div className="bg-paper-warm rounded-xl p-2.5 border border-rule-soft">
                     <div className="text-ink-3">Parole active</div>
                     <div className="font-bold text-ink">
-                      {analysis.speech.speechDuration.toFixed(2)} s
+                      {analysis.speech.speechDuration.toFixed(2)} s · {analysis.prosody.syllables}{' '}
+                      syll.
                     </div>
                   </div>
                   <div className="bg-paper-warm rounded-xl p-2.5 border border-rule-soft">
