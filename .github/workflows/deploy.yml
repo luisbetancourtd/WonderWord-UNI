@@ -25,7 +25,11 @@ jobs:
             cd /home/lbetancourtd/WonderWord-UNI
             
             echo "==> Récupération des dernières modifications (git pull)..."
-            git pull origin main
+            for i in 1 2 3; do
+              git pull origin main && break
+              echo "⚠️ Échec temporaire git pull (tentative $i/3), nouvelle tentative dans 4s..."
+              sleep 4
+            done
             
             echo "==> Mise à jour des variables d'environnement..."
             echo "RESEND_API_KEY=${{ secrets.RESEND_API_KEY }}" > .env
