@@ -11,6 +11,7 @@ import { LibraryView } from './components/library/LibraryView';
 import { VocabularyView } from './components/vocabulary/VocabularyView';
 import { AuthView } from './components/auth/AuthView';
 import { LogOut, Check, User as UserIcon, Trash2 } from 'lucide-react';
+import { BookOpenTextIcon } from './components/common/BrandLogo';
 
 interface VocabCardItem {
   id: string;
@@ -298,9 +299,12 @@ export function App() {
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-canvas">
-        <div className="text-center space-y-4">
-          <h1 className="font-serif text-4xl text-ink">WonderWord</h1>
-          <p className="text-ink-2 animate-pulse">Chargement...</p>
+        <div className="text-center space-y-3">
+          <div className="w-14 h-14 rounded-2xl bg-prune-wash border border-rule text-prune flex items-center justify-center mx-auto shadow-sm">
+            <BookOpenTextIcon size={28} strokeWidth={1.8} />
+          </div>
+          <h1 className="font-serif text-3xl text-ink m-0">WonderWord</h1>
+          <p className="text-xs text-ink-2 animate-pulse m-0">Chargement…</p>
         </div>
       </div>
     );

@@ -1316,6 +1316,60 @@ export default async function bookRoutes(server: FastifyInstance) {
     };
   });
 
+  // 4f-quinquies. Restaurer exactement l'état précédent d'une carte après un clic "Annuler" en session FSRS
+  server.post('/vocabulary/:cardId/restore', async (request, reply) => {
+    try {
+      await request.jwtVerify();
+    } catch {
+      return reply.status(401).send({ message: 'Non autorisé' });
+    }
+
+    const decoded = request.user as { id: string };
+    const { cardId } = request.params as { cardId: string };
+    const body = request.body as {
+      status?: string;
+      stability?: number;
+      difficulty?: number;
+      elapsedDays?: number;
+      scheduledDays?: number;
+      reps?: number;
+      lapses?: number;
+      lastReview?: string | null;
+      nextReview?: string;
+    };
+
+    const existing = await server.prisma.vocabularyCard.findFirst({
+      where: { id: cardId, userId: decoded.id },
+    });
+
+    if (!existing) {
+      return reply.status(404).send({ message: 'Carte introuvable' });
+    }
+
+    const validStatuses = ['new', 'learning', 'review', 'mastered'];
+    const updated = await server.prisma.vocabularyCard.update({
+      where: { id: cardId },
+      data: {
+        ...(body.status && validStatuses.includes(body.status) && { status: body.status }),
+        ...(typeof body.stability === 'number' && { stability: body.stability }),
+        ...(typeof body.difficulty === 'number' && { difficulty: body.difficulty }),
+        ...(typeof body.elapsedDays === 'number' && { elapsedDays: body.elapsedDays }),
+        ...(typeof body.scheduledDays === 'number' && { scheduledDays: body.scheduledDays }),
+        ...(typeof body.reps === 'number' && { reps: body.reps }),
+        ...(typeof body.lapses === 'number' && { lapses: body.lapses }),
+        ...(body.lastReview !== undefined && {
+          lastReview: body.lastReview ? new Date(body.lastReview) : null,
+        }),
+        ...(body.nextReview && { nextReview: new Date(body.nextReview) }),
+      },
+    });
+
+    return {
+      success: true,
+      card: enrichVocabularyCard(updated, new Date()),
+    };
+  });
+
   // 4g. Mettre à jour le statut d'apprentissage d'une carte (new | learning | review | mastered)
   server.patch('/vocabulary/:cardId/status', async (request, reply) => {
     try {

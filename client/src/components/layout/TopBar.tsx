@@ -1,6 +1,7 @@
 import React from 'react';
 import { Sun, Book, Moon, LogOut, User as UserIcon, Menu } from 'lucide-react';
 import type { ThemeType, User, ViewType } from '../../types';
+import { BookOpenTextIcon } from '../common/BrandLogo';
 
 interface TopBarProps {
   currentTheme: ThemeType;
@@ -50,6 +51,9 @@ export const TopBar: React.FC<TopBarProps> = ({
             <Menu size={19} />
           </button>
         )}
+        <span className="lg:hidden text-soleil flex-shrink-0">
+          <BookOpenTextIcon size={17} strokeWidth={2} />
+        </span>
         <span className="sm:hidden text-[12px] text-rail-ink font-semibold truncate">
           {shortBreadcrumb}
         </span>

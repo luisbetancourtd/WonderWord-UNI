@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ViewType, User } from '../../types';
+import { BookOpenTextIcon } from '../common/BrandLogo';
 
 interface RailSidebarProps {
   currentView: ViewType;
@@ -70,15 +71,24 @@ export const RailSidebar: React.FC<RailSidebarProps> = ({
         />
 
         {/* Titre Logo + Bouton fermer mobile */}
-        <div className="relative px-6 pt-5 pb-4 sm:pt-6 sm:pb-5 border-b border-[rgba(255,255,255,0.11)] flex items-start justify-between gap-2">
-          <div>
-            <h1 className="font-serif text-[21px] text-rail-ink leading-none m-0 mb-1.5 font-normal tracking-tight">
-              WonderWord
-            </h1>
-            <span className="text-[9px] uppercase tracking-[0.2em] font-semibold text-rail-ink-3 block">
-              Immersion Littéraire
+        <div className="relative px-5 pt-5 pb-4 sm:pt-6 sm:pb-5 border-b border-[rgba(255,255,255,0.11)] flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => handleSelectNav('dashboard')}
+            className="flex items-center gap-3 text-left cursor-pointer group min-w-0"
+          >
+            <span className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-soleil flex-shrink-0 group-hover:bg-white/15 transition-colors shadow-sm">
+              <BookOpenTextIcon size={20} strokeWidth={1.9} />
             </span>
-          </div>
+            <span className="min-w-0">
+              <span className="font-serif text-[20px] text-rail-ink leading-none block mb-1 font-normal tracking-tight">
+                WonderWord
+              </span>
+              <span className="text-[8.5px] uppercase tracking-[0.2em] font-semibold text-rail-ink-3 block truncate">
+                Immersion Littéraire
+              </span>
+            </span>
+          </button>
           {onClose && (
             <button
               type="button"

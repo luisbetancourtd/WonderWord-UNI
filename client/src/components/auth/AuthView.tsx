@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { BookOpen, Mail, Lock, User as UserIcon, MailCheck, KeySquare } from 'lucide-react';
+import { Mail, Lock, User as UserIcon, MailCheck, KeySquare } from 'lucide-react';
+import { BookOpenTextIcon } from '../common/BrandLogo';
 import { apiFetch, ApiError } from '../../lib/api';
 import type { User, AuthResponse } from '../../types';
 
@@ -214,7 +215,7 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-[#FDFBF7] text-ink relative p-6">
+    <div className="min-h-screen w-full flex items-center justify-center bg-[#FDFBF7] text-ink relative p-4 sm:p-6">
       {/* Texture de papier en fond */}
       <div 
         className="absolute inset-0 opacity-40 pointer-events-none mix-blend-multiply"
@@ -223,10 +224,10 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
         }}
       />
       
-      <div className="w-full max-w-md bg-white/80 backdrop-blur-sm rounded-2xl shadow-sm border border-terre/10 p-8 relative z-10">
+      <div className="w-full max-w-md bg-white/85 backdrop-blur-sm rounded-2xl shadow-sm border border-rule p-6 sm:p-8 relative z-10">
         <div className="flex flex-col items-center mb-8">
-          <div className="w-16 h-16 bg-prune/5 rounded-full flex items-center justify-center mb-4 text-prune">
-            <BookOpen size={32} strokeWidth={1.5} />
+          <div className="w-16 h-16 bg-prune-wash border border-rule rounded-2xl flex items-center justify-center mb-4 text-prune shadow-sm">
+            <BookOpenTextIcon size={32} strokeWidth={1.75} />
           </div>
           <h1 className="font-serif text-4xl text-ink mb-2">WonderWord</h1>
           <p className="text-ink-2/70 text-sm tracking-wide uppercase font-sans">
