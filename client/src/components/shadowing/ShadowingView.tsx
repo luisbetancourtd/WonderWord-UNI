@@ -65,11 +65,11 @@ const SHADOWING_PRESETS: { id: string; label: string; target: ShadowingTarget }[
     label: 'Baudelaire · Liaison /z/',
     target: {
       word: 'hommes',
-      ipa: '/le.z‿ɔm/',
+      ipa: '/ɔm/',
       sentence:
         "Souvent, pour s'amuser, les hommes d'équipage prennent des albatros, vastes oiseaux des mers.",
       language: 'fr',
-      bookTitle: "Les Fleurs du Mal · L'Albatros",
+      bookTitle: "Les Fleurs du Mal · Liaison « les‿hommes » /le.z‿ɔm/",
     },
   },
   {
@@ -222,14 +222,18 @@ export const ShadowingView: React.FC = () => {
   const [selectedVoice, setSelectedVoice] = useState<string>('Kore');
   const [isNativeLoading, setIsNativeLoading] = useState(false);
   const [nativeProvider, setNativeProvider] = useState<'gemini' | 'browser' | null>(null);
+  const [baseNativeDurationSec, setBaseNativeDurationSec] = useState<number | null>(null);
   const [nativeDurationSec, setNativeDurationSec] = useState<number | null>(null);
   const nativeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const userAudioRef = useRef<HTMLAudioElement | null>(null);
   const referenceWavRef = useRef<{ key: string; blob: Blob } | null>(null);
 
   // Capture Micro 16 kHz & Analyse Praat
   const [isRecording, setIsRecording] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
   const [recordingElapsedSec, setRecordingElapsedSec] = useState(0);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isPlayingUser, setIsPlayingUser] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<PhoneticsAnalysis | null>(null);
   const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
@@ -280,6 +284,10 @@ export const ShadowingView: React.FC = () => {
         nativeAudioRef.current.pause();
         nativeAudioRef.current = null;
       }
+      if (userAudioRef.current) {
+        userAudioRef.current.pause();
+        userAudioRef.current = null;
+      }
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
@@ -292,12 +300,29 @@ export const ShadowingView: React.FC = () => {
   const tempoToNumber = (t: '0.75x' | '1.0x' | '1.25x') =>
     t === '0.75x' ? 0.75 : t === '1.25x' ? 1.25 : 1.0;
 
+  const stopAllPlayback = () => {
+    if (nativeAudioRef.current) {
+      nativeAudioRef.current.pause();
+      nativeAudioRef.current.currentTime = 0;
+    }
+    if (userAudioRef.current) {
+      userAudioRef.current.pause();
+      userAudioRef.current.currentTime = 0;
+      setIsPlayingUser(false);
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  };
+
   const selectPreset = (presetTarget: ShadowingTarget) => {
+    stopAllPlayback();
     localStorage.removeItem('wonderword_shadowing_target');
     setTarget(presetTarget);
     setIsCustomFromExternal(false);
     setAnalysis(null);
     setAnalysisError(null);
+    setBaseNativeDurationSec(null);
     setNativeDurationSec(null);
     setRecordedDurationSec(null);
   };
@@ -305,6 +330,7 @@ export const ShadowingView: React.FC = () => {
   const applyCustomTarget = (e: React.FormEvent) => {
     e.preventDefault();
     if (!draftSentence.trim()) return;
+    stopAllPlayback();
     setTarget({
       sentence: draftSentence.trim(),
       word: draftWord.trim(),
@@ -316,6 +342,7 @@ export const ShadowingView: React.FC = () => {
     setShowCustomEditor(false);
     setAnalysis(null);
     setAnalysisError(null);
+    setBaseNativeDurationSec(null);
     setNativeDurationSec(null);
   };
 
@@ -325,13 +352,7 @@ export const ShadowingView: React.FC = () => {
     saveAsReference = true
   ) => {
     if (isNativeLoading) return;
-    if (nativeAudioRef.current) {
-      nativeAudioRef.current.pause();
-      nativeAudioRef.current.currentTime = 0;
-    }
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    stopAllPlayback();
 
     const rate = tempoToNumber(selectedTempo);
     setIsNativeLoading(true);
@@ -354,6 +375,7 @@ export const ShadowingView: React.FC = () => {
       audio.playbackRate = rate;
       audio.onloadedmetadata = () => {
         if (audio.duration && Number.isFinite(audio.duration) && saveAsReference) {
+          setBaseNativeDurationSec(audio.duration);
           setNativeDurationSec(Math.round((audio.duration / rate) * 10) / 10);
         }
       };
@@ -380,6 +402,7 @@ export const ShadowingView: React.FC = () => {
     const handle = recordingHandleRef.current;
     recordingHandleRef.current = null;
     setIsRecording(false);
+    setMicLevel(0);
 
     if (!handle) return;
 
@@ -393,6 +416,20 @@ export const ShadowingView: React.FC = () => {
       }
       setRecordedAudioUrl(recorded.playbackUrl);
       setRecordedDurationSec(Math.round(recorded.duration * 10) / 10);
+
+      if (recorded.duration < 0.35) {
+        setAnalysisError(
+          "Enregistrement trop court (moins de 0,4 s). Maintenez l'enregistrement pendant toute la phrase."
+        );
+        return;
+      }
+
+      if (recorded.peak < 0.008) {
+        setAnalysisError(
+          "Aucun signal vocal détecté (microphone muet ou trop éloigné). Vérifiez le périphérique d'entrée dans votre navigateur et réessayez."
+        );
+        return;
+      }
 
       const form = new FormData();
       form.append('audio', recorded.wav, 'recording.wav');
@@ -446,14 +483,11 @@ export const ShadowingView: React.FC = () => {
 
     try {
       setAnalysisError(null);
-      if (nativeAudioRef.current) {
-        nativeAudioRef.current.pause();
-      }
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopAllPlayback();
 
-      const handle = await startRecording();
+      const handle = await startRecording({
+        onLevel: (lvl) => setMicLevel(lvl),
+      });
       recordingHandleRef.current = handle;
       setIsRecording(true);
       setRecordingElapsedSec(0);
@@ -473,25 +507,35 @@ export const ShadowingView: React.FC = () => {
           : "Impossible d'accéder au microphone. Vérifiez les permissions du navigateur.";
       setAnalysisError(msg);
       setIsRecording(false);
+      setMicLevel(0);
     }
   };
 
   const handlePlayUserRecording = () => {
     if (!recordedAudioUrl) return;
+    if (isPlayingUser && userAudioRef.current) {
+      userAudioRef.current.pause();
+      userAudioRef.current.currentTime = 0;
+      setIsPlayingUser(false);
+      return;
+    }
+    stopAllPlayback();
     const audio = new Audio(recordedAudioUrl);
-    audio.play().catch(() => {});
+    userAudioRef.current = audio;
+    setIsPlayingUser(true);
+    audio.onended = () => setIsPlayingUser(false);
+    audio.onerror = () => setIsPlayingUser(false);
+    audio.play().catch(() => setIsPlayingUser(false));
   };
 
-  // Courbes SVG réelles issues de Praat (F0 Hz ou Intensité dB)
+  // Courbes SVG réelles issues de Praat (F0 Hz sans pics à zéro ou Intensité dB)
   const chartData = useMemo(() => {
     if (!analysis) return null;
-    const learnerSeries =
-      chartMetric === 'f0' ? analysis.tracks.f0 : analysis.tracks.intensity;
+    const isPitch = chartMetric === 'f0';
+    const learnerSeries = isPitch ? analysis.tracks.f0 : analysis.tracks.intensity;
     const refSeries =
       analysis.reference.track &&
-      (chartMetric === 'f0'
-        ? analysis.reference.track.f0
-        : analysis.reference.track.intensity);
+      (isPitch ? analysis.reference.track.f0 : analysis.reference.track.intensity);
 
     const validValues = [
       ...learnerSeries.filter((v) => Number.isFinite(v) && v > 0),
@@ -500,12 +544,22 @@ export const ShadowingView: React.FC = () => {
 
     const min = validValues.length > 0 ? Math.min(...validValues) : 0;
     const max = validValues.length > 0 ? Math.max(...validValues) : 100;
-    const pad = Math.max(5, (max - min) * 0.12);
+    const pad = Math.max(5, (max - min) * 0.14);
     const domain: [number, number] = [Math.max(0, min - pad), max + pad];
 
-    const learnerPath = seriesPath(learnerSeries, 800, 120, { domain, top: 10, bottom: 10 });
+    const learnerPath = seriesPath(learnerSeries, 800, 120, {
+      domain,
+      top: 10,
+      bottom: 10,
+      skipZeros: isPitch,
+    });
     const refPath = refSeries
-      ? seriesPath(refSeries, 800, 120, { domain, top: 10, bottom: 10 })
+      ? seriesPath(refSeries, 800, 120, {
+          domain,
+          top: 10,
+          bottom: 10,
+          skipZeros: isPitch,
+        })
       : '';
 
     return { learnerPath, refPath, domain };
@@ -598,9 +652,13 @@ export const ShadowingView: React.FC = () => {
                 key={tempo}
                 type="button"
                 onClick={() => {
+                  const nextRate = tempoToNumber(tempo);
                   setSelectedTempo(tempo);
                   if (nativeAudioRef.current) {
-                    nativeAudioRef.current.playbackRate = tempoToNumber(tempo);
+                    nativeAudioRef.current.playbackRate = nextRate;
+                  }
+                  if (baseNativeDurationSec) {
+                    setNativeDurationSec(Math.round((baseNativeDurationSec / nextRate) * 10) / 10);
                   }
                 }}
                 className={`px-2.5 py-1 rounded-full transition-all cursor-pointer ${
@@ -845,10 +903,34 @@ export const ShadowingView: React.FC = () => {
             onClick={handlePlayUserRecording}
             className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-paper-warm border border-rule text-xs font-bold text-ink hover:border-terre transition-all shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            <Play size={15} className="text-terre" />
-            <span>Réécouter ma voix</span>
+            {isPlayingUser ? (
+              <Square size={14} className="text-terre" />
+            ) : (
+              <Play size={15} className="text-terre" />
+            )}
+            <span>{isPlayingUser ? 'Arrêter l’écoute' : 'Réécouter ma voix'}</span>
           </button>
         </div>
+
+        {/* VU-mètre de niveau micro en direct pendant l'enregistrement */}
+        {isRecording && (
+          <div className="max-w-md mx-auto bg-paper-warm border border-rule rounded-2xl px-4 py-2.5 flex items-center gap-3 animate-in fade-in">
+            <span className="text-[10.5px] uppercase tracking-wider font-extrabold text-terre-ink whitespace-nowrap">
+              Niveau micro
+            </span>
+            <div className="flex-1 h-2 bg-paper-2 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-75 ${
+                  micLevel >= 18 ? 'bg-sauge' : 'bg-soleil'
+                }`}
+                style={{ width: `${Math.max(4, micLevel)}%` }}
+              />
+            </div>
+            <span className="text-[10.5px] font-mono text-ink-3 w-9 text-right">
+              {micLevel}%
+            </span>
+          </div>
+        )}
 
         {analysisError && (
           <div className="bg-terre-wash border border-terre rounded-2xl p-4 flex items-start gap-3 text-xs text-terre-ink">
@@ -1156,9 +1238,9 @@ export const ShadowingView: React.FC = () => {
                           </g>
                         );
                       })}
-                      {/* Voyelles détectées chez l'utilisateur */}
+                      {/* Voyelles détectées chez l'utilisateur (coordonnées normalisées conduit vocal) */}
                       {analysis.vowels.slice(0, 12).map((v, i) => {
-                        const pt = mapVowelPoint(v.f1, v.f2);
+                        const pt = mapVowelPoint(v.normF1 ?? v.f1, v.normF2 ?? v.f2);
                         const isFocal = analysis.vowel && v.start === analysis.vowel.start;
                         return (
                           <circle
@@ -1397,6 +1479,36 @@ export const ShadowingView: React.FC = () => {
                 )}
               </strong>
               <span>{currentHvptPair.explanation}</span>
+              <div className="flex items-center gap-2 mt-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() =>
+                    playNativeHighQuality(
+                      currentHvptPair.a.word,
+                      currentHvptPair.language,
+                      false
+                    )
+                  }
+                  className="inline-flex items-center gap-1 text-[11px] font-bold px-3 py-1 rounded-full bg-paper border border-rule hover:border-sauge text-ink cursor-pointer"
+                >
+                  <Volume2 size={12} className="text-sauge" />
+                  <span>Écouter « {currentHvptPair.a.word} »</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    playNativeHighQuality(
+                      currentHvptPair.b.word,
+                      currentHvptPair.language,
+                      false
+                    )
+                  }
+                  className="inline-flex items-center gap-1 text-[11px] font-bold px-3 py-1 rounded-full bg-paper border border-rule hover:border-prune text-ink cursor-pointer"
+                >
+                  <Volume2 size={12} className="text-prune" />
+                  <span>Écouter « {currentHvptPair.b.word} »</span>
+                </button>
+              </div>
             </div>
             <button
               type="button"

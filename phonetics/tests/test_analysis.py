@@ -160,6 +160,35 @@ class VowelClassificationTests(unittest.TestCase):
         self.assertEqual(result["vowel"]["detected"], "a")
         self.assertTrue(result["vowel"]["match"])
 
+    def test_french_inventory_excludes_non_french_vowels(self) -> None:
+        # Un formant proche de /ɪ/ anglais (390, 1950) en français doit être classé dans l'inventaire FR (/e/ ou /y/)
+        result = analyze_shadowing(
+            wav_bytes(vowel(390, 1950)),
+            "test.wav",
+            target_text="les",
+            target_word="les",
+            target_ipa="le",
+            language="fr",
+        )
+        self.assertNotIn(result["vowel"]["detected"], {"ɪ", "ɨ", "ʊ", "ʌ", "æ"})
+
+    def test_high_pitched_female_voice_normalizes_formants(self) -> None:
+        # Voix féminine (F0=210 Hz, conduit vocal plus court -> formants +13%) sur /y/
+        sig = np.concatenate([
+            vowel(325, 2140, f3=2890, f0=210.0),
+            vowel(470, 1800, f3=2890, f0=205.0),
+            vowel(330, 2160, f3=2910, f0=212.0),
+        ])
+        result = analyze_shadowing(
+            wav_bytes(sig),
+            "fem.wav",
+            target_text="tu veux rue",
+            target_word="rue",
+            target_ipa="ʁy",
+            language="fr",
+        )
+        self.assertTrue(result["vowel"]["match"])
+
 
 class ReferenceTests(unittest.TestCase):
     def test_dtw_ranks_identity_above_other_vowel(self) -> None:

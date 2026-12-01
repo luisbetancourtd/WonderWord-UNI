@@ -49,6 +49,7 @@ SYLLABLE_RATE_BASELINE = {"fr": 4.6, "de": 4.1, "en": 4.2, "es": 4.8, "ru": 4.4}
 VOWEL_PROTOTYPES: dict[str, tuple[float, float]] = {
     "i": (280.0, 2400.0),
     "y": (290.0, 1900.0),
+    "ʏ": (380.0, 1650.0),
     "u": (330.0, 800.0),
     "e": (420.0, 2100.0),
     "ø": (430.0, 1600.0),
@@ -71,7 +72,15 @@ VOWEL_PROTOTYPES: dict[str, tuple[float, float]] = {
     "œ\u0303": (600.0, 1400.0),
 }
 
-IPA_VOWEL_SYMBOLS = set("iyeøuɛœoɔaɑəɨʉɯɪʊɤʌæɐɜɞɒɘɵɤ")
+LANGUAGE_VOWEL_INVENTORIES: dict[str, set[str]] = {
+    "fr": {"i", "y", "u", "e", "ø", "o", "ə", "ɛ", "œ", "ɔ", "a", "ɑ"},
+    "de": {"i", "ɪ", "y", "ʏ", "u", "ʊ", "e", "ø", "o", "ə", "ɛ", "œ", "ɔ", "a", "ɑ"},
+    "en": {"i", "ɪ", "u", "ʊ", "e", "o", "ə", "ɜ", "ɛ", "ɔ", "ʌ", "æ", "a", "ɑ"},
+    "es": {"i", "u", "e", "o", "a"},
+    "ru": {"i", "ɨ", "u", "e", "o", "ə", "a"},
+}
+
+IPA_VOWEL_SYMBOLS = set("iyeøuɛœoɔaɑəɨʉɯɪʊʏɤʌæɐɜɞɒɘɵɤ")
 
 # Nasal prototypes are close to their oral counterparts, so formant-only
 # classification cannot tell /o/ from /ɔ̃/.  The classifier therefore reports
@@ -280,6 +289,52 @@ def speech_segments(frames: list[Frame], threshold: float) -> list[tuple[float, 
     return segments
 
 
+def _split_long_voiced_group(group: list[Frame]) -> list[list[Frame]]:
+    """Split a long continuously voiced group at syllabic intensity dips.
+
+    In fluent French/German speech, voiced consonants (/l, ʁ, v, z, m, n, j, w/)
+    keep F0 > 0 across several syllables.  Looking for local intensity minima
+    at least 1.6 dB below surrounding syllabic peaks prevents merging 3–4 words
+    into a single giant nucleus.
+    """
+
+    if len(group) < 26 or (group[-1].t - group[0].t) < 0.26:
+        return [group]
+
+    intensities = np.array([f.intensity for f in group], dtype=float)
+    # Lissage léger sur 5 trames (~50 ms)
+    kernel = np.ones(5) / 5.0
+    smoothed = np.convolve(intensities, kernel, mode="same")
+
+    cut_indices: list[int] = []
+    last_cut = 0
+    for idx in range(6, len(group) - 6):
+        if idx - last_cut < 8:  # >= 80 ms par syllabe
+            continue
+        val = smoothed[idx]
+        if val <= smoothed[idx - 1] and val <= smoothed[idx + 1]:
+            left_peak = float(np.max(smoothed[max(last_cut, idx - 18) : idx]))
+            right_peak = float(np.max(smoothed[idx + 1 : min(len(group), idx + 19)]))
+            if left_peak - val >= 1.6 and right_peak - val >= 1.6:
+                cut_indices.append(idx)
+                last_cut = idx
+
+    if not cut_indices:
+        return [group]
+
+    subgroups: list[list[Frame]] = []
+    start_idx = 0
+    for cut in cut_indices:
+        chunk = group[start_idx:cut]
+        if len(chunk) >= 3:
+            subgroups.append(chunk)
+        start_idx = cut
+    tail = group[start_idx:]
+    if len(tail) >= 3:
+        subgroups.append(tail)
+    return subgroups if subgroups else [group]
+
+
 def vowel_nuclei(frames: list[Frame], threshold: float) -> list[Nucleus]:
     level_floor = threshold + 4.0
     candidates = [
@@ -288,15 +343,19 @@ def vowel_nuclei(frames: list[Frame], threshold: float) -> list[Nucleus]:
         if frame.f0 > 0 and frame.intensity >= level_floor and valid_formants(frame)
     ]
 
-    groups: list[list[Frame]] = []
+    raw_groups: list[list[Frame]] = []
     current: list[Frame] = []
     for frame in candidates:
         if current and frame.t - current[-1].t > 0.045:
-            groups.append(current)
+            raw_groups.append(current)
             current = []
         current.append(frame)
     if current:
-        groups.append(current)
+        raw_groups.append(current)
+
+    groups: list[list[Frame]] = []
+    for raw in raw_groups:
+        groups.extend(_split_long_voiced_group(raw))
 
     nuclei: list[Nucleus] = []
     for group in groups:
@@ -426,10 +485,51 @@ def vowel_distance(f1: float, f2: float, target: str) -> float:
     return math.sqrt(((f1 - prototype[0]) / 180.0) ** 2 + ((f2 - prototype[1]) / 340.0) ** 2)
 
 
-def classify_vowel(f1: float, f2: float) -> tuple[str, float, float]:
+def estimate_vocal_tract_scale(nuclei: list[Nucleus], f0_mean: float) -> float:
+    """Estimate a speaker vocal-tract scale factor relative to the adult reference.
+
+    Higher-pitched voices (shorter vocal tracts) shift F1/F2/F3 upward by ~12–18%.
+    Combining median F3 (anchored around 2560 Hz) with F0 keeps single synthetic
+    vowels stable while preventing systematic /y/ -> /i/ false errors on female
+    voices.
+    """
+
+    if not nuclei:
+        return 1.0
+
+    f0_factor = (
+        1.0 + 0.13 * max(-0.6, min(1.3, (f0_mean - 138.0) / 80.0))
+        if f0_mean > 0
+        else 1.0
+    )
+    f3_values = [n.f3 for n in nuclei if 1900.0 <= n.f3 <= 3600.0]
+    if len(f3_values) >= 3:
+        f3_factor = float(np.median(f3_values)) / 2560.0
+        scale = 0.55 * f3_factor + 0.45 * f0_factor
+    else:
+        scale = f0_factor
+
+    return max(0.88, min(1.22, scale))
+
+
+def classify_vowel(
+    f1: float,
+    f2: float,
+    language: str = "fr",
+    extra_allowed: list[str] | None = None,
+) -> tuple[str, float, float]:
+    allowed = set(LANGUAGE_VOWEL_INVENTORIES.get(language, ORAL_PROTOTYPES.keys()))
+    if extra_allowed:
+        for item in extra_allowed:
+            base = base_vowel(_normalise_ipa(item))
+            if base in ORAL_PROTOTYPES:
+                allowed.add(base)
+
     best_symbol = "?"
     best_distance = 99.0
     for symbol, (cf1, cf2) in ORAL_PROTOTYPES.items():
+        if symbol not in allowed:
+            continue
         distance = math.sqrt(((f1 - cf1) / 180.0) ** 2 + ((f2 - cf2) / 340.0) ** 2)
         if distance < best_distance:
             best_symbol, best_distance = symbol, distance
@@ -437,15 +537,25 @@ def classify_vowel(f1: float, f2: float) -> tuple[str, float, float]:
     return best_symbol, best_distance, confidence
 
 
-def describe_nucleus(nucleus: Nucleus, targets: list[str]) -> dict[str, Any]:
-    detected, category_distance, category_confidence = classify_vowel(nucleus.f1, nucleus.f2)
+def describe_nucleus(
+    nucleus: Nucleus,
+    targets: list[str],
+    *,
+    language: str = "fr",
+    vt_scale: float = 1.0,
+) -> dict[str, Any]:
+    norm_f1 = nucleus.f1 / max(0.85, vt_scale)
+    norm_f2 = nucleus.f2 / max(0.85, vt_scale)
+    detected, category_distance, category_confidence = classify_vowel(
+        norm_f1, norm_f2, language=language, extra_allowed=targets
+    )
 
     target = None
     distance = None
     match = None
     confidence = category_confidence
     if targets:
-        scored = [(vowel_distance(nucleus.f1, nucleus.f2, item), item) for item in targets]
+        scored = [(vowel_distance(norm_f1, norm_f2, item), item) for item in targets]
         distance, target = min(scored, key=lambda item: item[0])
         # 1.15 keeps real contrasts apart (e.g. /y/ vs /ø/ = 1.67, /a/ vs /ɑ/
         # = 1.15) while tolerating the /e/-/ɛ/ and /o/-/u/ neighbourhoods.
@@ -459,6 +569,8 @@ def describe_nucleus(nucleus: Nucleus, targets: list[str]) -> dict[str, Any]:
         "f1": round(nucleus.f1, 1),
         "f2": round(nucleus.f2, 1),
         "f3": round(nucleus.f3, 1),
+        "normF1": round(norm_f1, 1),
+        "normF2": round(norm_f2, 1),
         "f0": round(nucleus.f0, 1),
         "detected": detected,
         "categoryDistance": round(category_distance, 2),
@@ -760,7 +872,25 @@ def _transcribe_with_gemini(
     if not api_key:
         return None
 
-    model = os.environ.get("GEMINI_ASR_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    # Si l'enregistrement est quasi silencieux, éviter un appel réseau inutile
+    values = sound.values[0] if sound.values.ndim > 1 else sound.values
+    peak = float(np.max(np.abs(values))) if values.size > 0 else 0.0
+    if peak < 0.008:
+        return {
+            "available": True,
+            "status": "empty",
+            "score": 0.0,
+            "text": "",
+            "detail": "Signal audio trop faible : aucune parole détectée.",
+        }
+
+    preferred_model = (
+        os.environ.get("GEMINI_ASR_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    )
+    models_to_try = [preferred_model]
+    if "gemini-2.0-flash" not in models_to_try:
+        models_to_try.append("gemini-2.0-flash")
+
     lang_name = _GEMINI_LANG_NAMES.get(language, "français")
     wav_b64 = base64.b64encode(_sound_to_wav_bytes(sound)).decode("ascii")
 
@@ -771,81 +901,88 @@ def _transcribe_with_gemini(
         "Renvoie uniquement la transcription brute, sans guillemets ni commentaire."
     )
 
-    body = json.dumps(
-        {
-            "contents": [
-                {
-                    "role": "user",
-                    "parts": [
-                        {"text": prompt},
-                        {"inlineData": {"mimeType": "audio/wav", "data": wav_b64}},
-                    ],
-                }
-            ],
-            "generationConfig": {
-                "temperature": 0.0,
-                "maxOutputTokens": 512,
-                "thinkingConfig": {"thinkingBudget": 0},
-            },
+    last_error: Exception | None = None
+    for model in models_to_try:
+        gen_config: dict[str, Any] = {
+            "temperature": 0.0,
+            "maxOutputTokens": 512,
         }
-    ).encode("utf-8")
+        if "2.5" in model:
+            gen_config["thinkingConfig"] = {"thinkingBudget": 0}
 
-    url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{urllib.parse.quote(model, safe='')}:generateContent"
-        f"?key={urllib.parse.quote(api_key, safe='')}"
-    )
-    req = urllib.request.Request(
-        url,
-        data=body,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
+        body = json.dumps(
+            {
+                "contents": [
+                    {
+                        "role": "user",
+                        "parts": [
+                            {"text": prompt},
+                            {"inlineData": {"mimeType": "audio/wav", "data": wav_b64}},
+                        ],
+                    }
+                ],
+                "generationConfig": gen_config,
+            }
+        ).encode("utf-8")
 
-    try:
-        with urllib.request.urlopen(req, timeout=18) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-        parts = (
-            payload.get("candidates", [{}])[0]
-            .get("content", {})
-            .get("parts", [])
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{urllib.parse.quote(model, safe='')}:generateContent"
+            f"?key={urllib.parse.quote(api_key, safe='')}"
         )
-        text = " ".join(
-            str(p.get("text", "")).strip()
-            for p in parts
-            if p.get("text") and not p.get("thought")
-        ).strip()
-        text = text.strip("«»\"' ")
-        if not text:
+        req = urllib.request.Request(
+            url,
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(req, timeout=18) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+            parts = (
+                payload.get("candidates", [{}])[0]
+                .get("content", {})
+                .get("parts", [])
+            )
+            text = " ".join(
+                str(p.get("text", "")).strip()
+                for p in parts
+                if p.get("text") and not p.get("thought")
+            ).strip()
+            text = text.strip("«»\"' ")
+            if not text:
+                return {
+                    "available": True,
+                    "status": "empty",
+                    "score": 0.0,
+                    "text": "",
+                    "detail": "Aucune parole compréhensible détectée dans l'enregistrement.",
+                }
+
+            score = None
+            if target_text.strip():
+                wer = word_error_rate(target_text, text)
+                score = round(max(0.0, 1.0 - wer) * 100.0, 1)
+
             return {
                 "available": True,
-                "status": "empty",
-                "score": 0.0,
-                "text": "",
-                "detail": "Aucune parole compréhensible détectée dans l'enregistrement.",
+                "status": "ok",
+                "score": score,
+                "text": text,
+                "detail": f"Transcription automatique ({model}) comparée à la phrase cible.",
             }
+        except Exception as error:
+            last_error = error
+            logger.warning("Gemini ASR (%s) failed: %s", model, error)
 
-        score = None
-        if target_text.strip():
-            wer = word_error_rate(target_text, text)
-            score = round(max(0.0, 1.0 - wer) * 100.0, 1)
-
-        return {
-            "available": True,
-            "status": "ok",
-            "score": score,
-            "text": text,
-            "detail": f"Transcription automatique ({model}) comparée à la phrase cible.",
-        }
-    except Exception as error:
-        logger.warning("Gemini ASR failed: %s", error)
-        return {
-            "available": False,
-            "status": "error",
-            "score": None,
-            "text": None,
-            "detail": f"Erreur temporaire de reconnaissance lexicale Gemini : {error}",
-        }
+    return {
+        "available": False,
+        "status": "error",
+        "score": None,
+        "text": None,
+        "detail": f"Reconnaissance lexicale temporairement indisponible ({last_error}).",
+    }
 
 
 def transcribe_with_vosk(
@@ -1008,22 +1145,6 @@ def analyze_shadowing(
     else:
         speech_start, speech_end = 0.0, sound.duration
 
-    nuclei = vowel_nuclei(frames, threshold)
-    primary = focal_nucleus(nuclei, speech_start, speech_end, target_text, target_word)
-    targets_per_nucleus = _targets_per_nucleus(requested_targets, len(nuclei))
-    described_nuclei = [
-        describe_nucleus(nucleus, [target]) if target else describe_nucleus(nucleus, [])
-        for nucleus, target in zip(nuclei, targets_per_nucleus)
-    ]
-    described_primary = describe_nucleus(primary, requested_targets) if primary else None
-
-    nasality = None
-    if primary:
-        nasal_index, nasal_bandwidth = nasality_from_bandwidth(primary.b1)
-        nasality = describe_nasality(nasal_index, nasal_bandwidth, requested_targets)
-
-    r_analysis = describe_r(frames, nuclei, threshold, target_ipa)
-
     voiced = [
         frame.f0
         for frame in frames
@@ -1035,6 +1156,33 @@ def analyze_shadowing(
     f0_range = (
         12.0 * math.log2(f0_max / f0_min) if f0_min > 0 and f0_max > f0_min else 0.0
     )
+
+    nuclei = vowel_nuclei(frames, threshold)
+    vt_scale = estimate_vocal_tract_scale(nuclei, f0_mean)
+    primary = focal_nucleus(nuclei, speech_start, speech_end, target_text, target_word)
+    targets_per_nucleus = _targets_per_nucleus(requested_targets, len(nuclei))
+    described_nuclei = [
+        describe_nucleus(
+            nucleus,
+            [target] if target else [],
+            language=language,
+            vt_scale=vt_scale,
+        )
+        for nucleus, target in zip(nuclei, targets_per_nucleus)
+    ]
+    described_primary = (
+        describe_nucleus(primary, requested_targets, language=language, vt_scale=vt_scale)
+        if primary
+        else None
+    )
+
+    nasality = None
+    if primary:
+        nasal_index, nasal_bandwidth = nasality_from_bandwidth(primary.b1)
+        nasality = describe_nasality(nasal_index, nasal_bandwidth, requested_targets)
+
+    r_analysis = describe_r(frames, nuclei, threshold, target_ipa)
+
     levels = [
         frame.intensity
         for frame in frames
@@ -1054,10 +1202,12 @@ def analyze_shadowing(
         syllables = len(nuclei)
         articulation_rate = syllables / max(0.1, speech_duration)
 
+    # En phonétique acoustique, les occlusives sourdes (/p, t, k/) créent des silences
+    # naturels de 80–220 ms ; seules les coupures >= 250 ms comptent comme pauses d'hésitation.
     pauses = [
         (segments[index][0] - segments[index - 1][1])
         for index in range(1, len(segments))
-        if segments[index][0] - segments[index - 1][1] >= 0.12
+        if segments[index][0] - segments[index - 1][1] >= 0.25
     ]
 
     # Reference + DTW -----------------------------------------------------
@@ -1266,14 +1416,24 @@ def _articulation_detail(
 ) -> str:
     if not primary:
         return "Aucune voyelle stable détectée : rapprochez le micro et parlez un peu plus fort."
-    parts = [
-        f"Voyelle mesurée : /{primary['detected']}/ (F1 {primary['f1']:.0f} Hz, "
-        f"F2 {primary['f2']:.0f} Hz)."
-    ]
-    if primary.get("target"):
-        if primary.get("match"):
-            parts.append(f"Correspond à la cible /{primary['target']}/.")
+    target_base = base_vowel(primary["target"]) if primary.get("target") else None
+    if primary.get("target") and primary.get("match"):
+        if primary["detected"] == target_base:
+            parts = [
+                f"Voyelle mesurée : /{primary['detected']}/ (F1 {primary['f1']:.0f} Hz, "
+                f"F2 {primary['f2']:.0f} Hz) — conforme à la cible /{primary['target']}/."
+            ]
         else:
+            parts = [
+                f"Voyelle proche de la cible /{primary['target']}/ "
+                f"(nuance /{primary['detected']}/, F1 {primary['f1']:.0f} Hz, F2 {primary['f2']:.0f} Hz)."
+            ]
+    else:
+        parts = [
+            f"Voyelle mesurée : /{primary['detected']}/ (F1 {primary['f1']:.0f} Hz, "
+            f"F2 {primary['f2']:.0f} Hz)."
+        ]
+        if primary.get("target"):
             parts.append(f"La cible était /{primary['target']}/.")
     if r_analysis and r_analysis["verdict"] != "insufficient":
         verdict = {
@@ -1310,11 +1470,14 @@ def _rhythm_detail(
         )
     if reference.get("available") and reference.get("durationRatio") is not None:
         ratio = float(reference["durationRatio"])
-        comparison = "plus lent" if ratio > 1.0 else "plus rapide"
-        base = (
-            f"Durée {abs(1.0 - ratio) * 100:.0f}% {comparison} que la référence "
-            f"({ratio:.2f}×)."
-        )
+        if abs(1.0 - ratio) < 0.04:
+            base = f"Durée très proche de la référence ({ratio:.2f}×)."
+        else:
+            comparison = "plus lent" if ratio > 1.0 else "plus rapide"
+            base = (
+                f"Durée {abs(1.0 - ratio) * 100:.0f}% {comparison} que la référence "
+                f"({ratio:.2f}×)."
+            )
     elif short_clip:
         base = (
             "Extrait trop court pour un débit fiable (moins de 0,9 s ou une seule "
@@ -1390,16 +1553,29 @@ def _build_advice(
             "souffle pour les groupes de sens."
         )
 
+    if described_primary is None:
+        advice.append(
+            "Signal vocal trop faible ou inaudible : vérifiez le microphone sélectionné "
+            "dans votre navigateur et parlez à distance normale (15–25 cm)."
+        )
+        return advice
+
     if not lexical.get("available"):
-        advice.append(
-            "Le diagnostic lexical automatique (Vosk) n'est pas encore actif sur ce serveur : "
-            "les scores portent sur l'acoustique et le rythme."
-        )
-    elif lexical.get("score") is not None and float(lexical["score"]) < 80:
-        advice.append(
-            f"La transcription automatique ne retrouve que {lexical['score']:.0f}% des mots cibles. "
-            "Articulez davantage les consonnes finales."
-        )
+        if lexical.get("status") == "not_configured":
+            advice.append(
+                "La reconnaissance lexicale automatique n'est pas configurée : "
+                "l'évaluation porte sur le timbre vocalique et le rythme DTW."
+            )
+    elif lexical.get("score") is not None:
+        if float(lexical["score"]) < 80:
+            advice.append(
+                f"La transcription automatique retrouve {lexical['score']:.0f}% des mots cibles. "
+                "Articulez nettement chaque syllabe et les consonnes finales prononcées."
+            )
+        elif float(lexical["score"]) >= 92:
+            advice.append(
+                f"Excellente intelligibilité lexicale ({lexical['score']:.0f}% des mots reconnus)."
+            )
 
     if rhythm < 55 and not pauses and rhythm_reliable:
         advice.append(

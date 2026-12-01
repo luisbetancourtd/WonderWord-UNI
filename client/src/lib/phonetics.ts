@@ -1,11 +1,9 @@
 /**
  * Client-side capture for the WonderWord shadowing laboratory.
  *
- * The browser records with MediaRecorder, decodes the compressed blob with the
- * Web Audio API, resamples it to 16 kHz mono and encodes a PCM WAV before
- * sending it to the backend.  Doing the conversion here means the Python
- * service receives a predictable format and does not need ffmpeg for the
- * normal path.
+ * The browser records with MediaRecorder, monitors live RMS microphone level,
+ * decodes the compressed blob with Web Audio API, resamples it to 16 kHz mono,
+ * normalizes quiet microphone gain, and encodes a clean PCM WAV.
  */
 
 export interface PhoneticsTrack {
@@ -23,6 +21,8 @@ export interface PhoneticsVowel {
   f1: number;
   f2: number;
   f3: number;
+  normF1?: number;
+  normF2?: number;
   f0: number;
   detected: string;
   categoryDistance: number;
@@ -116,6 +116,7 @@ export interface RecordedAudio {
   wav: Blob;
   playbackUrl: string;
   duration: number;
+  peak: number;
 }
 
 const TARGET_SAMPLE_RATE = 16000;
@@ -133,24 +134,31 @@ function pickMimeType(): string {
 }
 
 /**
- * Start capturing the microphone.  The caller must await `stop()` (or call
- * `cancel()`) so the microphone track is always released.
+ * Start capturing the microphone with live RMS level feedback (0–100).
+ * The caller must await `stop()` (or call `cancel()`) so the microphone track is always released.
  */
-export async function startRecording(): Promise<RecordingHandle> {
+export async function startRecording(options?: {
+  onLevel?: (level: number) => void;
+}): Promise<RecordingHandle> {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error(
       "Ce navigateur ne permet pas l'accès au microphone. Utilisez Chrome, Edge ou Firefox à jour."
     );
   }
 
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      channelCount: 1,
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: true,
-    },
-  });
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+  } catch {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  }
 
   const mimeType = pickMimeType();
   let recorder: MediaRecorder;
@@ -161,6 +169,37 @@ export async function startRecording(): Promise<RecordingHandle> {
     throw error;
   }
 
+  // Live VU-meter via Web Audio AnalyserNode
+  let meterCtx: AudioContext | null = null;
+  let meterTimer: number | null = null;
+  const AudioContextClass =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+
+  if (options?.onLevel && AudioContextClass) {
+    try {
+      meterCtx = new AudioContextClass();
+      const source = meterCtx.createMediaStreamSource(stream);
+      const analyser = meterCtx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      const buf = new Float32Array(analyser.fftSize);
+      meterTimer = window.setInterval(() => {
+        analyser.getFloatTimeDomainData(buf);
+        let sumSq = 0;
+        for (let i = 0; i < buf.length; i++) {
+          sumSq += buf[i] * buf[i];
+        }
+        const rms = Math.sqrt(sumSq / buf.length);
+        // Échelle logarithmique intuitive 0..100
+        const pct = Math.min(100, Math.max(0, Math.round(Math.pow(rms * 5.5, 0.65) * 100)));
+        options.onLevel?.(pct);
+      }, 80);
+    } catch {
+      // Le VU-mètre est purement indicatif
+    }
+  }
+
   const chunks: BlobPart[] = [];
   const startedAt = performance.now();
   let stopped = false;
@@ -168,9 +207,17 @@ export async function startRecording(): Promise<RecordingHandle> {
   recorder.addEventListener('dataavailable', (event) => {
     if (event.data.size > 0) chunks.push(event.data);
   });
-  recorder.start(250);
+  recorder.start(200);
 
   const release = () => {
+    if (meterTimer !== null) {
+      window.clearInterval(meterTimer);
+      meterTimer = null;
+    }
+    if (meterCtx) {
+      void meterCtx.close().catch(() => {});
+      meterCtx = null;
+    }
     stream.getTracks().forEach((track) => track.stop());
   };
 
@@ -194,11 +241,12 @@ export async function startRecording(): Promise<RecordingHandle> {
       if (blob.size === 0) {
         throw new Error('Aucun son capté. Vérifiez votre microphone.');
       }
-      const wav = await toWav16k(blob);
+      const { wav, peak } = await toWav16k(blob);
       return {
         wav,
         playbackUrl: URL.createObjectURL(wav),
         duration,
+        peak,
       };
     },
     cancel() {
@@ -218,7 +266,7 @@ export function maxRecordingMs(): number {
   return MAX_RECORDING_MS;
 }
 
-async function toWav16k(blob: Blob): Promise<Blob> {
+async function toWav16k(blob: Blob): Promise<{ wav: Blob; peak: number }> {
   const AudioContextClass =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -254,7 +302,28 @@ async function toWav16k(blob: Blob): Promise<Blob> {
   source.connect(offline.destination);
   source.start(0);
   const rendered = await offline.startRendering();
-  return encodeWav(rendered.getChannelData(0), TARGET_SAMPLE_RATE);
+
+  const rawChannel = rendered.getChannelData(0);
+  let peak = 0;
+  for (let i = 0; i < rawChannel.length; i++) {
+    const abs = Math.abs(rawChannel[i]);
+    if (abs > peak) peak = abs;
+  }
+
+  // Normalisation douce si un micro portable capte faiblement (sans amplifier le silence pur < 0.01)
+  let samples = rawChannel;
+  if (peak >= 0.01 && peak < 0.85) {
+    const gain = 0.85 / peak;
+    samples = new Float32Array(rawChannel.length);
+    for (let i = 0; i < rawChannel.length; i++) {
+      samples[i] = rawChannel[i] * gain;
+    }
+  }
+
+  return {
+    wav: encodeWav(samples, TARGET_SAMPLE_RATE),
+    peak,
+  };
 }
 
 function encodeWav(samples: Float32Array, sampleRate: number): Blob {
@@ -293,34 +362,63 @@ function writeAscii(view: DataView, offset: number, text: string) {
   }
 }
 
-/** Build an SVG path from a series, scaled against an optional shared domain. */
+/**
+ * Build an SVG path from a series, scaled against an optional shared domain.
+ * When `skipZeros` is true (e.g. F0 pitch tracks where 0 = unvoiced consonant),
+ * short 1–2 frame unvoiced gaps are bridged smoothly and longer gaps break the path
+ * instead of plunging vertically to the chart floor.
+ */
 export function seriesPath(
   series: number[],
   width: number,
   height: number,
-  options: { domain?: [number, number]; bottom?: number; top?: number } = {}
+  options: { domain?: [number, number]; bottom?: number; top?: number; skipZeros?: boolean } = {}
 ): string {
   if (series.length < 2) return '';
-  const { domain, bottom = 8, top = 8 } = options;
+  const { domain, bottom = 8, top = 8, skipZeros = false } = options;
   const usable = height - bottom - top;
+
+  const prepared = [...series];
+  if (skipZeros) {
+    // Interpoler les micro-coupures sourdes de 1 à 2 trames (~25–50 ms) pour une courbe F0 lisse
+    for (let i = 1; i < prepared.length - 1; i++) {
+      if (prepared[i] <= 0 && prepared[i - 1] > 0) {
+        if (prepared[i + 1] > 0) {
+          prepared[i] = (prepared[i - 1] + prepared[i + 1]) / 2;
+        } else if (i + 2 < prepared.length && prepared[i + 1] <= 0 && prepared[i + 2] > 0) {
+          prepared[i] = (2 * prepared[i - 1] + prepared[i + 2]) / 3;
+          prepared[i + 1] = (prepared[i - 1] + 2 * prepared[i + 2]) / 3;
+        }
+      }
+    }
+  }
 
   let min: number;
   let max: number;
   if (domain) {
     [min, max] = domain;
   } else {
-    const values = series.filter((value) => Number.isFinite(value));
-    min = Math.min(...values, 0);
-    max = Math.max(...values, 1);
+    const values = prepared.filter((v) => Number.isFinite(v) && (!skipZeros || v > 0));
+    min = values.length > 0 ? Math.min(...values) : 0;
+    max = values.length > 0 ? Math.max(...values) : 1;
   }
   const span = max - min || 1;
 
-  const points = series.map((value, index) => {
-    const x = (index / (series.length - 1)) * width;
-    const normalised = Number.isFinite(value) ? (value - min) / span : 0;
-    const y = bottom + usable * (1 - Math.max(0, Math.min(1, normalised)));
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  });
+  const commands: string[] = [];
+  let penDown = false;
 
-  return `M ${points.join(' L ')}`;
+  for (let index = 0; index < prepared.length; index++) {
+    const value = prepared[index];
+    if (!Number.isFinite(value) || (skipZeros && value <= 0)) {
+      penDown = false;
+      continue;
+    }
+    const x = (index / (prepared.length - 1)) * width;
+    const normalised = (value - min) / span;
+    const y = bottom + usable * (1 - Math.max(0, Math.min(1, normalised)));
+    commands.push(`${penDown ? 'L' : 'M'} ${x.toFixed(1)},${y.toFixed(1)}`);
+    penDown = true;
+  }
+
+  return commands.join(' ');
 }
