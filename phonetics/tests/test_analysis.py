@@ -220,6 +220,21 @@ class HelperTests(unittest.TestCase):
         with self.assertRaises(AudioDecodeError):
             analyze_shadowing(b"not audio", "broken.wav")
 
+    def test_silence_does_not_hallucinate_syllables_or_r_verdict(self) -> None:
+        silence = np.zeros(SAMPLE_RATE * 2, dtype=np.float64)
+        result = analyze_shadowing(
+            wav_bytes(silence),
+            "silence.wav",
+            target_text="J'ai de sérieuses raisons de croire que la planète est belle",
+            target_word="croire",
+            target_ipa="kʁwaʁ",
+            language="fr",
+        )
+        self.assertEqual(result["prosody"]["syllables"], 0)
+        self.assertEqual(result["axes"]["articulation"]["score"], 0.0)
+        self.assertEqual(result["overall"], 0.0)
+        self.assertEqual(result["consonant"]["r"]["verdict"], "insufficient")
+
 
 if __name__ == "__main__":
     unittest.main()

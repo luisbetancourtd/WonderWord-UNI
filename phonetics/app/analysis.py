@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import logging
 import math
 import os
 import re
@@ -18,6 +19,7 @@ import shutil
 import subprocess
 import tempfile
 import unicodedata
+import urllib.parse
 import urllib.request
 import wave
 from dataclasses import dataclass
@@ -25,6 +27,8 @@ from typing import Any
 
 import numpy as np
 import parselmouth
+
+logger = logging.getLogger("wonderword.phonetics")
 
 __version__ = "0.1.0"
 
@@ -158,7 +162,13 @@ def load_sound(raw: bytes, filename: str = "upload.wav") -> parselmouth.Sound:
                     "Fichier audio illisible : convertissez-le en WAV PCM mono 16 kHz."
                 ) from error
 
-        return sound.convert_to_mono().resample(16000)
+        mono = sound.convert_to_mono().resample(16000)
+        # Normalisation douce du gain micro (sans amplifier le silence pur < 0.008)
+        values = mono.values[0] if mono.values.ndim > 1 else mono.values
+        peak = float(np.max(np.abs(values))) if values.size > 0 else 0.0
+        if 0.008 <= peak < 0.75:
+            mono.scale_peak(0.85)
+        return mono
 
 
 # ---------------------------------------------------------------------------
@@ -250,7 +260,8 @@ def speech_threshold(frames: list[Frame]) -> float:
     levels = np.array([frame.intensity for frame in frames if frame.intensity > 0])
     if levels.size == 0:
         return 35.0
-    return max(35.0, float(np.percentile(levels, 95)) - 25.0)
+    # Utiliser le 90e percentile (résistant aux clics de souris au début/fin de prise)
+    return max(35.0, float(np.percentile(levels, 90)) - 24.0)
 
 
 def speech_segments(frames: list[Frame], threshold: float) -> list[tuple[float, float]]:
@@ -270,7 +281,7 @@ def speech_segments(frames: list[Frame], threshold: float) -> list[tuple[float, 
 
 
 def vowel_nuclei(frames: list[Frame], threshold: float) -> list[Nucleus]:
-    level_floor = threshold + 9.0
+    level_floor = threshold + 4.0
     candidates = [
         frame
         for frame in frames
@@ -289,10 +300,10 @@ def vowel_nuclei(frames: list[Frame], threshold: float) -> list[Nucleus]:
 
     nuclei: list[Nucleus] = []
     for group in groups:
-        if len(group) < 4:
+        if len(group) < 3:
             continue
         start, end = group[0].t, group[-1].t
-        if end - start < 0.045:
+        if end - start < 0.035:
             continue
         nuclei.append(
             Nucleus(
@@ -511,6 +522,17 @@ def describe_r(
     # trills and English approximants must not receive French /ʁ/ advice.
     if "ʁ" not in _normalise_ipa(target_ipa):
         return None
+
+    # Ne jamais diagnostiquer /ʁ/ sur du bruit de fond s'il n'y a aucune voyelle détectée
+    if not nuclei:
+        return {
+            "inTarget": True,
+            "verdict": "insufficient",
+            "confidence": "low",
+            "voicingRatio": None,
+            "meanZcr": None,
+            "spectralCentroid": None,
+        }
 
     def inside_nucleus(frame: Frame) -> bool:
         return any(nucleus.start - 0.02 <= frame.t <= nucleus.end + 0.02 for nucleus in nuclei)
@@ -762,14 +784,16 @@ def _transcribe_with_gemini(
             ],
             "generationConfig": {
                 "temperature": 0.0,
-                "maxOutputTokens": 256,
+                "maxOutputTokens": 512,
+                "thinkingConfig": {"thinkingBudget": 0},
             },
         }
     ).encode("utf-8")
 
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{model}:generateContent?key={api_key}"
+        f"{urllib.parse.quote(model, safe='')}:generateContent"
+        f"?key={urllib.parse.quote(api_key, safe='')}"
     )
     req = urllib.request.Request(
         url,
@@ -786,10 +810,20 @@ def _transcribe_with_gemini(
             .get("content", {})
             .get("parts", [])
         )
-        text = " ".join(str(p.get("text", "")).strip() for p in parts if p.get("text")).strip()
+        text = " ".join(
+            str(p.get("text", "")).strip()
+            for p in parts
+            if p.get("text") and not p.get("thought")
+        ).strip()
         text = text.strip("«»\"' ")
         if not text:
-            return None
+            return {
+                "available": True,
+                "status": "empty",
+                "score": 0.0,
+                "text": "",
+                "detail": "Aucune parole compréhensible détectée dans l'enregistrement.",
+            }
 
         score = None
         if target_text.strip():
@@ -803,8 +837,15 @@ def _transcribe_with_gemini(
             "text": text,
             "detail": f"Transcription automatique ({model}) comparée à la phrase cible.",
         }
-    except Exception:
-        return None
+    except Exception as error:
+        logger.warning("Gemini ASR failed: %s", error)
+        return {
+            "available": False,
+            "status": "error",
+            "score": None,
+            "text": None,
+            "detail": f"Erreur temporaire de reconnaissance lexicale Gemini : {error}",
+        }
 
 
 def transcribe_with_vosk(
@@ -1004,14 +1045,14 @@ def analyze_shadowing(
     if speech_duration <= 0:
         speech_duration = max(0.1, speech_end - speech_start)
 
-    # Speech rate should reflect what was actually produced.  Detected vowel
-    # nuclei are the most reliable count; the target text is only a fallback
-    # when formant tracking was too poor to find at least two nuclei.
-    text_syllables = _count_syllables(target_text) or _count_ipa_syllables(target_ipa)
-    syllables = len(nuclei) if len(nuclei) >= 2 else text_syllables
-    if syllables == 0:
-        syllables = max(1, len(nuclei))
-    articulation_rate = syllables / max(0.1, speech_duration)
+    # Speech rate must reflect what was actually produced — never invent target
+    # text syllables when zero vowel nuclei were detected (silence / noise).
+    if len(nuclei) == 0:
+        syllables = 0
+        articulation_rate = 0.0
+    else:
+        syllables = len(nuclei)
+        articulation_rate = syllables / max(0.1, speech_duration)
 
     pauses = [
         (segments[index][0] - segments[index - 1][1])
@@ -1079,7 +1120,8 @@ def analyze_shadowing(
     lexical = transcribe_with_vosk(sound, language, target_text)
 
     # Scores --------------------------------------------------------------
-    articulation = 55.0
+    no_voice_detected = described_primary is None
+    articulation = 0.0 if no_voice_detected else 55.0
     if described_primary:
         distance = described_primary.get("distance")
         confidence = float(described_primary.get("confidence") or 0.0)
@@ -1090,24 +1132,31 @@ def analyze_shadowing(
         else:
             articulation = _clamp(95.0 - float(distance) * 24.0, 20.0, 90.0)
 
-    if r_analysis:
-        if r_analysis["verdict"] == "alveolar_like":
-            articulation -= 12.0
-        elif r_analysis["verdict"] == "uvular_like":
-            articulation += 5.0
+        if r_analysis:
+            if r_analysis["verdict"] == "alveolar_like":
+                articulation -= 12.0
+            elif r_analysis["verdict"] == "uvular_like":
+                articulation += 5.0
 
-    if nasality and nasality["targetNasal"]:
-        if nasality["verdict"] == "nasal_like":
-            articulation += 4.0
-        elif nasality["verdict"] == "oral_like":
-            articulation -= 6.0
+        if nasality and nasality["targetNasal"]:
+            if nasality["verdict"] == "nasal_like":
+                articulation += 4.0
+            elif nasality["verdict"] == "oral_like":
+                articulation -= 6.0
 
     articulation = _clamp(articulation)
 
     pause_penalty = min(15.0, sum(1 for pause in pauses if pause >= 0.18) * 4.0)
     rhythm_reliable = True
     short_clip = False
-    if reference["dtwSimilarity"] is not None and reference["durationRatio"]:
+    if no_voice_detected:
+        rhythm = 0.0
+        rhythm_reliable = False
+        short_clip = True
+        reference["tempoProfile"] = []
+        reference["durationRatio"] = None
+        reference["dtwSimilarity"] = None
+    elif reference["dtwSimilarity"] is not None and reference["durationRatio"]:
         duration_score = math.exp(-abs(math.log(max(0.2, reference["durationRatio"]))) * 1.5)
         rhythm = (0.55 * duration_score + 0.45 * reference["dtwSimilarity"]) * 100.0
         rhythm -= pause_penalty
@@ -1125,14 +1174,19 @@ def analyze_shadowing(
 
     rhythm = _clamp(rhythm)
 
-    if lexical.get("available") and lexical.get("score") is not None:
+    if no_voice_detected:
+        overall = (
+            float(lexical["score"]) * 0.5
+            if lexical.get("available") and lexical.get("score") is not None
+            else 0.0
+        )
+    elif lexical.get("available") and lexical.get("score") is not None:
         lexical_score = float(lexical["score"])
         if rhythm_reliable:
             overall = articulation * 0.45 + rhythm * 0.30 + lexical_score * 0.25
         else:
             overall = articulation * 0.60 + lexical_score * 0.40
     else:
-        lexical_score = None
         if rhythm_reliable:
             overall = articulation * 0.55 + rhythm * 0.45
         else:
@@ -1249,6 +1303,11 @@ def _rhythm_detail(
     language: str,
     short_clip: bool = False,
 ) -> str:
+    if articulation_rate <= 0:
+        return (
+            "Signal vocal insuffisant : aucune syllabe voisée n'a pu être alignée. "
+            "Vérifiez votre microphone et parlez clairement."
+        )
     if reference.get("available") and reference.get("durationRatio") is not None:
         ratio = float(reference["durationRatio"])
         comparison = "plus lent" if ratio > 1.0 else "plus rapide"
