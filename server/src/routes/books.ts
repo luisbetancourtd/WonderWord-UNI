@@ -8,6 +8,11 @@ import {
 } from '../services/catalog.js';
 import { analyzeLiteraryWord, SupportedLanguage } from '../services/linguistics.js';
 import { seedCorpusLexicon } from '../services/corpusLexicon.js';
+import {
+  applyFsrsReview,
+  enrichVocabularyCard,
+  type FsrsRating,
+} from '../services/fsrs.js';
 
 export default async function bookRoutes(server: FastifyInstance) {
   /**
@@ -1032,7 +1037,7 @@ export default async function bookRoutes(server: FastifyInstance) {
     return { success: true };
   });
 
-  // 4f. Lister et sauvegarder les mots inspectés dans les cartes de vocabulaire FSRS
+  // 4f. Lister et sauvegarder les mots inspectés dans les cartes de vocabulaire FSRS-4.5
   server.get('/vocabulary', async (request, reply) => {
     try {
       await request.jwtVerify();
@@ -1043,9 +1048,10 @@ export default async function bookRoutes(server: FastifyInstance) {
     const decoded = request.user as { id: string };
     const cards = await server.prisma.vocabularyCard.findMany({
       where: { userId: decoded.id },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ nextReview: 'asc' }, { createdAt: 'desc' }],
     });
-    return cards;
+    const now = new Date();
+    return cards.map((card) => enrichVocabularyCard(card, now));
   });
 
   server.post('/vocabulary', async (request, reply) => {
@@ -1069,24 +1075,46 @@ export default async function bookRoutes(server: FastifyInstance) {
     } = request.body as {
       bookId?: string;
       word: string;
-      ipa: string;
-      translation: string;
-      definition: string;
-      grammatical: string;
+      ipa?: string;
+      translation?: string;
+      definition?: string;
+      grammatical?: string;
       contextSentence?: string;
       language?: string;
       status?: string;
     };
 
-    if (!word) {
+    if (!word || !word.trim()) {
       return reply.status(400).send({ message: 'Mot requis' });
     }
 
-    const supported = ['fr', 'de', 'en', 'es', 'ru'];
-    const lang = language && supported.includes(language.toLowerCase()) ? language.toLowerCase() : 'fr';
+    const supported: SupportedLanguage[] = ['fr', 'de', 'en', 'es', 'ru'];
+    const rawLang = (language || 'fr').toLowerCase() as SupportedLanguage;
+    const lang: SupportedLanguage = supported.includes(rawLang) ? rawLang : 'fr';
     const cleanWord = word.trim();
     const validStatuses = ['new', 'learning', 'review', 'mastered'];
     const targetStatus = status && validStatuses.includes(status) ? status : undefined;
+
+    // Auto-enrichissement linguistique si l'utilisateur crée une carte manuellement sans IPA/définition
+    let resolvedIpa = (ipa || '').trim();
+    let resolvedTranslation = (translation || '').trim();
+    let resolvedDefinition = (definition || '').trim();
+    let resolvedGrammatical = (grammatical || '').trim();
+
+    if (!resolvedIpa || !resolvedDefinition) {
+      try {
+        const analyzed = await analyzeLiteraryWord(cleanWord, lang, contextSentence);
+        if (!resolvedIpa) resolvedIpa = analyzed.ipa;
+        if (!resolvedTranslation) resolvedTranslation = analyzed.translation;
+        if (!resolvedDefinition) resolvedDefinition = analyzed.definition;
+        if (!resolvedGrammatical) resolvedGrammatical = analyzed.grammatical;
+      } catch {
+        // Fallback gracieux
+      }
+    }
+
+    const now = new Date();
+    const masteredFuture = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
     const card = await server.prisma.vocabularyCard.upsert({
       where: {
@@ -1097,30 +1125,178 @@ export default async function bookRoutes(server: FastifyInstance) {
         },
       },
       update: {
-        ipa,
-        translation,
-        definition,
-        grammatical,
-        ...(contextSentence && { contextSentence }),
-        ...(targetStatus && { status: targetStatus }),
+        ipa: resolvedIpa || '//',
+        translation: resolvedTranslation || cleanWord,
+        definition: resolvedDefinition || '',
+        grammatical: resolvedGrammatical || 'Terme lexical',
+        ...(contextSentence !== undefined && { contextSentence: contextSentence || null }),
+        ...(targetStatus && {
+          status: targetStatus,
+          ...(targetStatus === 'mastered'
+            ? { stability: 30, nextReview: masteredFuture, lastReview: now }
+            : {}),
+        }),
       },
       create: {
         userId: decoded.id,
         bookId: bookId || null,
         word: cleanWord,
-        ipa: ipa || '//',
-        translation: translation || cleanWord,
-        definition: definition || '',
-        grammatical: grammatical || 'Terme lexical',
+        ipa: resolvedIpa || '//',
+        translation: resolvedTranslation || cleanWord,
+        definition: resolvedDefinition || '',
+        grammatical: resolvedGrammatical || 'Terme lexical',
         contextSentence: contextSentence || null,
         language: lang,
         status: targetStatus || 'new',
+        stability: targetStatus === 'mastered' ? 30 : 0,
+        difficulty: 5.0,
+        reps: targetStatus === 'mastered' ? 4 : 0,
+        lastReview: targetStatus === 'mastered' ? now : null,
+        nextReview: targetStatus === 'mastered' ? masteredFuture : now,
       },
     });
 
     return {
       success: true,
-      card,
+      card: enrichVocabularyCard(card, now),
+    };
+  });
+
+  // 4f-bis. Soumettre une révision FSRS-4.5 (1 = À revoir, 2 = Difficile, 3 = Bien, 4 = Facile)
+  server.post('/vocabulary/:cardId/review', async (request, reply) => {
+    try {
+      await request.jwtVerify();
+    } catch {
+      return reply.status(401).send({ message: 'Non autorisé' });
+    }
+
+    const decoded = request.user as { id: string };
+    const { cardId } = request.params as { cardId: string };
+    const { rating } = request.body as { rating?: number };
+
+    if (!rating || ![1, 2, 3, 4].includes(rating)) {
+      return reply.status(400).send({ message: 'Note FSRS invalide (attendu : 1, 2, 3 ou 4)' });
+    }
+
+    const existing = await server.prisma.vocabularyCard.findFirst({
+      where: { id: cardId, userId: decoded.id },
+    });
+
+    if (!existing) {
+      return reply.status(404).send({ message: 'Carte introuvable' });
+    }
+
+    const now = new Date();
+    const outcome = applyFsrsReview(existing, rating as FsrsRating, now);
+
+    const updated = await server.prisma.vocabularyCard.update({
+      where: { id: cardId },
+      data: {
+        status: outcome.status,
+        stability: outcome.stability,
+        difficulty: outcome.difficulty,
+        elapsedDays: outcome.elapsedDays,
+        scheduledDays: outcome.scheduledDays,
+        reps: outcome.reps,
+        lapses: outcome.lapses,
+        lastReview: outcome.lastReview,
+        nextReview: outcome.nextReview,
+      },
+    });
+
+    return {
+      success: true,
+      card: enrichVocabularyCard(updated, now),
+      intervalLabel: outcome.intervalLabel,
+      promotedToMastered: outcome.promotedToMastered,
+    };
+  });
+
+  // 4f-ter. Modifier les champs d'une carte de vocabulaire (édition manuelle)
+  server.put('/vocabulary/:cardId', async (request, reply) => {
+    try {
+      await request.jwtVerify();
+    } catch {
+      return reply.status(401).send({ message: 'Non autorisé' });
+    }
+
+    const decoded = request.user as { id: string };
+    const { cardId } = request.params as { cardId: string };
+    const { word, ipa, translation, definition, grammatical, contextSentence } = request.body as {
+      word?: string;
+      ipa?: string;
+      translation?: string;
+      definition?: string;
+      grammatical?: string;
+      contextSentence?: string;
+    };
+
+    const existing = await server.prisma.vocabularyCard.findFirst({
+      where: { id: cardId, userId: decoded.id },
+    });
+
+    if (!existing) {
+      return reply.status(404).send({ message: 'Carte introuvable' });
+    }
+
+    const updated = await server.prisma.vocabularyCard.update({
+      where: { id: cardId },
+      data: {
+        ...(word && word.trim() && { word: word.trim() }),
+        ...(ipa !== undefined && { ipa: ipa.trim() || '//' }),
+        ...(translation !== undefined && { translation: translation.trim() }),
+        ...(definition !== undefined && { definition: definition.trim() }),
+        ...(grammatical !== undefined && { grammatical: grammatical.trim() || 'Terme lexical' }),
+        ...(contextSentence !== undefined && {
+          contextSentence: contextSentence.trim() || null,
+        }),
+      },
+    });
+
+    return {
+      success: true,
+      card: enrichVocabularyCard(updated, new Date()),
+    };
+  });
+
+  // 4f-quater. Réinitialiser la planification FSRS d'une carte (remettre à réviser maintenant)
+  server.post('/vocabulary/:cardId/reset', async (request, reply) => {
+    try {
+      await request.jwtVerify();
+    } catch {
+      return reply.status(401).send({ message: 'Non autorisé' });
+    }
+
+    const decoded = request.user as { id: string };
+    const { cardId } = request.params as { cardId: string };
+
+    const existing = await server.prisma.vocabularyCard.findFirst({
+      where: { id: cardId, userId: decoded.id },
+    });
+
+    if (!existing) {
+      return reply.status(404).send({ message: 'Carte introuvable' });
+    }
+
+    const now = new Date();
+    const updated = await server.prisma.vocabularyCard.update({
+      where: { id: cardId },
+      data: {
+        status: 'new',
+        stability: 0,
+        difficulty: 5.0,
+        elapsedDays: 0,
+        scheduledDays: 0,
+        reps: 0,
+        lapses: 0,
+        lastReview: null,
+        nextReview: now,
+      },
+    });
+
+    return {
+      success: true,
+      card: enrichVocabularyCard(updated, now),
     };
   });
 
@@ -1149,14 +1325,25 @@ export default async function bookRoutes(server: FastifyInstance) {
       return reply.status(404).send({ message: 'Carte introuvable' });
     }
 
+    const now = new Date();
+    const nextData: any = { status };
+    if (status === 'mastered') {
+      nextData.stability = Math.max(existing.stability || 0, 30);
+      nextData.lastReview = now;
+      nextData.nextReview = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    } else if (existing.status === 'mastered') {
+      // Réactivation : rendre immédiatement disponible pour une révision FSRS
+      nextData.nextReview = now;
+    }
+
     const updated = await server.prisma.vocabularyCard.update({
       where: { id: cardId },
-      data: { status },
+      data: nextData,
     });
 
     return {
       success: true,
-      card: updated,
+      card: enrichVocabularyCard(updated, now),
     };
   });
 

@@ -105,22 +105,34 @@ model ReaderAnnotation {
 }
 
 model VocabularyCard {
-  id              String   @id @default(uuid())
-  userId          String   @map("user_id")
-  bookId          String?  @map("book_id")
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  bookId          String?   @map("book_id")
   word            String
   ipa             String
   translation     String
   definition      String
   grammatical     String
-  contextSentence String?  @map("context_sentence")
-  language        String   @default("fr")
-  status          String   @default("new") // "new" | "learning" | "review" | "mastered"
-  createdAt       DateTime @default(now()) @map("created_at")
+  contextSentence String?   @map("context_sentence")
+  language        String    @default("fr")
+  status          String    @default("new") // "new" | "learning" | "review" | "mastered"
 
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Paramètres réels de l'algorithme FSRS-4.5 (Free Spaced Repetition Scheduler)
+  stability       Float     @default(0)
+  difficulty      Float     @default(5.0)
+  elapsedDays     Float     @default(0) @map("elapsed_days")
+  scheduledDays   Float     @default(0) @map("scheduled_days")
+  reps            Int       @default(0)
+  lapses          Int       @default(0)
+  lastReview      DateTime? @map("last_review")
+  nextReview      DateTime  @default(now()) @map("next_review")
+
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, word, language])
+  @@index([userId, nextReview])
   @@map("vocabulary_cards")
 }
 

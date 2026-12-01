@@ -21,6 +21,8 @@ interface VocabularyCardSummary {
   translation: string;
   language: string;
   status: string;
+  isDue?: boolean;
+  retrievability?: number;
   createdAt: string;
 }
 
@@ -123,13 +125,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return Math.max(1, uniqueDays.size);
   }, [myLibrary, vocabCards]);
 
-  // Répartition réelle des cartes FSRS
+  // Répartition réelle des cartes FSRS-4.5
   const fsrsStats = useMemo(() => {
     const total = vocabCards.length;
-    const learning = vocabCards.filter((c) => c.status === 'learning').length;
+    const due = vocabCards.filter((c) =>
+      typeof c.isDue === 'boolean' ? c.isDue : c.status !== 'mastered'
+    ).length;
+    const learning = vocabCards.filter((c) => c.status === 'new' || c.status === 'learning').length;
     const review = vocabCards.filter((c) => c.status === 'review').length;
     const mastered = vocabCards.filter((c) => c.status === 'mastered').length;
-    return { total, learning, review, mastered };
+    return { total, due, learning, review, mastered };
   }, [vocabCards]);
 
   // Progression par langue réelle
@@ -181,22 +186,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const handleSaveMotDuJourToFsrs = async () => {
     if (motDuJourSaved) return;
     try {
-      const created = await apiFetch<VocabularyCardSummary>('/books/vocabulary', {
-        method: 'POST',
-        body: JSON.stringify({
-          word: 'les hommes',
-          ipa: '/le.z‿ɔm/',
-          translation: 'les hommes (liaison obligatoire /z/)',
-          definition:
-            'Syntagme nominal masculin pluriel illustrant la liaison obligatoire en français entre l’article défini « les » et un nom à initiale vocalique ou h muet.',
-          grammatical: 'Syntagme nominal · Liaison /z/',
-          contextSentence:
-            "Souvent, pour s'amuser, les hommes d'équipage prennent des albatros, vastes oiseaux des mers.",
-          language: 'fr',
-        }),
-      });
+      const res = await apiFetch<{ success: boolean; card: VocabularyCardSummary }>(
+        '/books/vocabulary',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            word: 'les hommes',
+            ipa: '/le.z‿ɔm/',
+            translation: 'les hommes (liaison obligatoire /z/)',
+            definition:
+              'Syntagme nominal masculin pluriel illustrant la liaison obligatoire en français entre l’article défini « les » et un nom à initiale vocalique ou h muet.',
+            grammatical: 'Syntagme nominal · Liaison /z/',
+            contextSentence:
+              "Souvent, pour s'amuser, les hommes d'équipage prennent des albatros, vastes oiseaux des mers.",
+            language: 'fr',
+          }),
+        }
+      );
+      const created = res?.card;
       setMotDuJourSaved(true);
-      setVocabCards((prev) => [created, ...prev]);
+      if (created) {
+        setVocabCards((prev) => [created, ...prev]);
+      }
       if (onStatsLoaded) {
         onStatsLoaded({
           booksCount: myLibrary.length,
@@ -566,36 +577,38 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {/* Colonne Droite: Système de Révision (FSRS Réel) & Parcours */}
         <div className="space-y-8">
-          {/* Carte de Répétition Espacée connectée à PostgreSQL */}
+          {/* Carte de Répétition Espacée connectée à PostgreSQL (FSRS-4.5) */}
           <div className="bg-paper p-7 rounded-2xl border border-rule shadow-sm">
             <span className="inline-block bg-soleil text-soleil-ink text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full mb-4">
-              Cartes du jour (FSRS)
+              Cartes du jour (FSRS-4.5)
             </span>
 
             <div className="flex items-baseline gap-2 mb-2">
               <span className="font-serif text-[56px] font-normal text-ink leading-none tabular-nums">
-                {fsrsStats.total}
+                {fsrsStats.due}
               </span>
               <span className="text-[13px] text-ink-3">
-                {fsrsStats.total === 1
-                  ? 'carte enregistrée dans votre paquet'
-                  : 'cartes enregistrées dans votre paquet'}
+                {fsrsStats.due === 1
+                  ? 'carte à réviser aujourd’hui'
+                  : 'cartes à réviser aujourd’hui'}
               </span>
             </div>
 
             <p className="text-[13px] text-ink-2 mb-6">
-              {fsrsStats.total > 0
-                ? 'Révisez les mots capturés lors de vos lectures dans l’Atelier pour consolider leur rétention à long terme.'
+              {fsrsStats.due > 0
+                ? `Lancez votre session FSRS-4.5 (${fsrsStats.total} cartes au total) pour consolider votre rétention cible à 90%.`
+                : fsrsStats.total > 0
+                ? `Toutes vos révisions du jour sont à jour (${fsrsStats.total} cartes dans votre paquet).`
                 : 'Cliquez sur n’importe quel mot dans l’Atelier de Lecture pour l’ajouter en 1 clic à votre paquet FSRS.'}
             </p>
 
-            <div className="space-y-2.5 text-[12.5px] border-t border-rule/60 pt-4 mb-6">
+            <div className="space-y-2.5 text-[12.5px] border-t border-rule-soft pt-4 mb-6">
               <div className="flex justify-between text-ink-2">
-                <span>En apprentissage</span>
+                <span>Nouvelles &amp; apprentissage</span>
                 <span className="font-bold text-ink tabular-nums">{fsrsStats.learning}</span>
               </div>
               <div className="flex justify-between text-ink-2">
-                <span>En révision</span>
+                <span>En révision espacée</span>
                 <span className="font-bold text-ink tabular-nums">{fsrsStats.review}</span>
               </div>
               <div className="flex justify-between text-ink-2">
@@ -609,7 +622,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               onClick={() => onNavigate('vocabulary')}
               className="w-full bg-sauge hover:bg-sauge-2 text-white font-bold text-[12px] uppercase tracking-wider py-3 rounded-full transition-all shadow cursor-pointer"
             >
-              {fsrsStats.total > 0 ? 'Ouvrir mon paquet FSRS' : 'Voir le module Vocabulaire FSRS'}
+              {fsrsStats.due > 0
+                ? `Lancer la session (${fsrsStats.due} dues)`
+                : fsrsStats.total > 0
+                ? 'Ouvrir mon paquet FSRS'
+                : 'Voir le module Vocabulaire FSRS'}
             </button>
           </div>
 
