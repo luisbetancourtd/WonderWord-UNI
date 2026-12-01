@@ -205,6 +205,18 @@ export function App() {
     setCurrentView('reader');
   };
 
+  const refreshSidebarStats = () => {
+    Promise.all([
+      apiFetch<BookSummary[]>('/books/my-library').catch(() => [] as BookSummary[]),
+      apiFetch<VocabCardItem[]>('/books/vocabulary').catch(() => [] as VocabCardItem[]),
+    ]).then(([books, cards]) => {
+      setSidebarStats({
+        booksCount: (books || []).length,
+        vocabCount: (cards || []).length,
+      });
+    });
+  };
+
   const handleBookImported = (bookId: string, totalMyBooks?: number) => {
     setActiveBookId(bookId);
     setActiveChapterNumber(1);
@@ -323,6 +335,7 @@ export function App() {
               onNavigate={handleNavigate}
               onSelectBook={handleSelectBook}
               onPracticeShadowing={() => setCurrentView('shadowing')}
+              onStatsChange={refreshSidebarStats}
             />
           )}
           {currentView === 'shadowing' && <ShadowingView />}

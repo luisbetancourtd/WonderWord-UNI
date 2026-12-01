@@ -116,6 +116,7 @@ interface ReaderViewProps {
   onNavigate?: (view: ViewType) => void;
   onSelectBook?: (bookId: string, chapterNumber?: number) => void;
   onPracticeShadowing?: (payload: ShadowingPracticePayload) => void;
+  onStatsChange?: () => void;
 }
 
 // Dictionnaire rapide côté client pour les gloses <ruby><rt> instantanées
@@ -416,7 +417,34 @@ async function extractTextFromUploadedFile(file: File): Promise<string> {
     }
   }
 
-  // Fallback générique (texte brut ou chaînes lisibles dans PDF)
+  if (ext === 'pdf') {
+    const raw = await file.text();
+    // Extraire uniquement les chaînes littérales PDF non compressées : (texte) Tj / TJ
+    const literalChunks: string[] = [];
+    const tjRegex = /\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*Tj/g;
+    let m: RegExpExecArray | null;
+    while ((m = tjRegex.exec(raw)) !== null) {
+      const decoded = m[1]
+        .replace(/\\n/g, '\n')
+        .replace(/\\r/g, ' ')
+        .replace(/\\t/g, ' ')
+        .replace(/\\\(/g, '(')
+        .replace(/\\\)/g, ')')
+        .replace(/\\\\/g, '\\')
+        .trim();
+      if (decoded.length >= 2 && /[\p{L}]/u.test(decoded)) {
+        literalChunks.push(decoded);
+      }
+    }
+    const candidate = literalChunks.join(' ').replace(/[ \t]+/g, ' ').trim();
+    const letterCount = (candidate.match(/\p{L}/gu) || []).length;
+    if (candidate.length >= 40 && letterCount / candidate.length >= 0.55) {
+      return candidate.slice(0, 40000);
+    }
+    throw new Error('PDF_COMPRESSED');
+  }
+
+  // Fallback générique pour fichiers texte brut
   const raw = await file.text();
   const clean = raw
     .replace(/<[^>]*>/g, ' ')
@@ -435,6 +463,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   onNavigate,
   onSelectBook,
   onPracticeShadowing,
+  onStatsChange,
 }) => {
   // ── Mode Principal : 'study' (1. Estudio & Taller /reader) vs 'book' (2. Visor de Libro /reader/1) ──
   const [readerMode, setReaderMode] = useState<'study' | 'book'>(initialMode);
@@ -456,6 +485,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [enrichedIpaMap, setEnrichedIpaMap] = useState<Record<string, string>>({});
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastSavedStudyRef = useRef<{ signature: string; bookSlug: string } | null>(null);
+  const pendingSubPageRef = useRef<number | null>(null);
 
   // ── ÉTATS DU MODE 2 : LECTEUR D'OUVRAGE COMPLET (/reader/1) ──
   const [chapterData, setChapterData] = useState<ChapterData | null>(null);
@@ -577,7 +608,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     return map;
   }, [corpusItems]);
 
-  // Arrêter toute synthèse vocale (Gemini WAV ou navigateur) au changement de page, chapitre, mode ou démontage
+  // Arrêter toute synthèse vocale (Gemini WAV ou navigateur) au changement de page, chapitre, mode, texte d'étude ou démontage
   useEffect(() => {
     return () => {
       if (ttsAudioRef.current) {
@@ -593,14 +624,29 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       setIsTtsLoading(false);
       setTtsProgress(0);
     };
-  }, [bookId, currentChapterNum, currentSubPage, readerMode]);
+  }, [bookId, currentChapterNum, currentSubPage, readerMode, studyText, studyLang]);
+
+  // Fermer le panneau mot, les tiroirs ou la sélection avec la touche Échap
+  useEffect(() => {
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedWord(null);
+        setActiveDrawer('none');
+        setSelectedPassage('');
+      }
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, []);
 
   // Charger le chapitre et les annotations du livre pour le Mode 2
   useEffect(() => {
     const fetchChapterAndAnnotations = async () => {
       try {
         setLoading(true);
-        setCurrentSubPage(1);
+        const requestedSubPage = pendingSubPageRef.current;
+        pendingSubPageRef.current = null;
+        setCurrentSubPage(requestedSubPage && requestedSubPage >= 1 ? requestedSubPage : 1);
         if ('speechSynthesis' in window) {
           window.speechSynthesis.cancel();
           setIsTtsPlaying(false);
@@ -687,10 +733,28 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
   };
 
-  // Sauvegarder le texte du Studio dans "Mes Livres" (PostgreSQL) et optionnellement l'ouvrir dans le Visor Completo
+  // Sauvegarder le texte du Studio dans "Mes Livres" (PostgreSQL) et optionnellement l'ouvrir dans le Lecteur d'Ouvrage
   const handleSaveStudyToLibrary = async (openInBookViewer = false) => {
-    if (!studyText.trim()) {
+    const trimmedText = studyText.trim();
+    if (!trimmedText) {
       showToast('Le texte est vide. Ajoutez du contenu avant de sauvegarder.');
+      return;
+    }
+
+    const cleanTitle = studyTitle.trim() || 'Texte d’étude sans titre';
+    const cleanAuthor = studyAuthor.trim() || 'Atelier WonderWord';
+    const signature = `${cleanTitle}|${cleanAuthor}|${studyLang}|${trimmedText.length}|${trimmedText.slice(0, 120)}`;
+
+    // Éviter de recréer un doublon si le même texte vient tout juste d'être enregistré
+    if (lastSavedStudyRef.current && lastSavedStudyRef.current.signature === signature) {
+      if (openInBookViewer) {
+        if (onSelectBook) {
+          onSelectBook(lastSavedStudyRef.current.bookSlug, 1);
+        }
+        setReaderMode('book');
+      } else {
+        showToast(`« ${cleanTitle} » est déjà enregistré dans votre Bibliothèque.`);
+      }
       return;
     }
 
@@ -701,16 +765,26 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         {
           method: 'POST',
           body: JSON.stringify({
-            title: studyTitle.trim() || 'Texte d’étude sans titre',
-            author: studyAuthor.trim() || 'Atelier WonderWord',
+            title: cleanTitle,
+            author: cleanAuthor,
             language: studyLang,
-            contentText: studyText,
+            contentText: trimmedText,
             cefrLevel: 'B1',
           }),
         }
       );
 
-      showToast(response.message || `« ${studyTitle} » enregistré dans votre Bibliothèque !`);
+      if (response.book) {
+        const targetSlug = response.book.slug || response.book.id;
+        lastSavedStudyRef.current = { signature, bookSlug: targetSlug };
+        setAvailableBooks((prev) => {
+          const exists = prev.some((b) => b.id === response.book.id || b.slug === targetSlug);
+          return exists ? prev : [response.book, ...prev];
+        });
+        onStatsChange?.();
+      }
+
+      showToast(response.message || `« ${cleanTitle} » enregistré dans votre Bibliothèque !`);
 
       if (openInBookViewer && response.book) {
         const targetSlug = response.book.slug || response.book.id;
@@ -749,7 +823,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       );
     } catch (err) {
       console.error('Erreur import fichier:', err);
-      showToast('Erreur lors de la lecture du fichier.');
+      if (err instanceof Error && err.message === 'PDF_COMPRESSED') {
+        showToast(
+          'Ce PDF est compressé ou scanné : utilisez un fichier .TXT, .EPUB, .HTML ou collez le texte directement.'
+        );
+      } else {
+        showToast('Erreur lors de la lecture du fichier.');
+      }
     }
   };
 
@@ -819,6 +899,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         ttsAudioRef.current.pause();
         setIsTtsPlaying(false);
       } else {
+        if (ttsAudioRef.current.ended || ttsProgress >= 100) {
+          ttsAudioRef.current.currentTime = 0;
+          setTtsProgress(0);
+        }
         ttsAudioRef.current.playbackRate = ttsRate;
         ttsAudioRef.current.play().catch(() => {});
         setIsTtsPlaying(true);
@@ -913,8 +997,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       sentences.find((s) => s.toLowerCase().includes(cleaned.toLowerCase())) ||
       paragraphText.slice(0, 180);
 
-    const alreadyInFsrs = userVocabWords.has(cleaned.toLowerCase());
     const corpusResolution = resolveCorpusWordState(cleaned, lang, corpusMap, masteredWords);
+    const cleanedLow = cleaned.toLowerCase();
+    const lemmaLow = (corpusResolution.lemma || cleaned).toLowerCase();
+    const normLow = normalizeVocabularyLemma(cleaned);
+    const alreadyInFsrs =
+      userVocabWords.has(cleanedLow) ||
+      userVocabWords.has(lemmaLow) ||
+      (Boolean(normLow) && userVocabWords.has(normLow));
     setSavedToFsrs(alreadyInFsrs);
     setShowTranslationRescue(false);
     setWordLoading(true);
@@ -960,10 +1050,19 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         corpusMap,
         masteredWords
       );
+      const resolvedLemma = analysis.lemma || corpusResolution.lemma || cleaned;
+      const resolvedLemmaLow = resolvedLemma.toLowerCase().trim();
+      const resolvedNorm = normalizeVocabularyLemma(resolvedLemma);
+      if (
+        userVocabWords.has(resolvedLemmaLow) ||
+        (Boolean(resolvedNorm) && userVocabWords.has(resolvedNorm))
+      ) {
+        setSavedToFsrs(true);
+      }
 
       setSelectedWord({
         word: analysis.word || cleaned,
-        lemma: analysis.lemma || corpusResolution.lemma || cleaned,
+        lemma: resolvedLemma,
         ipa: analysis.ipa || immediateIpa,
         synonyms: Array.isArray(analysis.synonyms) ? analysis.synonyms : [],
         translation: analysis.translation || '',
@@ -1039,6 +1138,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       });
       const label = selectedWord.word;
       setSelectedWord(null);
+      onStatsChange?.();
       showToast(`« ${label} » marquée apprise : elle disparaît de vos prochains livres !`);
     } catch (err) {
       console.error('Erreur marquage appris:', err);
@@ -1072,7 +1172,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         }),
       });
       setSavedToFsrs(true);
-      setUserVocabWords((prev) => new Set(prev).add(selectedWord.word.toLowerCase()));
+      setUserVocabWords((prev) => {
+        const next = new Set(prev);
+        next.add(selectedWord.word.toLowerCase().trim());
+        if (selectedWord.lemma) next.add(selectedWord.lemma.toLowerCase().trim());
+        const norm = normalizeVocabularyLemma(selectedWord.lemma || selectedWord.word);
+        if (norm) next.add(norm);
+        return next;
+      });
+      onStatsChange?.();
       showToast(`« ${selectedWord.word} » ajouté à votre paquet FSRS (1:1) !`);
     } catch (err) {
       console.error('Erreur sauvegarde FSRS:', err);
@@ -1154,24 +1262,39 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
   };
 
-  // Détecter la sélection de texte à la souris pour le surlignage rapide
+  // Détecter la sélection de texte à la souris pour le surlignage rapide (uniquement dans le Lecteur d'Ouvrage)
   const handleProseMouseUp = () => {
+    if (readerMode !== 'book') return;
     const selection = window.getSelection();
     const text = selection?.toString().trim() || '';
-    if (text.length >= 3 && text.length <= 400) {
+    if (!text) return;
+
+    if (isHighlightMode && text.length >= 3 && text.length <= 400) {
+      handleCreateAnnotation('highlight', text, undefined, highlightColor);
+      selection?.removeAllRanges();
+      return;
+    }
+
+    // Hors mode surlignage, n'afficher la barre de passage que pour une sélection multi-mots (évite d'interférer avec un clic simple sur un mot)
+    const isMultiWordPassage = /\s/.test(text) || text.length >= 16;
+    if (isMultiWordPassage && text.length <= 400) {
       setSelectedPassage(text);
-      if (isHighlightMode && readerMode === 'book') {
-        handleCreateAnnotation('highlight', text, undefined, highlightColor);
-        selection?.removeAllRanges();
-      }
     }
   };
 
-  // Navigation entre chapitres
-  const handleSelectChapterNumber = (targetNum: number) => {
-    setCurrentChapterNum(targetNum);
-    setCurrentSubPage(1);
+  // Navigation entre chapitres (et optionnellement vers une sous-page précise depuis un signet)
+  const handleSelectChapterNumber = (targetNum: number, targetSubPage?: number) => {
     setActiveDrawer('none');
+    if (targetNum === currentChapterNum) {
+      if (targetSubPage && targetSubPage >= 1) {
+        setCurrentSubPage(Math.min(targetSubPage, totalSubPages));
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    pendingSubPageRef.current = targetSubPage && targetSubPage >= 1 ? targetSubPage : null;
+    setCurrentChapterNum(targetNum);
+    setCurrentSubPage(targetSubPage && targetSubPage >= 1 ? targetSubPage : 1);
     if (onSelectBook) onSelectBook(bookId, targetNum);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1391,7 +1514,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     inCorpus: boolean
   ): boolean => {
     if (isMastered) return false;
-    if (corpusOnlyClickable && !inCorpus) return false;
+    if (!isStudyMode && corpusOnlyClickable && !inCorpus) return false;
     if (isStudyMode && !showStudyIpa) return false;
     if (!isStudyMode && fsrsThreshold === 0) return false;
 
@@ -1426,17 +1549,31 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     return clean.length >= 9 && index % 4 === 0; // < 80%
   };
 
-  // Calcul du pourcentage de vocabulaire maîtrisé affiché dans le pied de page
+  // Calcul réel du pourcentage de vocabulaire maîtrisé sur le chapitre courant (réagit dès qu'un mot est marqué appris)
   const masteredVocabPercent = useMemo(() => {
     const words = parsedParagraphs
       .flatMap((p) => p.text.split(/\s+/))
-      .map((w) => cleanToken(w).toLowerCase())
+      .map((w) => cleanToken(w))
       .filter((w) => w.length >= 4);
-    if (words.length === 0) return 95;
-    const complexWords = words.filter((w) => w.length >= 8);
-    const ratio = 100 - Math.min(12, Math.round((complexWords.length / words.length) * 28));
-    return Math.max(84, Math.min(98, ratio));
-  }, [parsedParagraphs]);
+    if (words.length === 0) return 100;
+
+    let unmasteredTargetCount = 0;
+    const seen = new Set<string>();
+    for (const w of words) {
+      const low = w.toLowerCase();
+      if (seen.has(low)) continue;
+      seen.add(low);
+      const st = resolveCorpusWordState(w, bookLang, corpusMap, masteredWords);
+      if (st.inCorpus && !st.isMastered) {
+        unmasteredTargetCount++;
+      }
+    }
+
+    const totalUnique = seen.size;
+    if (totalUnique === 0) return 100;
+    const masteredCount = Math.max(0, totalUnique - unmasteredTargetCount);
+    return Math.max(0, Math.min(100, Math.round((masteredCount / totalUnique) * 100)));
+  }, [parsedParagraphs, bookLang, corpusMap, masteredWords]);
 
   const getHighlightBadgeClass = (color: string) => {
     switch (color) {
@@ -1462,16 +1599,29 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       const tokens = para.text.split(/(\s+)/);
       let firstWordRendered = false;
 
-      // Vérifier si un passage surligné correspond à une partie de ce paragraphe
-      const paraHighlights = isStudyMode
-        ? []
-        : chapterHighlights.filter(
-            (h) =>
-              h.selectedText &&
-              para.text.toLowerCase().includes(h.selectedText.toLowerCase())
-          );
+      // Calculer les plages exactes [start, end) de chaque passage surligné dans ce paragraphe
+      const paraLower = para.text.toLowerCase();
+      const highlightSpans: { start: number; end: number; color: string }[] = [];
+      if (!isStudyMode) {
+        for (const h of chapterHighlights) {
+          const needle = (h.selectedText || '').trim().toLowerCase();
+          if (!needle) continue;
+          let from = 0;
+          while (from < paraLower.length) {
+            const idx = paraLower.indexOf(needle, from);
+            if (idx === -1) break;
+            highlightSpans.push({ start: idx, end: idx + needle.length, color: h.color });
+            from = idx + needle.length;
+          }
+        }
+      }
 
+      let charCursor = 0;
       const content = tokens.map((token, tIdx) => {
+        const tokenStart = charCursor;
+        const tokenEnd = charCursor + token.length;
+        charCursor = tokenEnd;
+
         if (/^\s+$/.test(token)) {
           // Vérifier s'il y a une liaison française phonologiquement valide (voyelle ou h muet, hors h aspiré & élisions)
           const prevWord = tIdx > 0 ? tokens[tIdx - 1] : undefined;
@@ -1512,7 +1662,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           isSelectedForThisPage &&
           corpusState.inCorpus &&
           matchesLevelFilter;
-        const isCorpusActive = corpusOnlyClickable;
+        // En mode Studio & Atelier, TOUS les mots non appris sont toujours cliquables ; en Lecteur d'Ouvrage, on suit le mode Corpus / Libre
+        const isCorpusActive = !isStudyMode && corpusOnlyClickable;
         const isClickableWord =
           Boolean(clean) &&
           !isMasteredWord &&
@@ -1523,9 +1674,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           selectedWord &&
           clean.toLowerCase() === selectedWord.word.toLowerCase();
 
-        // Vérifier si ce mot fait partie d'un surlignage utilisateur
-        const matchingWordHighlight = paraHighlights.find((h) =>
-          h.selectedText.toLowerCase().includes(clean.toLowerCase()) && clean.length >= 3
+        // Vérifier si ce token chevauche exactement une plage surlignée par l'utilisateur
+        const matchingWordHighlight = highlightSpans.find(
+          (span) => tokenStart < span.end && tokenEnd > span.start
         );
         const highlightClass = matchingWordHighlight
           ? `${getHighlightBadgeClass(matchingWordHighlight.color)} px-1 rounded`
@@ -1622,7 +1773,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
       if (para.tag === 'blockquote' || para.text.startsWith('—') || para.text.startsWith('«')) {
         return (
-          <p key={pIdx} className="italic pl-6 border-l-2 border-soleil/70 my-4 text-ink">
+          <p key={pIdx} className="italic pl-6 border-l-2 border-soleil my-4 text-ink">
             {content}
           </p>
         );
@@ -1670,39 +1821,45 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               ? 'Studio de Lecture Critique'
               : chapterData?.book.title || 'Le Petit Prince'}
           </h1>
-          {readerMode === 'book' && availableBooks.length > 0 && (
-            <div className="mt-2.5 flex items-center gap-2 flex-wrap">
-              <span className="text-[10.5px] uppercase tracking-wider font-bold text-ink-3">
-                Mes Livres ({availableBooks.length}) :
-              </span>
-              <select
-                value={
-                  availableBooks.some(
-                    (b) => b.slug === (chapterData?.book.slug || bookId) || b.id === (chapterData?.book.id || bookId)
-                  )
-                    ? chapterData?.book.slug || bookId
-                    : availableBooks[0]?.slug || availableBooks[0]?.id || ''
-                }
-                onChange={(e) => {
-                  const nextSlug = e.target.value;
-                  const target = availableBooks.find(
-                    (b) => b.slug === nextSlug || b.id === nextSlug
-                  );
-                  if (onSelectBook) {
-                    onSelectBook(nextSlug, target?.currentChapter || 1);
-                  }
-                }}
-                className="bg-paper border border-rule rounded-full px-3.5 py-1 text-xs font-bold text-prune outline-none cursor-pointer shadow-sm"
-                title="Changer de livre parmi vos ouvrages importés (Mes Livres)"
-              >
-                {availableBooks.map((b) => (
-                  <option key={b.slug || b.id} value={b.slug || b.id}>
-                    {b.language === 'de' ? '🇩🇪' : '🇫🇷'} {b.title} ({b.totalChapters || 1} chap.)
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          {readerMode === 'book' && availableBooks.length > 0 && (() => {
+            const currentSlug = chapterData?.book.slug || bookId;
+            const currentInLibrary = availableBooks.some(
+              (b) => b.slug === currentSlug || b.id === (chapterData?.book.id || bookId)
+            );
+            return (
+              <div className="mt-2.5 flex items-center gap-2 flex-wrap">
+                <span className="text-[10.5px] uppercase tracking-wider font-bold text-ink-3">
+                  Mes Livres ({availableBooks.length}) :
+                </span>
+                <select
+                  value={currentInLibrary ? currentSlug : '__current_external__'}
+                  onChange={(e) => {
+                    const nextSlug = e.target.value;
+                    if (nextSlug === '__current_external__') return;
+                    const target = availableBooks.find(
+                      (b) => b.slug === nextSlug || b.id === nextSlug
+                    );
+                    if (onSelectBook) {
+                      onSelectBook(nextSlug, target?.currentChapter || 1);
+                    }
+                  }}
+                  className="bg-paper border border-rule rounded-full px-3.5 py-1 text-xs font-bold text-prune outline-none cursor-pointer shadow-sm"
+                  title="Changer de livre parmi vos ouvrages importés (Mes Livres)"
+                >
+                  {!currentInLibrary && chapterData?.book && (
+                    <option value="__current_external__">
+                      📖 En lecture : {chapterData.book.title}
+                    </option>
+                  )}
+                  {availableBooks.map((b) => (
+                    <option key={b.slug || b.id} value={b.slug || b.id}>
+                      {b.language === 'de' ? '🇩🇪' : '🇫🇷'} {b.title} ({b.totalChapters || 1} chap.)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Sélecteur de Mode (/reader vs /reader/1) */}
@@ -1774,6 +1931,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               <textarea
                 value={studyText}
                 onChange={(e) => setStudyText(e.target.value)}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData?.getData('text') || '';
+                  if (!studyText.trim() && pasted.trim().length >= 35) {
+                    const detected = detectLanguageFromText(pasted);
+                    setStudyLang(detected);
+                  }
+                }}
                 placeholder="Collez ici un poème, un extrait de roman ou un article pour l'analyser phonétiquement…"
                 className="w-full min-h-[260px] p-6 border-none outline-none resize-y bg-transparent text-ink font-serif text-[17.5px] leading-[1.8]"
               />
@@ -1789,7 +1953,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       onChange={(e) => setStudyLang(e.target.value as SupportedLang)}
                       className="bg-transparent border border-rule rounded-lg px-2 py-1 text-[11.5px] font-bold text-ink outline-none cursor-pointer"
                     >
-                      <option value="fr">Français (Auto-Detect)</option>
+                      <option value="fr">Français</option>
                       <option value="de">Deutsch</option>
                       <option value="en">English</option>
                       <option value="es">Español</option>
@@ -1801,7 +1965,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => setStudyText('')}
+                    onClick={() => {
+                      handleStopChapterTts();
+                      setSelectedWord(null);
+                      setStudyText('');
+                    }}
                     className="text-ink-3 hover:text-terre text-[11.5px] font-semibold flex items-center gap-1 transition-colors"
                   >
                     <Trash2 size={13} />
@@ -1893,7 +2061,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               onClick={() => fileInputRef.current?.click()}
               className={`bg-paper-warm border border-dashed rounded-[18px] p-5 flex items-center gap-4 cursor-pointer transition-all ${
                 isDraggingFile
-                  ? 'border-sauge bg-sauge-wash/30 scale-[1.01]'
+                  ? 'border-sauge bg-sauge-wash scale-[1.01]'
                   : 'border-rule hover:border-sauge'
               }`}
             >
@@ -1957,10 +2125,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 type="button"
                 disabled={isSavingStudyBook}
                 onClick={() => handleSaveStudyToLibrary(true)}
-                title="Ouvrir dans le Lecteur d'Ouvrage complet (/reader/1)"
-                className="bg-paper-2 hover:bg-sauge hover:text-white border border-rule text-ink rounded-full py-3 px-4 flex items-center justify-center transition-colors shadow-sm"
+                title="Enregistrer ce texte et l’ouvrir dans le Lecteur d’Ouvrage complet (/reader/1)"
+                className="bg-paper-2 hover:bg-sauge hover:text-white border border-rule text-ink rounded-full py-3 px-4 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors shadow-sm disabled:opacity-60"
               >
-                <ExternalLink size={16} />
+                <ExternalLink size={15} />
+                <span>Ouvrir</span>
               </button>
             </div>
           </div>
@@ -1993,7 +2162,6 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 </p>
               ) : (
                 <div
-                  onMouseUp={handleProseMouseUp}
                   style={{ fontSize: `${fontSize}px` }}
                   className="font-serif leading-[2.15] text-ink text-justify space-y-5 select-text"
                 >
@@ -2008,18 +2176,55 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
 
             {/* Pied de l'aperçu en temps réel */}
-            <div className="mt-9 pt-4 border-t border-rule-soft flex items-center justify-between gap-4 text-[11.5px] text-ink-3 flex-wrap">
+            <div className="mt-9 pt-4 border-t border-rule-soft flex items-center justify-between gap-3 text-[11.5px] text-ink-3 flex-wrap">
               <span>
                 Cliquez sur n’importe quel mot pour inspecter sa phonétique et l’ajouter au paquet FSRS
               </span>
-              <button
-                type="button"
-                onClick={handleToggleChapterTts}
-                className="text-sauge hover:text-sauge-2 font-bold inline-flex items-center gap-1.5 transition-colors"
-              >
-                {isTtsPlaying ? <Pause size={14} /> : <Volume2 size={14} />}
-                <span>{isTtsPlaying ? 'Arrêter l’audio' : 'Écouter'}</span>
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                <select
+                  value={ttsVoice}
+                  onChange={(e) => handleChangeTtsVoice(e.target.value)}
+                  className="bg-paper-warm border border-rule rounded-full px-2.5 py-1 text-[10.5px] font-bold text-ink outline-none cursor-pointer"
+                  title="Voix neuronale Gemini HD"
+                >
+                  {DEFAULT_GEMINI_VOICES.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      HD · {v.label} ({v.gender})
+                    </option>
+                  ))}
+                </select>
+                {(isTtsPlaying || ttsProgress > 0) && (
+                  <button
+                    type="button"
+                    onClick={handleStopChapterTts}
+                    className="p-1.5 rounded-full bg-paper-warm border border-rule text-ink-2 hover:text-ink cursor-pointer"
+                    title="Arrêter l’audio"
+                  >
+                    <Square size={11} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isTtsLoading}
+                  onClick={handleToggleChapterTts}
+                  className="bg-sauge-wash hover:bg-sauge text-sauge hover:text-white px-3 py-1 rounded-full font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-70 cursor-pointer"
+                >
+                  {isTtsLoading ? (
+                    <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                  ) : isTtsPlaying ? (
+                    <Pause size={13} />
+                  ) : (
+                    <Volume2 size={13} />
+                  )}
+                  <span>
+                    {isTtsLoading
+                      ? 'Synthèse HD…'
+                      : isTtsPlaying
+                      ? `Pause (${ttsProgress}%)`
+                      : 'Écouter HD'}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -2123,7 +2328,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 onClick={() => setCorpusOnlyClickable((prev) => !prev)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[10.5px] font-bold transition-colors cursor-pointer ${
                   corpusOnlyClickable
-                    ? 'bg-prune-wash text-prune border-prune/30'
+                    ? 'bg-prune-wash text-prune border-prune'
                     : 'bg-paper-warm text-ink-2 border-rule hover:text-ink'
                 }`}
                 title="Basculer entre le surlignage des mots fréquents du corpus échantillon A1–C2 (non appris) et tout le texte cliquable"
@@ -2561,6 +2766,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         </div>
       )}
 
+      {/* Fond transparent pour fermer le tiroir actif au clic extérieur */}
+      {activeDrawer !== 'none' && (
+        <div
+          onClick={() => setActiveDrawer('none')}
+          className="fixed inset-0 bg-black/15 z-40"
+          aria-hidden="true"
+        />
+      )}
+
       {/* ======================================================================
           TIROIR LATÉRAL : SOMMAIRE DES CHAPITRES (TOC)
          ====================================================================== */}
@@ -2630,19 +2844,36 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 type="text"
                 value={newBookmarkNote}
                 onChange={(e) => setNewBookmarkNote(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const noteText = newBookmarkNote.trim()
+                      ? `${newBookmarkNote.trim()} (Sous-page ${currentSubPage})`
+                      : `Sous-page ${currentSubPage}`;
+                    handleCreateAnnotation(
+                      'bookmark',
+                      chapterData?.chapter.title || `Chapitre ${currentChapterNum}`,
+                      noteText
+                    );
+                  }
+                }}
                 placeholder="Note phonétique ou littéraire…"
                 className="flex-1 bg-paper-warm border border-rule rounded-xl px-3 py-2 text-xs text-ink outline-none focus:border-prune"
               />
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  const noteText = newBookmarkNote.trim()
+                    ? `${newBookmarkNote.trim()} (Sous-page ${currentSubPage})`
+                    : `Sous-page ${currentSubPage}`;
                   handleCreateAnnotation(
                     'bookmark',
                     chapterData?.chapter.title || `Chapitre ${currentChapterNum}`,
-                    newBookmarkNote || `Sous-page ${currentSubPage}`
-                  )
-                }
+                    noteText
+                  );
+                }}
                 className="px-3 py-2 rounded-xl bg-prune hover:bg-prune-2 text-white text-xs font-bold flex items-center gap-1 flex-shrink-0"
+                title="Enregistrer le signet"
               >
                 <Plus size={14} />
               </button>
@@ -2664,7 +2895,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
-                      onClick={() => handleSelectChapterNumber(item.chapterNumber)}
+                      onClick={() => {
+                        const subMatch = item.note?.match(/Sous-page\s+(\d+)/i);
+                        const parsedSubPage = subMatch ? Number(subMatch[1]) : undefined;
+                        handleSelectChapterNumber(item.chapterNumber, parsedSubPage);
+                      }}
                       className={`text-[10px] font-bold uppercase tracking-wider hover:underline ${
                         item.type === 'highlight' ? 'text-sauge' : 'text-terre'
                       }`}
@@ -2770,7 +3005,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                               activeLang
                             )
                           }
-                          className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sauge-wash text-sauge border border-sauge/20 hover:bg-sauge hover:text-white transition-colors"
+                          className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sauge-wash text-sauge border border-sauge hover:bg-sauge hover:text-white transition-colors"
                           title={`Explorer « ${syn} » en immersion`}
                         >
                           {syn}
@@ -2799,7 +3034,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       </span>
                     </button>
                     {showTranslationRescue && (
-                      <p className="text-xs font-semibold text-prune mt-1.5 mb-0 bg-prune-wash/60 px-2.5 py-1.5 rounded-lg">
+                      <p className="text-xs font-semibold text-prune mt-1.5 mb-0 bg-prune-wash px-2.5 py-1.5 rounded-lg">
                         {selectedWord.translation}
                       </p>
                     )}
@@ -2834,7 +3069,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               type="button"
               disabled={savingFsrs}
               onClick={handleMarkWordMastered}
-              className="w-full rounded-full py-2 px-4 text-[11px] font-bold border border-sauge/30 bg-sauge-wash/70 hover:bg-sauge hover:text-white text-sauge transition-colors flex items-center justify-center gap-1.5"
+              className="w-full rounded-full py-2 px-4 text-[11px] font-bold border border-sauge bg-sauge-wash hover:bg-sauge hover:text-white text-sauge transition-colors flex items-center justify-center gap-1.5"
               title="Marque ce mot comme appris pour qu’il ne soit plus cliquable dans les prochains chapitres et livres"
             >
               <Check size={13} />
