@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sun, Book, Moon, LogOut, User as UserIcon } from 'lucide-react';
+import { Sun, Book, Moon, LogOut, User as UserIcon, Menu } from 'lucide-react';
 import type { ThemeType, User, ViewType } from '../../types';
 
 interface TopBarProps {
@@ -9,6 +9,7 @@ interface TopBarProps {
   user?: User | null;
   onLogout?: () => void;
   onNavigate?: (view: ViewType) => void;
+  onToggleMobileMenu?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -18,13 +19,15 @@ export const TopBar: React.FC<TopBarProps> = ({
   user,
   onLogout,
   onNavigate,
+  onToggleMobileMenu,
 }) => {
   const displayUserName =
     user?.displayName?.trim() || user?.email?.split('@')[0] || 'Lecteur';
   const userInitial = displayUserName.charAt(0).toUpperCase();
+  const shortBreadcrumb = breadcrumb.split('/')[0]?.trim() || breadcrumb;
 
   return (
-    <header className="sticky top-0 z-30 bg-rail h-14 px-8 md:px-10 flex items-center justify-between select-none border-b border-white/5">
+    <header className="sticky top-0 z-30 bg-rail h-[52px] sm:h-14 px-3 sm:px-6 md:px-10 flex items-center justify-between gap-2 select-none border-b border-white/5">
       {/* Halo discret */}
       <div
         aria-hidden="true"
@@ -35,20 +38,35 @@ export const TopBar: React.FC<TopBarProps> = ({
         }}
       />
 
-      {/* Fil d'Ariane */}
-      <div className="relative flex items-center gap-2.5 text-[11.5px] text-rail-ink-2 tracking-wide font-medium truncate max-w-[50%]">
-        <span className="truncate">{breadcrumb}</span>
+      {/* Bouton Menu Mobile + Fil d'Ariane */}
+      <div className="relative flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+        {onToggleMobileMenu && (
+          <button
+            type="button"
+            onClick={onToggleMobileMenu}
+            aria-label="Ouvrir le menu de navigation"
+            className="lg:hidden w-9 h-9 -ml-1 rounded-full flex items-center justify-center text-rail-ink hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
+          >
+            <Menu size={19} />
+          </button>
+        )}
+        <span className="sm:hidden text-[12px] text-rail-ink font-semibold truncate">
+          {shortBreadcrumb}
+        </span>
+        <span className="hidden sm:inline text-[11.5px] text-rail-ink-2 tracking-wide font-medium truncate">
+          {breadcrumb}
+        </span>
       </div>
 
       {/* Contrôles de Droite */}
-      <div className="relative flex items-center gap-4">
+      <div className="relative flex items-center gap-1.5 sm:gap-3.5 flex-shrink-0">
         {/* Sélecteur de Thème Ergonomique */}
-        <div className="flex items-center gap-1 p-1 bg-black/30 rounded-full border border-white/5">
+        <div className="flex items-center gap-0.5 sm:gap-1 p-1 bg-black/30 rounded-full border border-white/5">
           <button
             type="button"
             onClick={() => onThemeChange('papel')}
             title="Mode Papier Naturel"
-            className={`w-7 h-6 rounded-full flex items-center justify-center transition-all ${
+            className={`w-7 h-6 rounded-full flex items-center justify-center transition-all cursor-pointer ${
               currentTheme === 'papel'
                 ? 'bg-soleil text-[#463605] shadow'
                 : 'text-rail-ink-3 hover:text-white'
@@ -60,7 +78,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             onClick={() => onThemeChange('sepia')}
             title="Mode Sépia Reposant"
-            className={`w-7 h-6 rounded-full flex items-center justify-center transition-all ${
+            className={`w-7 h-6 rounded-full flex items-center justify-center transition-all cursor-pointer ${
               currentTheme === 'sepia'
                 ? 'bg-[#eaa90d] text-[#463605] shadow'
                 : 'text-rail-ink-3 hover:text-white'
@@ -72,7 +90,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             onClick={() => onThemeChange('noche')}
             title="Mode Nuit Profonde"
-            className={`w-7 h-6 rounded-full flex items-center justify-center transition-all ${
+            className={`w-7 h-6 rounded-full flex items-center justify-center transition-all cursor-pointer ${
               currentTheme === 'noche'
                 ? 'bg-soleil text-[#16141a] shadow'
                 : 'text-rail-ink-3 hover:text-white'
@@ -82,20 +100,20 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
         </div>
 
-        <span className="w-px h-4 bg-white/10" />
+        <span className="hidden sm:inline-block w-px h-4 bg-white/10" />
 
         {/* Profil Utilisateur Dynamique */}
         <button
           type="button"
           onClick={() => onNavigate && onNavigate('settings')}
           title={`Profil de ${displayUserName} (${user?.email || ''}) — Cliquer pour modifier`}
-          className="flex items-center gap-2.5 px-2.5 py-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer"
+          className="flex items-center gap-2 px-1.5 sm:px-2.5 py-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer"
         >
           {user?.avatarUrl ? (
             <img
               src={user.avatarUrl}
               alt={displayUserName}
-              className="w-6 h-6 rounded-full object-cover border border-soleil/60"
+              className="w-6 h-6 rounded-full object-cover border border-soleil"
               referrerPolicy="no-referrer"
             />
           ) : (
@@ -103,7 +121,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               {userInitial || <UserIcon size={12} />}
             </span>
           )}
-          <span className="text-[11.5px] tracking-wider uppercase text-rail-ink font-semibold max-w-[160px] truncate">
+          <span className="hidden md:inline text-[11.5px] tracking-wider uppercase text-rail-ink font-semibold max-w-[140px] truncate">
             {displayUserName}
           </span>
         </button>

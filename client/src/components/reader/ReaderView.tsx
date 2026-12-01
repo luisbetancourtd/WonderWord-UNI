@@ -671,13 +671,6 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         apiFetch<ReaderAnnotationItem[]>(`/books/${data.book.id}/annotations`)
           .then((list) => setAnnotations(list))
           .catch(() => {});
-
-        // Mettre à jour la progression de lecture dans PostgreSQL
-        const progress = Math.round((currentChapterNum / (data.book.totalChapters || 1)) * 100);
-        apiFetch(`/books/${data.book.id}/progress`, {
-          method: 'PUT',
-          body: JSON.stringify({ currentChapter: currentChapterNum, progressPercent: progress }),
-        }).catch(() => {});
       } catch (err) {
         console.error('Erreur chargement chapitre:', err);
       } finally {
@@ -1406,6 +1399,32 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     chapterData?.book.totalChapters || 1,
     chapterData?.book.chapters?.length || 1
   );
+
+  // Mettre à jour la progression réelle (chapitre + sous-page) uniquement lorsque le lecteur lit effectivement en Mode 2
+  useEffect(() => {
+    if (readerMode !== 'book' || !chapterData?.book.id || loading) return;
+    const safeSub = Math.max(1, Math.min(currentSubPage, totalSubPages));
+    const fraction =
+      (Math.max(0, currentChapterNum - 1) + safeSub / Math.max(1, totalSubPages)) /
+      Math.max(1, totalChaptersCount);
+    const computedProgress = Math.max(1, Math.min(100, Math.round(fraction * 100)));
+
+    apiFetch(`/books/${chapterData.book.id}/progress`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        currentChapter: currentChapterNum,
+        progressPercent: computedProgress,
+      }),
+    }).catch(() => {});
+  }, [
+    readerMode,
+    chapterData?.book.id,
+    loading,
+    currentChapterNum,
+    currentSubPage,
+    totalSubPages,
+    totalChaptersCount,
+  ]);
 
   const canGoPrevPage = currentSubPage > 1 || currentChapterNum > 1;
   const canGoNextPage = currentSubPage < totalSubPages || currentChapterNum < totalChaptersCount;

@@ -37,10 +37,16 @@ export function App() {
   const [readerInitialMode, setReaderInitialMode] = useState<'study' | 'book'>('study');
 
   // Statistiques globales synchronisées pour la barre latérale
-  const [sidebarStats, setSidebarStats] = useState<{ booksCount: number; vocabCount: number }>({
+  const [sidebarStats, setSidebarStats] = useState<{
+    booksCount: number;
+    vocabCount: number;
+    activityPercent?: number;
+  }>({
     booksCount: 0,
     vocabCount: 0,
+    activityPercent: 0,
   });
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // État pour l'édition du profil (Paramètres)
   const [profileName, setProfileName] = useState('');
@@ -107,9 +113,28 @@ export function App() {
         apiFetch<VocabCardItem[]>('/books/vocabulary').catch(() => [] as VocabCardItem[]),
       ]).then(([books, cards]) => {
         const safeBooks = books || [];
+        const safeCards = cards || [];
+        const avgBookProgress =
+          safeBooks.length > 0
+            ? Math.round(
+                safeBooks.reduce((s, b) => s + (b.progressPercent || 0), 0) / safeBooks.length
+              )
+            : 0;
+        const masteredPct =
+          safeCards.length > 0
+            ? Math.round(
+                (safeCards.filter((c) => c.status === 'mastered').length / safeCards.length) * 100
+              )
+            : 0;
+        const computedActivity =
+          safeBooks.length > 0 && safeCards.length > 0
+            ? Math.round((avgBookProgress + masteredPct) / 2)
+            : Math.max(avgBookProgress, masteredPct);
+
         setSidebarStats({
           booksCount: safeBooks.length,
-          vocabCount: (cards || []).length,
+          vocabCount: safeCards.length,
+          activityPercent: computedActivity,
         });
         if (safeBooks.length > 0) {
           const latest = safeBooks[0];
@@ -134,9 +159,20 @@ export function App() {
     }
   }, [currentTheme]);
 
+  // Fermer le menu mobile avec la touche Échap
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
   const handleAuthSuccess = (token: string, userData: User) => {
     localStorage.setItem('wonderword_token', token);
     setUser(userData);
+    setMobileMenuOpen(false);
     setCurrentView('dashboard');
   };
 
@@ -147,15 +183,18 @@ export function App() {
     setActiveBookId('');
     setActiveChapterNumber(1);
     setReaderInitialMode('study');
-    setSidebarStats({ booksCount: 0, vocabCount: 0 });
+    setSidebarStats({ booksCount: 0, vocabCount: 0, activityPercent: 0 });
+    setMobileMenuOpen(false);
     setCurrentView('dashboard');
   };
 
   const handleNavigate = (view: ViewType) => {
+    setMobileMenuOpen(false);
     setCurrentView(view);
   };
 
   const handleSelectBook = (bookId: string, chapterNumber = 1) => {
+    setMobileMenuOpen(false);
     setActiveBookId(bookId);
     setActiveChapterNumber(chapterNumber);
     setReaderInitialMode(bookId ? 'book' : 'study');
@@ -168,15 +207,35 @@ export function App() {
       apiFetch<VocabCardItem[]>('/books/vocabulary').catch(() => [] as VocabCardItem[]),
     ]).then(([books, cards]) => {
       const safeBooks = books || [];
+      const safeCards = cards || [];
       const nextBooks = safeBooks.length;
-      const nextVocab = (cards || []).length;
+      const nextVocab = safeCards.length;
+      const avgBookProgress =
+        safeBooks.length > 0
+          ? Math.round(
+              safeBooks.reduce((s, b) => s + (b.progressPercent || 0), 0) / safeBooks.length
+            )
+          : 0;
+      const masteredPct =
+        safeCards.length > 0
+          ? Math.round(
+              (safeCards.filter((c) => c.status === 'mastered').length / safeCards.length) * 100
+            )
+          : 0;
+      const nextActivity =
+        safeBooks.length > 0 && safeCards.length > 0
+          ? Math.round((avgBookProgress + masteredPct) / 2)
+          : Math.max(avgBookProgress, masteredPct);
+
       if (nextBooks === 0) {
         setActiveBookId('');
       }
       setSidebarStats((prev) =>
-        prev.booksCount === nextBooks && prev.vocabCount === nextVocab
+        prev.booksCount === nextBooks &&
+        prev.vocabCount === nextVocab &&
+        prev.activityPercent === nextActivity
           ? prev
-          : { booksCount: nextBooks, vocabCount: nextVocab }
+          : { booksCount: nextBooks, vocabCount: nextVocab, activityPercent: nextActivity }
       );
     });
   }, []);
@@ -257,17 +316,20 @@ export function App() {
       {/* Texture de papier pressé et cadre d'aquarelle */}
       <PaperBackground />
 
-      {/* Barre latérale permanente (Rail) */}
+      {/* Barre latérale permanente sur desktop, tiroir coulissant sur mobile/tablette */}
       <RailSidebar
         currentView={currentView}
         onNavigate={handleNavigate}
         user={user}
         vocabCount={sidebarStats.vocabCount}
         booksCount={sidebarStats.booksCount}
+        activityPercent={sidebarStats.activityPercent}
+        isOpen={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
       />
 
       {/* Contenu principal */}
-      <div className="flex-1 flex flex-col ml-[252px] min-w-0 relative z-10">
+      <div className="flex-1 flex flex-col ml-0 lg:ml-[252px] w-full min-w-0 relative z-10">
         <TopBar
           currentTheme={currentTheme}
           onThemeChange={setCurrentTheme}
@@ -275,6 +337,7 @@ export function App() {
           user={user}
           onLogout={handleLogout}
           onNavigate={handleNavigate}
+          onToggleMobileMenu={() => setMobileMenuOpen((prev) => !prev)}
         />
 
         <main className="flex-1">
@@ -317,19 +380,19 @@ export function App() {
 
           {/* VUE PROFIL & PARAMÈTRES UTILISATEUR */}
           {currentView === 'settings' && (
-            <div className="max-w-[780px] mx-auto px-10 py-12 space-y-8">
+            <div className="max-w-[780px] mx-auto px-4 sm:px-8 md:px-10 py-6 sm:py-12 space-y-6 sm:space-y-8">
               <div className="pb-5 border-b border-rule">
                 <p className="text-[10px] uppercase tracking-[0.22em] font-bold text-terre-ink mb-1.5">
                   Compte Universitaire &amp; Préférences
                 </p>
-                <h1 className="font-serif text-[36px] font-normal text-ink m-0">
+                <h1 className="font-serif text-[28px] sm:text-[36px] font-normal text-ink m-0 break-words">
                   Profil de {user.displayName}
                 </h1>
               </div>
 
               <form
                 onSubmit={handleSaveProfile}
-                className="bg-paper border border-rule rounded-2xl p-8 shadow-sm space-y-6"
+                className="bg-paper border border-rule rounded-2xl p-5 sm:p-8 shadow-sm space-y-6"
               >
                 <div className="flex items-center gap-4 pb-5 border-b border-rule-soft">
                   {user.avatarUrl ? (

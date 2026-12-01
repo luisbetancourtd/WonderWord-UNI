@@ -756,10 +756,25 @@ export default async function bookRoutes(server: FastifyInstance) {
     });
 
     return userBooks.map((ub) => {
-      const rawText = ub.book.chapters?.[0]?.contentHtml
-        ? ub.book.chapters[0].contentHtml.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+      const activeChapterObj =
+        ub.book.chapters?.find((c: any) => c.number === (ub.currentChapter || 1)) ||
+        ub.book.chapters?.[0];
+
+      const decodeHtmlEntities = (str: string) =>
+        str
+          .replace(/&#0*39;|&#x0*27;|&apos;/gi, '’')
+          .replace(/&quot;|&#0*34;/gi, '"')
+          .replace(/&lt;/gi, '<')
+          .replace(/&gt;/gi, '>')
+          .replace(/&nbsp;/gi, ' ')
+          .replace(/&amp;/gi, '&');
+
+      const rawText = activeChapterObj?.contentHtml
+        ? decodeHtmlEntities(
+            activeChapterObj.contentHtml.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+          )
         : '';
-      const excerpt = rawText ? rawText.slice(0, 280) + '...' : undefined;
+      const excerpt = rawText ? rawText.slice(0, 280) + (rawText.length > 280 ? '…' : '') : undefined;
 
       const cleanChapters = ub.book.chapters?.map((ch: any) => ({
         id: ch.id,
@@ -786,6 +801,7 @@ export default async function bookRoutes(server: FastifyInstance) {
         totalWords: ub.book.totalWords,
         isAdded: true,
         currentChapter: ub.currentChapter,
+        currentChapterTitle: activeChapterObj?.title || undefined,
         progressPercent: ub.progressPercent,
         status: ub.status,
         lastReadAt: ub.lastReadAt,

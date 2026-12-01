@@ -47,6 +47,7 @@ export interface BookSummary {
   chapters?: ChapterSummary[];
   isAdded?: boolean;
   currentChapter?: number;
+  currentChapterTitle?: string;
   progressPercent?: number;
   status?: string;
   lastReadAt?: string;
