@@ -31,10 +31,10 @@ export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
-  // Livre et chapitre actuellement en lecture
-  const [activeBookId, setActiveBookId] = useState<string>('le-petit-prince');
+  // Livre et chapitre actuellement en lecture (vide par défaut pour un nouvel utilisateur)
+  const [activeBookId, setActiveBookId] = useState<string>('');
   const [activeChapterNumber, setActiveChapterNumber] = useState<number>(1);
-  const [readerInitialMode, setReaderInitialMode] = useState<'study' | 'book'>('book');
+  const [readerInitialMode, setReaderInitialMode] = useState<'study' | 'book'>('study');
 
   // Statistiques globales synchronisées pour la barre latérale
   const [sidebarStats, setSidebarStats] = useState<{ booksCount: number; vocabCount: number }>({
@@ -116,6 +116,10 @@ export function App() {
           setActiveBookId(latest.slug || latest.id);
           setActiveChapterNumber(latest.currentChapter || 1);
           setReaderInitialMode('book');
+        } else {
+          setActiveBookId('');
+          setActiveChapterNumber(1);
+          setReaderInitialMode('study');
         }
       });
     }
@@ -138,7 +142,11 @@ export function App() {
 
   const handleLogout = () => {
     localStorage.removeItem('wonderword_token');
+    localStorage.removeItem('wonderword_shadowing_target');
     setUser(null);
+    setActiveBookId('');
+    setActiveChapterNumber(1);
+    setReaderInitialMode('study');
     setSidebarStats({ booksCount: 0, vocabCount: 0 });
     setCurrentView('dashboard');
   };
@@ -150,7 +158,7 @@ export function App() {
   const handleSelectBook = (bookId: string, chapterNumber = 1) => {
     setActiveBookId(bookId);
     setActiveChapterNumber(chapterNumber);
-    setReaderInitialMode('book');
+    setReaderInitialMode(bookId ? 'book' : 'study');
     setCurrentView('reader');
   };
 
@@ -159,8 +167,12 @@ export function App() {
       apiFetch<BookSummary[]>('/books/my-library').catch(() => [] as BookSummary[]),
       apiFetch<VocabCardItem[]>('/books/vocabulary').catch(() => [] as VocabCardItem[]),
     ]).then(([books, cards]) => {
-      const nextBooks = (books || []).length;
+      const safeBooks = books || [];
+      const nextBooks = safeBooks.length;
       const nextVocab = (cards || []).length;
+      if (nextBooks === 0) {
+        setActiveBookId('');
+      }
       setSidebarStats((prev) =>
         prev.booksCount === nextBooks && prev.vocabCount === nextVocab
           ? prev
@@ -207,7 +219,9 @@ export function App() {
       case 'dashboard':
         return `Tableau de bord / ${uName}`;
       case 'reader':
-        return `Atelier de Lecture / Chapitre ${activeChapterNumber}`;
+        return activeBookId
+          ? `Atelier de Lecture / Chapitre ${activeChapterNumber}`
+          : 'Atelier de Lecture / Studio Critique';
       case 'shadowing':
         return 'Laboratoire Phonétique / Studio de Shadowing & Formants';
       case 'library':
@@ -363,6 +377,7 @@ export function App() {
                         className="w-full bg-paper-warm border border-rule rounded-xl px-4 py-2.5 text-sm text-ink outline-none focus:border-prune"
                       >
                         <option value="fr">Français</option>
+                        <option value="de">Deutsch (Allemand)</option>
                         <option value="es">Español</option>
                         <option value="en">English</option>
                       </select>
@@ -377,11 +392,8 @@ export function App() {
                         onChange={(e) => setProfileTargetLang(e.target.value)}
                         className="w-full bg-paper-warm border border-rule rounded-xl px-4 py-2.5 text-sm text-ink outline-none focus:border-prune"
                       >
-                        <option value="fr">Français</option>
-                        <option value="de">Deutsch (Allemand)</option>
-                        <option value="en">English</option>
-                        <option value="es">Español</option>
-                        <option value="ru">Русский</option>
+                        <option value="fr">🇫🇷 Français</option>
+                        <option value="de">🇩🇪 Deutsch (Allemand)</option>
                       </select>
                     </div>
                   </div>
@@ -403,17 +415,28 @@ export function App() {
                     {profileSaving ? 'Enregistrement…' : 'Enregistrer les modifications'}
                   </button>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 flex-wrap">
                     <button
                       type="button"
                       onClick={async () => {
-                        await apiFetch('/auth/reset-users', { method: 'POST' }).catch(() => {});
-                        handleLogout();
+                        try {
+                          await apiFetch('/auth/me/data', { method: 'DELETE' });
+                          localStorage.removeItem('wonderword_shadowing_target');
+                          setActiveBookId('');
+                          setActiveChapterNumber(1);
+                          setReaderInitialMode('study');
+                          setSidebarStats({ booksCount: 0, vocabCount: 0 });
+                          setProfileSavedMsg(
+                            'Vos livres, annotations et cartes FSRS ont été remis à zéro.'
+                          );
+                        } catch {
+                          // ignore
+                        }
                       }}
                       className="text-xs font-semibold text-terre hover:underline inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Trash2 size={14} />
-                      <span>Vider tous les comptes de test</span>
+                      <span>Réinitialiser ma progression</span>
                     </button>
 
                     <button

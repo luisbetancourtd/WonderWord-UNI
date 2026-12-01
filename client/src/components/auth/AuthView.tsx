@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BookOpen, Mail, Lock, User as UserIcon, KeyRound, MailCheck, KeySquare } from 'lucide-react';
+import { BookOpen, Mail, Lock, User as UserIcon, MailCheck, KeySquare } from 'lucide-react';
 import { apiFetch, ApiError } from '../../lib/api';
 import type { User, AuthResponse } from '../../types';
 
@@ -16,7 +16,6 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [pendingSession, setPendingSession] = useState<{ token: string; user: User } | null>(null);
-  const [resetDbMessage, setResetDbMessage] = useState<string | null>(null);
   
   const [verificationNotice, setVerificationNotice] = useState<{ email: string; emailSent?: boolean; verifyUrl?: string } | null>(null);
   const [forgotNotice, setForgotNotice] = useState<{ email: string; emailSent?: boolean; resetUrl?: string } | null>(null);
@@ -394,31 +393,6 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
               </div>
             )}
 
-            {/* Accès démo évaluateur sur le login */}
-            {mode === 'login' && (
-              <div className="mb-5 p-3.5 bg-[#f4ecdc]/70 border border-terre/20 rounded-xl text-xs space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-prune flex items-center gap-1.5">
-                    <KeyRound size={14} className="text-terre" /> Accès Démo Évaluateur (Paris 8)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEmail('luis@paris8.fr');
-                      setPassword('WonderWord2026!');
-                    }}
-                    className="text-[11px] font-semibold underline text-terre hover:text-prune transition-colors"
-                  >
-                    Remplir
-                  </button>
-                </div>
-                <p className="text-ink-2 font-mono text-[11px] leading-relaxed">
-                  <span className="text-ink/60">Email :</span> luis@paris8.fr<br />
-                  <span className="text-ink/60">Mot de passe :</span> WonderWord2026!
-                </p>
-              </div>
-            )}
-
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Nom d'utilisateur (Register) */}
               {mode === 'register' && (
@@ -549,34 +523,6 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
 
                   <div className="flex justify-center w-full min-h-[44px]">
                     <div id="googleSignInBtn" className="flex justify-center w-full" />
-                  </div>
-
-                  {/* Outil de test : Vider les comptes utilisateurs pour tester Register / Login / Google depuis zéro */}
-                  <div className="pt-4 mt-2 border-t border-terre/15 text-center space-y-1.5">
-                    {resetDbMessage && (
-                      <p className="text-[11.5px] font-semibold text-sauge">{resetDbMessage}</p>
-                    )}
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          setResetDbMessage(null);
-                          const res = await apiFetch<{ message: string; deletedUsers: number }>(
-                            '/auth/reset-users',
-                            { method: 'POST' }
-                          );
-                          localStorage.removeItem('wonderword_token');
-                          setResetDbMessage(
-                            `Base vidée (${res.deletedUsers} compte(s) supprimé(s)). Prêt pour vos tests !`
-                          );
-                        } catch {
-                          setResetDbMessage('Erreur lors de la réinitialisation.');
-                        }
-                      }}
-                      className="text-[11px] text-ink-3 hover:text-terre underline transition-colors cursor-pointer"
-                    >
-                      Vider les comptes utilisateurs (Reset DB pour tester Register / Google)
-                    </button>
                   </div>
                 </div>
               )}

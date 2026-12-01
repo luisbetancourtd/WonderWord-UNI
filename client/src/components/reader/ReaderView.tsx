@@ -457,7 +457,7 @@ async function extractTextFromUploadedFile(file: File): Promise<string> {
 const FSRS_THRESHOLDS = [80, 90, 95, 98, 0] as const; // 0 = Masqué
 
 export const ReaderView: React.FC<ReaderViewProps> = ({
-  bookId = 'le-petit-prince',
+  bookId = '',
   chapterNumber = 1,
   initialMode = 'study',
   onNavigate,
@@ -639,8 +639,17 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     return () => window.removeEventListener('keydown', onEscape);
   }, []);
 
+  const effectiveBookId = bookId || availableBooks[0]?.slug || availableBooks[0]?.id || '';
+
   // Charger le chapitre et les annotations du livre pour le Mode 2
   useEffect(() => {
+    if (!effectiveBookId) {
+      setChapterData(null);
+      setAnnotations([]);
+      setLoading(false);
+      return;
+    }
+
     const fetchChapterAndAnnotations = async () => {
       try {
         setLoading(true);
@@ -653,7 +662,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           setTtsProgress(0);
         }
 
-        const data = await apiFetch<ChapterData>(`/books/${bookId}/chapters/${currentChapterNum}`);
+        const data = await apiFetch<ChapterData>(
+          `/books/${effectiveBookId}/chapters/${currentChapterNum}`
+        );
         setChapterData(data);
 
         // Charger les signets et surlignages de l'utilisateur
@@ -675,7 +686,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     };
 
     fetchChapterAndAnnotations();
-  }, [bookId, currentChapterNum]);
+  }, [effectiveBookId, currentChapterNum]);
 
   // ── GESTION DU MODE 1 : ESTUDIO & TALLER (/reader) ──
   const studyWordCount = useMemo(() => {
@@ -1196,15 +1207,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     const payload: ShadowingPracticePayload = {
       word: selectedWord.word,
       ipa: selectedWord.ipa,
-      sentence:
-        selectedWord.sentence ||
-        `J’ai de sérieuses raisons de croire que la planète d’où venait le petit prince est l’astéroïde B 612.`,
+      sentence: selectedWord.sentence || selectedWord.word,
       translation: selectedWord.translation,
       language: activeLang,
       bookTitle:
         readerMode === 'study'
-          ? studyTitle
-          : `${chapterData?.book.title || 'Le Petit Prince'} · Chap. ${currentChapterNum}`,
+          ? studyTitle || 'Studio & Atelier'
+          : `${chapterData?.book.title || 'Ouvrage en lecture'} · Chap. ${currentChapterNum}`,
     };
     localStorage.setItem('wonderword_shadowing_target', JSON.stringify(payload));
     if (onPracticeShadowing) {
@@ -1810,16 +1819,18 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             <span className="w-2 h-2 rounded-full bg-sauge" />
             <p className="text-[9.5px] uppercase tracking-[0.22em] font-bold text-sauge m-0">
               {readerMode === 'study'
-                ? 'Atelier de Texte & Phonétique Vivante · Paris 8'
-                : `Bibliothèque Officielle · ${langLabelMap[bookLang]} ${chapterData?.book.cefrLevel || 'B1'} · ${
-                    chapterData?.book.author || ''
-                  }`}
+                ? 'Atelier de Texte & Phonétique Vivante · Français & Deutsch'
+                : chapterData?.book
+                ? `Bibliothèque Personnelle · ${langLabelMap[bookLang]} ${
+                    chapterData.book.cefrLevel || 'B1'
+                  } · ${chapterData.book.author || ''}`
+                : 'Lecteur d’Ouvrage · Bibliothèque Personnelle'}
             </p>
           </div>
           <h1 className="font-serif text-[36px] md:text-[40px] font-normal text-ink m-0 leading-tight">
             {readerMode === 'study'
               ? 'Studio de Lecture Critique'
-              : chapterData?.book.title || 'Le Petit Prince'}
+              : chapterData?.book.title || 'Lecteur d’Ouvrage'}
           </h1>
           {readerMode === 'book' && availableBooks.length > 0 && (() => {
             const currentSlug = chapterData?.book.slug || bookId;
@@ -1953,11 +1964,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       onChange={(e) => setStudyLang(e.target.value as SupportedLang)}
                       className="bg-transparent border border-rule rounded-lg px-2 py-1 text-[11.5px] font-bold text-ink outline-none cursor-pointer"
                     >
-                      <option value="fr">Français</option>
-                      <option value="de">Deutsch</option>
-                      <option value="en">English</option>
-                      <option value="es">Español</option>
-                      <option value="ru">Русский</option>
+                      <optgroup label="Langues principales">
+                        <option value="fr">🇫🇷 Français</option>
+                        <option value="de">🇩🇪 Deutsch</option>
+                      </optgroup>
+                      <optgroup label="Autres langues">
+                        <option value="en">English</option>
+                        <option value="es">Español</option>
+                        <option value="ru">Русский</option>
+                      </optgroup>
                     </select>
                   </div>
 
@@ -2233,7 +2248,39 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       {/* ======================================================================
           VUE 2 : LE LECTEUR D'OUVRAGE COMPLET (/reader/1)
          ====================================================================== */}
-      {readerMode === 'book' && (
+      {readerMode === 'book' && !effectiveBookId && (
+        <div className="max-w-[820px] mx-auto bg-paper border border-rule rounded-[24px] p-12 text-center shadow-sm space-y-5">
+          <BookOpen size={40} className="text-sauge mx-auto" />
+          <div className="space-y-2">
+            <h2 className="font-serif text-3xl font-normal text-ink m-0">
+              Aucun ouvrage dans votre bibliothèque personnelle
+            </h2>
+            <p className="text-xs text-ink-2 max-w-md mx-auto leading-relaxed">
+              Importez un classique francophone ou germanophone depuis l’onglet{' '}
+              <strong>Découvrir</strong> de la Bibliothèque, ou analysez et enregistrez votre propre
+              texte depuis le <strong>Studio &amp; Atelier</strong>.
+            </p>
+          </div>
+          <div className="flex items-center justify-center gap-3 flex-wrap pt-2">
+            <button
+              type="button"
+              onClick={() => onNavigate && onNavigate('library')}
+              className="bg-prune hover:bg-prune-2 text-white text-xs font-bold uppercase tracking-wider px-6 py-3 rounded-full shadow transition-colors cursor-pointer"
+            >
+              Explorer le Catalogue (FR &amp; DE)
+            </button>
+            <button
+              type="button"
+              onClick={() => setReaderMode('study')}
+              className="bg-paper-warm hover:bg-paper-2 border border-rule text-ink text-xs font-bold uppercase tracking-wider px-6 py-3 rounded-full transition-colors cursor-pointer"
+            >
+              Ouvrir le Studio &amp; Atelier
+            </button>
+          </div>
+        </div>
+      )}
+
+      {readerMode === 'book' && Boolean(effectiveBookId) && (
         <div className="max-w-[1060px] mx-auto w-full space-y-6">
           {/* 1. BARRE D'OUTILS PREMIUM DU LECTEUR (/reader/1) */}
           <div className="bg-paper border border-rule rounded-[20px] p-3 px-5 flex items-center justify-between gap-4 shadow-sm flex-wrap">

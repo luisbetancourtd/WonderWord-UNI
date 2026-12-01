@@ -1,137 +1,172 @@
-# WonderWord-UNI — Polyglotte Littéraire & Laboratoire Phonétique
+# WonderWord-UNI — Immersion Littéraire, FSRS-4.5 & Laboratoire Phonétique Praat
 
-> **Plateforme Universitaire de Lecture Augmentée, Corpus Fréquentiel A1–C2, Mémorisation Espacée FSRS 1:1 et Laboratoire de Shadowing.**  
+> **Plateforme Universitaire de Lecture Critique (Français & Allemand), Corpus Fréquentiel A1–C2, Répétition Espacée FSRS-4.5 en Contexte 1:1 et Laboratoire Acoustique Praat / DTW.**  
 > *Projet de Master en Humanités Numériques : parcours NET (Numérique : Enjeux et Technologies) — Université Paris 8 (Vincennes - Saint-Denis).*
 
-[![Documentation](https://img.shields.io/badge/Documentation-Carnet_de_Bord-53335a?style=flat-square&logo=github)](https://luisbetancourtd.github.io/WonderWord-UNI/index2.html)
+[![Carnet de Bord Final](https://img.shields.io/badge/Carnet_de_Bord-Livraison_04_Finale-53335a?style=flat-square&logo=github)](https://luisbetancourtd.github.io/WonderWord-UNI/index3.html)
 [![Université Paris 8](https://img.shields.io/badge/Paris_8-Master_HN_NET-006a64?style=flat-square)](https://www.univ-paris8.fr/)
 [![Production](https://img.shields.io/badge/Production-wonderword.luisbetancourt.fr-ffcd11?style=flat-square)](https://wonderword.luisbetancourt.fr)
 
 ---
 
-[🇫🇷 Version Française](#-version-française) | [🇪🇸 Versión en Español](#-versión-en-español) | [📖 Livraison 01](https://luisbetancourtd.github.io/WonderWord-UNI/index.html) | [☁️ Livraison 02](https://luisbetancourtd.github.io/WonderWord-UNI/index0.html) | [📚 Livraison 03 (Atelier & Corpus)](https://luisbetancourtd.github.io/WonderWord-UNI/index2.html)
+### 📚 Navigation Rapide — Carnet de Bord & Documentation Officielle
+
+- **Carnets de Bord Académiques (GitHub Pages) :**
+  - [📖 Livraison 01 — Genèse & Direction Artistique](https://luisbetancourtd.github.io/WonderWord-UNI/index.html)
+  - [☁️ Livraison 02 — Infrastructure Cloud, Auth & Bibliothèque](https://luisbetancourtd.github.io/WonderWord-UNI/index0.html)
+  - [📚 Livraison 03 — Atelier de Lecture & Corpus A1–C2](https://luisbetancourtd.github.io/WonderWord-UNI/index2.html)
+  - [**🔬 Livraison 04 (Finale) — FSRS-4.5, Liaisons, TTS HD & Laboratoire Praat / DTW**](https://luisbetancourtd.github.io/WonderWord-UNI/index3.html)
+- **Guides Complets du Dépôt (`docs/`) :**
+  - [🛠️ Documentation Technique & Scientifique](docs/DOCUMENTATION_TECHNIQUE.md)
+  - [👩‍🎓 Guide Utilisateur Pas à Pas](docs/GUIDE_UTILISATEUR.md)
+  - [🚀 Guide d’Installation, Tests & Déploiement Cloud](docs/GUIDE_INSTALLATION.md)
+  - [🗺️ Diagrammes d’Architecture & de Flux (Mermaid)](docs/ARCHITECTURE_ET_FLUX.md)
 
 ---
 
-## 🇫🇷 Version Française
+## 🎯 1. Problématique & Proposition de Valeur
 
-### 🎯 1. Problématique & Proposition de Valeur
-Lorsqu'un apprenant ou un étudiant en langues étrangères (français FLE ou allemand) aborde une œuvre littéraire authentique (*Goethe, Kafka, Saint-Exupéry, Voltaire, Zola*), il se heurte à **trois ruptures cognitives** :
-1. **La rupture du flux de lecture** : chercher chaque mot inconnu dans un dictionnaire bilingue brise l'immersion littéraire.
-2. **L'opacité phonétique** : l'orthographe (notamment en français avec ses lettres muettes et ses *liaisons* obligatoires `‿`, ou en allemand avec les composés et voyelles longues) ne révèle pas la prononciation réelle.
-3. **La surcharge lexicale** : sans filtrage par fréquence ni mémoire des mots déjà acquis, le lecteur est submergé ou revoit sans cesse des mots qu'il maîtrise déjà.
+Lorsqu’un apprenant ou un étudiant aborde une œuvre littéraire authentique en **français (`fr`)** ou en **allemand (`de`)** (*Baudelaire, Saint-Exupéry, Voltaire, Proust, Goethe, Kafka, Schiller, Grimm*), il se heurte à **quatre ruptures cognitives** :
+1. **La rupture du flux de lecture** : basculer vers un dictionnaire bilingue brise l’immersion littéraire.
+2. **L’opacité grapho-phonémique** : l’orthographe française (consonnes finales muettes, *liaisons* obligatoires vs *h aspiré*) et allemande (*Umlaute*, voyelles longues/lâches, composés) masque la réalisation orale.
+3. **La décontextualisation lexicale** : réviser des listes de mots hors contexte conduit à un oubli rapide.
+4. **L’absence de rétroaction articulatoire objective** : répéter à voix haute sans mesure acoustique ne permet pas de corriger le timbre vocalique ($F_1/F_2$) ni la prosodie ($F_0$).
 
-**WonderWord-UNI** répond à cette problématique en unifiant dans une seule interface éditoriale (*Aquarelle & Papier Pressé*) :
-- **Une Bibliothèque Fédérée (+70 000 ouvrages)** connectée en direct aux APIs **Project Gutenberg (Gutendex + miroir universitaire de Waterloo)** et **DraCor (FreDraCor & GerDraCor)** avec nettoyage automatique, décodage UTF-8 / Windows-1252 et découpage en chapitres équilibrés.
-- **Un Atelier de Lecture Critique en Immersion Monolingue** :
-  - **Surlignage par page selon un Corpus Échantillon A1–C2** : sélection dédupliquée par sous-page (jusqu'à 5 mots-clés cibles par niveau CECR sur la page active) colorée selon les 5 pigments d'art (*Sauge, Bleuet, Soleil, Prune, Terre*).
-  - **Gloses phonétiques API (`<ruby><rt>`) et liaisons françaises (`‿`)** avec densité adaptative selon le seuil de rétention FSRS (`< 80%`, `< 90%`, `< 95%`, `< 98%`).
-  - **Panneau d'inspection monolingue** : au clic sur un mot, affichage de **synonymes plus simples dans la même langue** et de la **définition monolingue** (via les APIs MediaWiki de *fr.wiktionary.org*, *de.wiktionary.org* et *OpenThesaurus*), avec une traduction de secours masquée par défaut.
-  - **Exclusion globale des mots appris (Boucle FSRS 1:1)** : dès qu'un utilisateur marque un mot comme **« Appris / Maîtrisé »**, son lemme est mémorisé dans PostgreSQL (`status = 'mastered'`) et **cesse immédiatement d'être surligné ou cliquable sur toutes les pages, tous les chapitres et tous les livres** de cette langue.
-- **Un Studio de Shadowing & Gymnase Phonétique HVPT** : écoute vocale à vitesse variable (`0.75x`, `1.0x`, `1.25x`), enregistrement micro via l'API Web Audio (`MediaRecorder`), comparaison prosodique et discrimination de paires minimales (`/y/` vs `/u/`).
+**WonderWord-UNI** unifie ces quatre dimensions au sein d’une boucle pédagogique fermée (*Aquarelle & Papier Pressé*) où **tout nouvel utilisateur démarre avec un espace personnel vierge (0 livre, 0 carte)** :
 
----
-
-### 🧪 2. Méthodologie du Corpus Échantillon A1–C2 & Recul Critique
-> **Note méthodologique importante (Corpus Échantillon vs Corpus de Production à +10 000 lemmes) :**  
-> En linguistique de corpus et en didactique des langues (référentiels *CECRL Beacco et al.*, base *Lexique 3.83* pour le français, ou *DeReWo / IDS Mannheim* et listes certifiées du *Goethe-Institut* pour l'allemand), une échelle fréquentielle complète couvrant les niveaux **A1 à C2** représente **au minimum 10 000 à 15 000 lemmes par langue**.
->
-> Dans le cadre de ce projet universitaire, nous avons implémenté et documenté un **Corpus Échantillon de Démonstration (Proof-of-Concept)** composé de :
-> - **2 810 lemmes gradués A1–C2** stockés et indexés dans la table PostgreSQL `corpus_lexicon` (**1 894 lemmes français** et **916 lemmes allemands** répartis sur les 6 paliers `A1`, `A2`, `B1`, `B2`, `C1`, `C2`).
-> - **Un résolveur morphologique et fréquentiel côté client (`corpusMatch.ts`)** qui croise les formes fléchies (conjugaisons, pluriels, *Umlaute*, verbes forts irréguliers) avec la base PostgreSQL et applique une heuristique morpho-lexicale sur les termes littéraires hors-échantillon.
-> - **Architecture prête pour le passage à l'échelle (Roadmap)** : la table `corpus_lexicon` (`@@unique([lemma, language])`, `@@index([language, cefrLevel])`) est conçue pour ingérer directement par lot CSV/JSON les **+10 000 lemmes par langue** de *Lexique 3.83* (FR) et *DeReWo* (DE) sans modifier une seule ligne de l'architecture applicative.
+- **Bibliothèque Fédérée Franco-Allemande (+70 000 ouvrages)** : interconnexion en direct avec **Project Gutenberg** (API Gutendex + miroir académique haute disponibilité de l’Université de Waterloo) et **DraCor** (*FreDraCor* & *GerDraCor*), avec décodage UTF-8 / Windows-1252, découpage en chapitres équilibrés et auto-guérison des éditions tronquées.
+- **Atelier de Lecture Critique (Double Mode)** :
+  - **1. Studio & Atelier (`/reader`)** : collage avec détection de langue ou import `.TXT/.MD/.HTML/.EPUB`, tous les mots cliquables, gloses `<ruby>` API et sauvegarde sans doublon en bibliothèque.
+  - **2. Lecteur d’Ouvrage (`/reader/1`)** : pagination par sous-pages, sélection dédupliquée du **Corpus Échantillon A1–C2** (max 5 mots/niveau/page), **moteur phonologique de liaison française** (*h muet* vs +150 *h aspirés*, validé sur l’intégralité des *Fleurs du Mal*), surlignage par plages exactes, signets et **lecture vocale HD Gemini** avec cache WAV persistant.
+- **Vocabulaire & Mémorisation FSRS-4.5 Authentique** : modèle mathématique **DSR (Difficulty, Stability, Retrievability)** à 17 poids canoniques, **Mode Cloze (texte à trous)**, raccourcis clavier (`Espace`, `A`, `1–4`), promotion automatique au statut **`Maîtrisée ✓`** dès $S \ge 21\text{ jours}$ & $4$ rappels, et **masquage global instantané** des mots acquis dans tous les livres.
+- **Laboratoire Phonétique Praat / Parselmouth & Gymnase HVPT** : capture microphone Web Audio **WAV PCM 16 kHz** avec VU-mètre temps réel, extraction Praat des formants $F_1/F_2/F_3$ (normalisés selon le conduit vocal $F_3/F_0$), découpage syllabique par creux d’intensité, alignement **DTW sur MFCC** contre la voix native Gemini HD, transcription **ASR multimodale** (*Word Error Rate*) et entraînement **HVPT 2AFC** sur paires minimales franco-allemandes.
 
 ---
 
-### 🏗️ 3. Architecture & Justification des Choix Technologiques
+## 🏗️ 2. Architecture Système & Flux Pédagogique (Mermaid)
 
-| Brique | Technologie Choisie | Pourquoi ce choix ? (Justification architecturale) |
-| :--- | :--- | :--- |
-| **Frontend (SPA)** | **React 19 + TypeScript + Vite + Tailwind CSS** | Le rendu mot-à-mot interactif (`<ruby><rt>`, surlignage CECR dynamique par sous-page, filtres instantanés sans rechargement) exige un DOM virtuel réactif et un typage strict. |
-| **Direction Artistique** | **CSS Custom Properties + `Libre Caslon Text` & `Charis SIL`** | L'usage de variables CSS natives permet de basculer instantanément entre 3 thèmes ergonomiques (*Papier Pressé, Sépia, Nuit Profonde*). La police linguistique `Charis SIL` garantit un affichage exact de tous les symboles phonétiques API. |
-| **Backend API** | **Node.js 22 + Fastify 5 + TypeScript** | Fastify offre une latence très faible et une validation JSON native idéales pour servir les chapitres, interroger en parallèle les APIs externes (Gutendex, DraCor, Wiktionary, OpenThesaurus) et gérer l'authentification JWT. |
-| **Base de Données & ORM** | **PostgreSQL 17 + Prisma ORM** | Modèle relationnel robuste (`User`, `Book`, `Chapter`, `UserBook`, `ReaderAnnotation`, `VocabularyCard`, `CorpusLexicon`) garantissant la persistance de la progression, des signets, du paquet FSRS et l'exclusion globale des mots appris (`status = 'mastered'`). |
-| **Audio & Voix** | **Web Speech API (`speechSynthesis`) + Web Audio (`MediaRecorder`)** | Permet une synthèse vocale multilingue (`fr-FR`, `de-DE`, `en-US`, `es-ES`, `ru-RU`) et une capture microphone directement dans le navigateur avec zéro coût d'API externe et une portabilité totale. |
-| **Conteneurisation & Cloud** | **Docker Compose + Nginx + Azure Linux VM + GitHub Actions** | Garantit qu'un évaluateur peut soit tester le projet immédiatement en ligne (`https://wonderword.luisbetancourt.fr`), soit cloner et lancer les 3 services (Client Nginx, API Fastify, PostgreSQL 17) en une seule commande `docker compose up -d --build`. |
+### 2.1 Architecture Micro-Services à 4 Conteneurs Docker
+
+```mermaid
+flowchart TB
+    subgraph Browser["Navigateur Client"]
+        SPA["SPA React 19 + TypeScript\n(Papier, Sépia, Nuit)"]
+        Mic["Web Audio API 16 kHz WAV\n+ VU-mètre RMS Temps Réel"]
+    end
+
+    subgraph Docker["Docker Compose (VM Linux Azure)"]
+        Client["wonderword-client\nNginx Alpine (:3000)"]
+        Server["wonderword-server\nFastify 5 + Prisma 6 (:5000)"]
+        DB[("wonderword-postgres\nPostgreSQL 17 (:5432)")]
+        Cache[("Volume WAV Persistant\nttscache")]
+        Praat["wonderword-phonetics\nPython 3.12 + FastAPI (:8001)\nPraat / Parselmouth + DTW + espeak-ng"]
+    end
+
+    subgraph External["APIs Académiques & IA"]
+        Gut["Project Gutenberg (Waterloo)\n& DraCor (FR / DE)"]
+        Wikt["Wiktionary & OpenThesaurus"]
+        Gemini["Google AI Studio\nGemini 2.5 Flash TTS HD & ASR"]
+    end
+
+    SPA <-->|"HTTPS"| Client
+    SPA <-->|"REST + JWT"| Server
+    Mic -->|"Multipart WAV"| Server
+    Server <-->|"Prisma"| DB
+    Server <-->|"HIT / MISS"| Cache
+    Server <-->|"Proxy interne :8001"| Praat
+    Server <--> Gut
+    Server <--> Wikt
+    Server <-->|"Voix HD WAV"| Gemini
+    Praat <-->|"Transcription WER"| Gemini
+```
+
+### 2.2 Boucle d’Acquisition Lexicale & Phonétique Fermée
+
+```mermaid
+flowchart LR
+    NewUser(["Inscription\n(Espace Vierge)"]) --> Discover["Bibliothèque FR / DE\nou Studio Texte Libre"]
+    Discover --> Read["Lecture Critique\nCorpus A1-C2 + Liaisons + Audio HD"]
+    Read -->|"Clic sur mot"| Inspect["Inspection Monolingue\nAPI + Synonymes + Définition"]
+    Inspect -->|"1 clic"| Deck["Session FSRS-4.5\nFlashcards 1:1 & Mode Cloze"]
+    Inspect -->|"1 clic"| Lab["Shadowing Praat / DTW\nFormants F1/F2, F0 & ASR"]
+    Deck -->|"Pratiquer"| Lab
+    Deck -->|"S >= 21 j & 4 rappels"| Master["Mot Maîtrisé"]
+    Inspect -->|"Marquer Apprise"| Master
+    Master -->|"Masqué partout"| Read
+```
+
+> Retrouvez les **9 diagrammes détaillés** (modèle `erDiagram` PostgreSQL et flux de chaque vue : Auth, Dashboard, Bibliothèque, Reader, FSRS-4.5 et séquence Praat/Shadowing) dans [`docs/ARCHITECTURE_ET_FLUX.md`](docs/ARCHITECTURE_ET_FLUX.md).
 
 ---
 
-### 🚀 4. Portabilité, Clonage & Guide de Prise en Main
+## 🧪 3. Note Méthodologique sur le Corpus Échantillon A1–C2
 
-#### Option A — Test immédiat en ligne (Zéro installation)
-- **Application en production (Azure Cloud)** : [https://wonderword.luisbetancourt.fr](https://wonderword.luisbetancourt.fr)
-  - *Compte démo pré-configuré sur l'écran de connexion* : cliquez sur **« Remplir »** dans l'encadré *Accès Démo Évaluateur (Paris 8)* (`luis@paris8.fr` / `WonderWord2026!`) ou connectez-vous en 1 clic avec **Google OAuth 2.0**.
-- **Carnet de Bord Académique (GitHub Pages)** : [https://luisbetancourtd.github.io/WonderWord-UNI/index2.html](https://luisbetancourtd.github.io/WonderWord-UNI/index2.html)
+En linguistique de corpus (*Lexique 3.83* pour le français, *DeReWo / IDS Mannheim* et listes du *Goethe-Institut* pour l’allemand), une couverture fréquentielle exhaustive des niveaux **A1 à C2** requiert **10 000 à 15 000 lemmes par langue**.
 
-#### Option B — Clonage et lancement en local avec Docker Compose (Recommandé, 2 commandes)
-Prérequis : [Docker](https://www.docker.com/) et Git installés.
+WonderWord-UNI embarque un **Corpus Échantillon de Démonstration** de **2 810 lemmes gradués A1–C2** en PostgreSQL (**1 894 lemmes français** et **916 lemmes allemands** dans `corpus_lexicon`), couplé au résolveur morphologique [`corpusMatch.ts`](client/src/lib/corpusMatch.ts). Le schéma indexé (`@@unique([lemma, language])`, `@@index([language, cefrLevel])`) est prêt à ingérer directement par lot les tables intégrales *Lexique 3.83* et *DeReWo* sans changement architectural.
 
+---
+
+## 🚀 4. Prise en Main Rapide
+
+### Option A — Essayer directement en ligne (Zéro installation)
+- **Application en production** : [https://wonderword.luisbetancourt.fr](https://wonderword.luisbetancourt.fr)  
+  Créez un compte par e-mail ou connectez-vous en 1 clic via **Google OAuth 2.0** : votre espace personnel démarre entièrement vierge.
+
+### Option B — Lancer les 4 conteneurs en local avec Docker Compose
 ```bash
-# 1. Cloner le dépôt
 git clone https://github.com/luisbetancourtd/WonderWord-UNI.git
 cd WonderWord-UNI
-
-# 2. Construire et démarrer les 3 conteneurs (PostgreSQL 17 + API Fastify + Client React/Nginx)
 docker compose up -d --build
 ```
-Au démarrage, le conteneur `wonderword-server` exécute automatiquement `docker-entrypoint.sh` qui synchronise le schéma Prisma (`prisma db push`), peuple le catalogue littéraire intégral (Goethe, Kafka, Saint-Exupéry, Voltaire, Verne, Baudelaire, Grimm) ainsi que le **Corpus Échantillon A1–C2 (2 810 lemmes)**, puis ouvre :
 - **Interface Web** : `http://localhost:3000`
-- **API REST & Healthcheck** : `http://localhost:5000/api/health`
+- **API Fastify** : `http://localhost:5000/api/health`
+- **Santé Laboratoire Praat** : `http://localhost:5000/api/phonetics/health`
+
+Consultez le [Guide d’Installation complet](docs/GUIDE_INSTALLATION.md) pour la configuration optionnelle de `GEMINI_API_KEY`, le développement local séparé et l’exécution des suites de tests (`15/15` tests acoustiques Python + build TypeScript stricte).
 
 ---
 
-### 📁 5. Organisation du Dépôt
+## 📁 5. Structure du Projet
+
 ```text
 WonderWord-UNI/
-├── index.html          # Livraison 01 : Genèse, Identité Aquarelle & Prototypes
-├── index0.html         # Livraison 02 : Cloud Azure, Docker Compose, SSL, CI/CD & Bibliothèque
-├── index2.html         # Livraison 03 : Atelier de Lecture Critique, Corpus A1-C2 & FSRS 1:1
-├── docs/               # Miroir synchronisé du Carnet de Bord académique (GitHub Pages)
-│   ├── assets/         # Captures d'écran haute définition des interfaces
-│   └── prototype/      # 11 maquettes interactives HTML autonomes initiales
-├── client/             # Application Frontend (React 19 + TypeScript + Tailwind CSS + Nginx)
+├── index.html / index0.html / index2.html / index3.html  # Carnets de Bord (Livraisons 01 à 04)
+├── docs/
+│   ├── DOCUMENTATION_TECHNIQUE.md   # Architecture 4 conteneurs, moteurs FSRS/Praat/Liaisons & API
+│   ├── GUIDE_UTILISATEUR.md         # Manuel complet d'utilisation (Français & Allemand)
+│   ├── GUIDE_INSTALLATION.md        # Docker Compose, dev local, tests & CI/CD Azure
+│   ├── ARCHITECTURE_ET_FLUX.md      # 9 diagrammes Mermaid complets (système, BDD & sections)
+│   └── index3.html                  # Miroir GitHub Pages du Carnet de Bord Final
+├── client/                          # SPA React 19 + TypeScript + Tailwind CSS + Nginx
 │   └── src/
-│       ├── components/ # AuthView, DashboardView, LibraryView, ReaderView, ShadowingView
-│       └── lib/        # Client API JWT & Résolveur morphologique Corpus A1-C2 (corpusMatch.ts)
-├── server/             # Backend API REST (Node.js 22 + Fastify 5 + Prisma ORM)
-│   ├── prisma/         # Schéma relationnel PostgreSQL (7 modèles dont CorpusLexicon)
+│       ├── components/              # auth, dashboard, library, reader, vocabulary, shadowing
+│       └── lib/                     # api.ts, corpusMatch.ts, frenchLiaison.ts, tts.ts, phonetics.ts
+├── server/                          # API Node.js 24 + Fastify 5 + Prisma ORM 6
+│   ├── prisma/schema.prisma         # 7 modèles PostgreSQL (dont VocabularyCard DSR & CorpusLexicon)
 │   └── src/
-│       ├── routes/     # Routes /api/auth et /api/books (catalogue, chapitres, FSRS, corpus)
-│       └── services/   # catalog.ts (Gutendex/Waterloo/DraCor), linguistics.ts, corpusLexicon.ts
-├── docker-compose.yml  # Orchestration multi-conteneurs (PostgreSQL 17, Fastify, Nginx/React)
-└── README.md           # Documentation bilingue officielle du projet
+│       ├── routes/                  # auth.ts, books.ts, tts.ts, phonetics.ts
+│       └── services/                # catalog.ts, linguistics.ts, corpusLexicon.ts, fsrs.ts, tts.ts
+├── phonetics/                       # Microservice Python 3.12 + FastAPI + Praat (parselmouth)
+│   ├── app/                         # main.py & analysis.py (F0, F1/F2/F3, vt_scale, DTW, ASR)
+│   └── tests/test_analysis.py       # 15 tests unitaires de régression acoustique
+└── docker-compose.yml               # Orchestration des 4 services + volumes pgdata & ttscache
 ```
 
 ---
 
-### 🗺️ 6. État d'Avancement & Feuille de Route (Roadmap)
+## ✅ 6. Bilan des Réalisations & Perspectives Post-Master
 
-#### ✅ Fonctionnalités 100 % Opérationnelles en Production
-- [x] **Livraison 01 — Conception & Prototypage** : Direction artistique *Aquarelle & Papier Pressé* et 11 maquettes HTML interactives (`index.html`).
-- [x] **Livraison 02 — Infrastructure Cloud, Auth & Bibliothèque Fédérée** : Déploiement sur Azure VM + Docker Compose + SSL, authentification complète (JWT, Bcrypt, Google OAuth 2.0, Resend), interconnexion en direct avec **Project Gutenberg (miroir Waterloo)** et **DraCor** avec auto-réparation des chapitres (`index0.html`).
-- [x] **Livraison 03 — Atelier de Lecture Critique, Corpus Échantillon A1–C2 & Boucle FSRS 1:1** :
-  - Double mode : **1. Studio & Atelier** (analyse de texte libre et import `.TXT/.EPUB/.PDF`) et **2. Lecteur d'Ouvrage** paginé par sous-pages et chapitres.
-  - **Surlignage par page du Corpus Échantillon A1–C2** (2 810 lemmes FR/DE en base + lemmatisation morphologique, dédupliqué à 5 mots-clés/niveau/page).
-  - **Inspection en immersion monolingue** (synonymes plus simples et définitions Wiktionary/OpenThesaurus + traduction de secours repliable).
-  - **Paquet FSRS 1:1 & Exclusion globale des mots appris** : un mot marqué « Appris » disparaît automatiquement du surlignage sur toutes les pages et tous les livres.
-  - **Studio de Shadowing interactif** : synthèse vocale à tempo réglable, enregistrement microphone réel (`MediaRecorder`) et gymnase phonétique HVPT.
+### Réalisé et Déployé en Production
+- [x] **Architecture complète à 4 conteneurs** (React/Nginx, Fastify/Prisma, PostgreSQL 17, Python/Praat) avec CI/CD automatisé sur VM Azure.
+- [x] **Onboarding authentique sans données codées en dur** : tout nouveau compte démarre à zéro (0 livre, 0 carte, 0 mot lu).
+- [x] **Bibliothèque franco-allemande intégrale** (*Gutenberg Waterloo* + *DraCor*) avec auto-guérison multi-chapitres.
+- [x] **Moteur phonologique de liaison française** (*h muet* vs +150 *h aspirés*, blocages syntaxiques) et **Corpus Échantillon A1–C2**.
+- [x] **Synthèse vocale neuronale HD** (`gemini-2.5-flash-preview-tts`) avec cache disque WAV persistant.
+- [x] **Système complet Vocabulaire & FSRS-4.5** (courbe d’oubli DSR, Mode Cloze, promotion automatique et exclusion globale des acquis).
+- [x] **Laboratoire de Shadowing Praat / DTW & Gymnase HVPT 2AFC** (normalisation du conduit vocal $F_3/F_0$, découpage syllabique, alignement DTW, ASR multimodal et trapèze vocalique SVG).
 
-#### 🔭 Perspectives d'Évolution (Feuille de Route / Roadmap Post-Master)
-- [ ] **Axe 1 — Passage du Corpus Échantillon (2 810 lemmes) à un Corpus Fréquentiel Complet (+10 000 lemmes/langue)** : Importation automatisée des tables complètes *Lexique 3.83* (français) et *DeReWo / DWDS* (allemand) dans la table PostgreSQL `corpus_lexicon`.
-- [ ] **Axe 2 — Synthèse Vocale Neuronale (Neural TTS) & Alignement Forcé (Praat / Parselmouth)** : Remplacement de la synthèse vocale navigateur (`Web Speech API`) par un moteur neuronal serveur (Piper TTS / Azure Neural Voices) et déploiement du microservice Python `parselmouth` (moteur Praat C++) pour l'analyse acoustique temps réel des formants $F_1/F_2$.
-- [ ] **Axe 3 — Dimension Sociale & Cercles de Lecture** : Partage des annotations marginales (*marginalia*) entre étudiants d'un même séminaire et salons de discussion via WebSockets.
-
----
-
-## 🇪🇸 Versión en Español
-
-### 🎯 Visión y Problemática
-**WonderWord-UNI** es una plataforma universitaria de lectura literaria aumentada y laboratorio fonético desarrollada en el marco del **Máster en Humanidades Digitales (mención NET)** de la **Université Paris 8**. Resuelve la desconexión entre la lectura de obras clásicas en lengua original (francés y alemán), la adquisición de vocabulario en inmersión monolingüe y la pronunciación articulada:
-
-1. **Biblioteca Federada (+70.000 obras)**: Conexión en vivo con **Project Gutenberg (Gutendex + espejo académico de la Universidad de Waterloo)** y **DraCor (FreDraCor & GerDraCor)** con decodificación automática UTF-8 / Windows-1252 y división en capítulos completos (ej. *Faust* con 23 capítulos íntegros, *Candide* con 28 capítulos, *Vingt Mille Lieues* con 94 capítulos).
-2. **Atelier de Lecture con Corpus de Muestra A1–C2 por Página**:
-   - **Resaltado deduplicado por página (`A1` a `C2`)**: En cada sub-página se seleccionan hasta 5 palabras clave por nivel CECR, coloreadas según los 5 pigmentos editoriales.
-   - **Nota metodológica sobre el Corpus de Muestra**: El sistema integra un **Corpus de Muestra (*Corpus Échantillon*) de 2.810 lemas FR/DE** en PostgreSQL (`corpus_lexicon`) acompañado de un analizador morfológico (`corpusMatch.ts`). En la documentación y *Roadmap* se explicita que un corpus frecuencial completo A1–C2 abarca **mínimo 10.000 a 15.000 lemas por idioma** (*Lexique 3.83* en francés y *DeReWo / Goethe-Institut* en alemán), para cuya ingesta masiva la tabla PostgreSQL ya está indexada y preparada.
-3. **Inmersión Monolingüe y Exclusión Global FSRS 1:1**:
-   - Al hacer clic en una palabra resaltada, el lector muestra **sinónimos más sencillos en el mismo idioma** y su **definición monolingüe** (*Wiktionary* / *OpenThesaurus*), manteniendo la traducción en español plegada como recurso de emergencia.
-   - Si el usuario marca una palabra como **« Apprise (Aprendida) »**, queda registrada en PostgreSQL (`status = 'mastered'`) y **deja de resaltarse en todas las páginas, capítulos y libros**.
+### Perspectives Post-Master
+- [ ] Ingestion complète des référentiels fréquentiels *Lexique 3.83* (FR) et *DeReWo* (DE) (+10 000 lemmes/langue) dans `corpus_lexicon`.
+- [ ] Alignement forcé phonème-par-phonème (*Montreal Forced Aligner*) en complément de l’alignement syllabique Praat.
+- [ ] Partage collaboratif d’annotations marginales (*marginalia*) entre séminaires universitaires.

@@ -190,7 +190,7 @@ export const RailSidebar: React.FC<RailSidebarProps> = ({
 
         {/* Lien vers le Carnet de Bord Académique */}
         <a
-          href="https://luisbetancourtd.github.io/WonderWord-UNI/index2.html"
+          href="https://luisbetancourtd.github.io/WonderWord-UNI/index3.html"
           target="_blank"
           rel="noreferrer"
           className="w-full relative flex items-center gap-3 px-6 py-2.5 text-[12.5px] font-medium text-rail-ink-3 hover:text-soleil transition-colors"
@@ -221,7 +221,7 @@ export const RailSidebar: React.FC<RailSidebarProps> = ({
               strokeWidth="4.5"
               strokeLinecap="round"
               strokeDasharray="138.2"
-              strokeDashoffset={booksCount > 0 || vocabCount > 0 ? '40' : '115'}
+              strokeDashoffset={booksCount > 0 || vocabCount > 0 ? '40' : '138.2'}
             />
           </svg>
           <span className="absolute inset-0 flex items-center justify-center font-serif text-[12px] text-rail-ink font-bold">

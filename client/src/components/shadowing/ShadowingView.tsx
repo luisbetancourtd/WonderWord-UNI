@@ -205,9 +205,8 @@ function scoreBadgeClass(score: number): string {
 }
 
 export const ShadowingView: React.FC = () => {
-  // Cible active
-  const [target, setTarget] = useState<ShadowingTarget>(SHADOWING_PRESETS[0].target);
-  const [isCustomFromExternal, setIsCustomFromExternal] = useState(false);
+  // Cible active (vide par défaut tant que l'utilisateur n'a pas envoyé ou choisi un extrait)
+  const [target, setTarget] = useState<ShadowingTarget | null>(null);
   const [showCustomEditor, setShowCustomEditor] = useState(false);
   const [draftSentence, setDraftSentence] = useState('');
   const [draftWord, setDraftWord] = useState('');
@@ -268,7 +267,6 @@ export const ShadowingView: React.FC = () => {
             language: normalizeLang(parsed.language),
             bookTitle: parsed.bookTitle || 'Atelier de Lecture',
           });
-          setIsCustomFromExternal(true);
         }
       }
     } catch {
@@ -319,7 +317,6 @@ export const ShadowingView: React.FC = () => {
     stopAllPlayback();
     localStorage.removeItem('wonderword_shadowing_target');
     setTarget(presetTarget);
-    setIsCustomFromExternal(false);
     setAnalysis(null);
     setAnalysisError(null);
     setBaseNativeDurationSec(null);
@@ -338,7 +335,6 @@ export const ShadowingView: React.FC = () => {
       language: draftLang,
       bookTitle: 'Phrase personnalisée · Studio',
     });
-    setIsCustomFromExternal(true);
     setShowCustomEditor(false);
     setAnalysis(null);
     setAnalysisError(null);
@@ -346,9 +342,20 @@ export const ShadowingView: React.FC = () => {
     setNativeDurationSec(null);
   };
 
+  const clearTarget = () => {
+    stopAllPlayback();
+    localStorage.removeItem('wonderword_shadowing_target');
+    setTarget(null);
+    setAnalysis(null);
+    setAnalysisError(null);
+    setBaseNativeDurationSec(null);
+    setNativeDurationSec(null);
+    setRecordedDurationSec(null);
+  };
+
   const playNativeHighQuality = async (
     text: string,
-    langCode: ShadowingLanguage = target.language,
+    langCode: ShadowingLanguage = target?.language || 'fr',
     saveAsReference = true
   ) => {
     if (isNativeLoading) return;
@@ -431,6 +438,7 @@ export const ShadowingView: React.FC = () => {
         return;
       }
 
+      if (!target) return;
       const form = new FormData();
       form.append('audio', recorded.wav, 'recording.wav');
       form.append('target_text', target.sentence);
@@ -678,10 +686,10 @@ export const ShadowingView: React.FC = () => {
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-[10px] uppercase tracking-wider font-extrabold text-ink-3 mr-1">
-            Corpus d’entraînement :
+            Corpus d’entraînement (FR / DE) :
           </span>
           {SHADOWING_PRESETS.map((preset) => {
-            const isSelected = target.sentence === preset.target.sentence;
+            const isSelected = target?.sentence === preset.target.sentence;
             return (
               <button
                 key={preset.id}
@@ -702,10 +710,10 @@ export const ShadowingView: React.FC = () => {
         <button
           type="button"
           onClick={() => {
-            setDraftSentence(target.sentence);
-            setDraftWord(target.word);
-            setDraftIpa(target.ipa);
-            setDraftLang(target.language);
+            setDraftSentence(target?.sentence || '');
+            setDraftWord(target?.word || '');
+            setDraftIpa(target?.ipa || '');
+            setDraftLang(target?.language || 'fr');
             setShowCustomEditor((prev) => !prev);
           }}
           className="inline-flex items-center gap-1.5 text-[11px] font-bold px-3.5 py-1.5 rounded-full bg-paper-warm border border-rule text-ink-2 hover:text-prune hover:border-prune transition-colors cursor-pointer"
@@ -730,7 +738,7 @@ export const ShadowingView: React.FC = () => {
                 required
                 value={draftSentence}
                 onChange={(e) => setDraftSentence(e.target.value)}
-                placeholder="Saisissez une phrase en français, allemand, anglais…"
+                placeholder="Saisissez une phrase en français ou en allemand…"
                 className="w-full bg-paper-warm border border-rule rounded-xl px-3.5 py-2 text-sm text-ink outline-none focus:border-prune"
               />
             </div>
@@ -743,11 +751,15 @@ export const ShadowingView: React.FC = () => {
                 onChange={(e) => setDraftLang(e.target.value as ShadowingLanguage)}
                 className="w-full bg-paper-warm border border-rule rounded-xl px-3 py-2 text-sm font-semibold text-ink outline-none cursor-pointer"
               >
-                <option value="fr">Français</option>
-                <option value="de">Deutsch</option>
-                <option value="en">English</option>
-                <option value="es">Español</option>
-                <option value="ru">Русский</option>
+                <optgroup label="Langues principales">
+                  <option value="fr">🇫🇷 Français</option>
+                  <option value="de">🇩🇪 Deutsch</option>
+                </optgroup>
+                <optgroup label="Autres langues">
+                  <option value="en">English</option>
+                  <option value="es">Español</option>
+                  <option value="ru">Русский</option>
+                </optgroup>
               </select>
             </div>
           </div>
@@ -786,8 +798,43 @@ export const ShadowingView: React.FC = () => {
       )}
 
       {/* ======================================================================
-          HERO CARD DE SHADOWING : PHRASE + ENREGISTREMENT + COURBE PRAAT RÉELLE
+          HERO CARD DE SHADOWING : ÉTAT VIDE OU PHRASE ACTIVE + COURBE PRAAT RÉELLE
          ====================================================================== */}
+      {!target ? (
+        <div className="bg-paper rounded-3xl p-10 md:p-12 border border-rule shadow-sm text-center space-y-5">
+          <Waves size={40} className="text-sauge mx-auto" />
+          <div className="space-y-2 max-w-xl mx-auto">
+            <h2 className="font-serif text-3xl font-normal text-ink m-0">
+              Aucun extrait actif dans le Studio
+            </h2>
+            <p className="text-xs text-ink-2 leading-relaxed m-0">
+              Envoyez une phrase depuis l’<strong>Atelier de Lecture</strong> ou votre{' '}
+              <strong>Paquet FSRS</strong>, saisissez une <strong>phrase libre</strong>, ou
+              sélectionnez ci-dessus un exercice d’entraînement en français ou en allemand pour
+              démarrer l’analyse acoustique Praat / DTW.
+            </p>
+          </div>
+          <div className="flex items-center justify-center gap-2.5 flex-wrap pt-1">
+            {SHADOWING_PRESETS.slice(0, 3).map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => selectPreset(preset.target)}
+                className="bg-sauge-wash hover:bg-sauge text-sauge hover:text-white border border-sauge text-xs font-bold px-4 py-2 rounded-full transition-colors cursor-pointer"
+              >
+                Charger : {preset.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setShowCustomEditor(true)}
+              className="bg-paper-warm hover:bg-paper-2 border border-rule text-ink text-xs font-bold px-4 py-2 rounded-full transition-colors cursor-pointer"
+            >
+              Saisir ma propre phrase
+            </button>
+          </div>
+        </div>
+      ) : (
       <div className="bg-paper rounded-3xl p-8 md:p-10 border border-rule shadow-md relative overflow-hidden space-y-7">
         {/* Détail d'extrait */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -808,15 +855,13 @@ export const ShadowingView: React.FC = () => {
             )}
           </div>
 
-          {isCustomFromExternal && (
-            <button
-              type="button"
-              onClick={() => selectPreset(SHADOWING_PRESETS[0].target)}
-              className="inline-flex items-center gap-1.5 text-[11px] font-bold text-ink-3 hover:text-ink px-3 py-1 rounded-full border border-rule bg-paper-warm transition-colors cursor-pointer"
-            >
-              <RotateCcw size={12} /> Restaurer la phrase canonique
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={clearTarget}
+            className="inline-flex items-center gap-1.5 text-[11px] font-bold text-ink-3 hover:text-ink px-3 py-1 rounded-full border border-rule bg-paper-warm transition-colors cursor-pointer"
+          >
+            <RotateCcw size={12} /> Changer / Vider l’extrait
+          </button>
         </div>
 
         {/* Phrase Cible avec Ruby Phonétique sur le mot focal */}
@@ -1080,6 +1125,7 @@ export const ShadowingView: React.FC = () => {
           )}
         </div>
       </div>
+      )}
 
       {/* ======================================================================
           DIAGNOSTIC ARTICULATOIRE PRAAT EN 3 AXES + TRAPÈZE VOCALIQUE F1/F2

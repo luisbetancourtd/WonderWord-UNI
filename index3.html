@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WonderWord-UNI — Livraison 04 (Finale) : FSRS-4.5, Liaisons, TTS HD, Laboratoire Praat & Documentation</title>
+  <meta name="description" content="Carnet de bord académique final de WonderWord-UNI (Livraison 4) - Architecture 4 conteneurs, FSRS-4.5 DSR, moteur de liaison française, voix HD Gemini, laboratoire acoustique Praat/DTW, diagrammes Mermaid et documentation complète." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=Hanken+Grotesk:wght@400;500;600;700;800&family=Charis+SIL:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/lucide@0.462.0/dist/umd/lucide.js"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: 'base',
+      themeVariables: {
+        primaryColor: '#fcf9f2',
+        primaryTextColor: '#241d24',
+        primaryBorderColor: '#006a64',
+        lineColor: '#53335a',
+        secondaryColor: '#f4ecdc',
+        tertiaryColor: '#ffffff',
+        fontFamily: 'Hanken Grotesk, sans-serif',
+        fontSize: '13px'
+      }
+    });
+  </script>
+
+  <style>
+    :root {
+      --prune: #53335a;
+      --prune-2: #6f4877;
+      --prune-wash: rgba(83, 51, 90, 0.08);
+      --sauge: #006a64;
+      --sauge-2: #0f8c84;
+      --sauge-wash: rgba(0, 106, 100, 0.09);
+      --soleil: #ffcd11;
+      --soleil-ink: #463605;
+      --soleil-wash: rgba(255, 205, 17, 0.22);
+      --terre: #c4632f;
+      --terre-ink: #9c4a1e;
+      --terre-wash: rgba(196, 99, 47, 0.12);
+      --bleuet: #7b9bd1;
+      --bleuet-ink: #3f5f96;
+      --bleuet-wash: rgba(123, 155, 209, 0.16);
+
+      --canvas: #fbf7ee;
+      --paper: #ffffff;
+      --paper-warm: #fcf9f2;
+      --paper-2: #f4ecdc;
+      --ink: #241d24;
+      --ink-2: #4f4550;
+      --ink-3: #756a77;
+      --rule: rgba(36, 29, 36, 0.12);
+      --rule-soft: rgba(36, 29, 36, 0.06);
+
+      --rail: #282031;
+      --rail-ink: #f2ecf1;
+      --rail-ink-2: #a99fac;
+      --code-bg: #1c1824;
+      --code-rule: rgba(255, 255, 255, 0.12);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.72;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      position: relative;
+    }
+
+    .paper-texture {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 50;
+      mix-blend-mode: multiply;
+      opacity: 0.06;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    .delivery-switcher {
+      background: #191321;
+      color: #fff;
+      padding: 10px 20px;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      flex-wrap: wrap;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      backdrop-filter: blur(8px);
+    }
+    .switcher-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--soleil);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-size: 10.5px;
+    }
+    .switcher-links {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .switcher-btn {
+      color: var(--rail-ink-2);
+      text-decoration: none;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.2s ease;
+    }
+    .switcher-btn:hover {
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.05);
+    }
+    .switcher-btn.active {
+      color: #fff;
+      background: var(--sauge);
+      border-color: var(--sauge);
+      font-weight: 700;
+    }
+    .live-status-pill {
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #10b981;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 10.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+      display: inline-block;
+      animation: pulse 1.8s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    header.site-header {
+      background: var(--rail);
+      color: var(--rail-ink);
+      padding: 48px 24px 40px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .header-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .academic-banner {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--soleil);
+      font-weight: 700;
+    }
+    .site-title {
+      font-family: 'Libre Caslon Text', Georgia, serif;
+      font-size: clamp(32px, 5vw, 48px);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+      line-height: 1.15;
+    }
+    .site-subtitle {
+      font-size: 16px;
+      color: var(--rail-ink-2);
+      max-width: 860px;
+      line-height: 1.6;
+    }
+    .header-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    .meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--rail-ink);
+      text-decoration: none;
+    }
+    .meta-pill.cta {
+      background: var(--soleil);
+      color: var(--soleil-ink);
+      border-color: var(--soleil);
+      font-weight: 800;
+    }
+
+    main.container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 52px 24px 72px;
+    }
+    section.chapter {
+      margin-bottom: 58px;
+    }
+    .section-heading {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .section-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      background: var(--prune);
+      color: #fff;
+      padding: 4px 11px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .section-title {
+      font-family: 'Libre Caslon Text', serif;
+      font-size: clamp(22px, 3vw, 29px);
+      font-weight: 400;
+      color: var(--ink);
+    }
+    .heading-rule {
+      flex: 1;
+      height: 1px;
+      background: var(--rule);
+    }
+
+    .editorial-card {
+      background: var(--paper);
+      border-radius: 22px;
+      border: 1px solid var(--rule);
+      padding: 34px 38px;
+      box-shadow: 0 4px 20px -8px rgba(36, 29, 36, 0.07);
+      margin-bottom: 24px;
+    }
+    .editorial-card p {
+      color: var(--ink-2);
+      font-size: 15px;
+      margin-bottom: 15px;
+    }
+    .editorial-card p:last-child { margin-bottom: 0; }
+    .editorial-card h3 {
+      font-family: 'Libre Caslon Text', serif;
+      font-size: 20px;
+      font-weight: 400;
+      color: var(--ink);
+      margin: 18px 0 10px;
+    }
+    .editorial-card h3:first-child { margin-top: 0; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+      margin: 20px 0;
+    }
+    .kpi-card {
+      background: var(--paper-warm);
+      border: 1px solid var(--rule);
+      border-radius: 16px;
+      padding: 18px 20px;
+    }
+    .kpi-label {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      font-weight: 800;
+      color: var(--sauge);
+      display: block;
+      margin-bottom: 6px;
+    }
+    .kpi-val {
+      font-family: 'Libre Caslon Text', serif;
+      font-size: 28px;
+      color: var(--ink);
+      line-height: 1.15;
+    }
+    .kpi-sub {
+      font-size: 12.5px;
+      color: var(--ink-3);
+      margin-top: 4px;
+    }
+
+    .callout-box {
+      background: var(--paper-warm);
+      border-left: 4px solid var(--sauge);
+      padding: 18px 22px;
+      border-radius: 0 14px 14px 0;
+      margin: 20px 0;
+      font-size: 14.5px;
+      color: var(--ink-2);
+    }
+    .callout-box.warn {
+      border-left-color: var(--terre);
+      background: #fdf5f0;
+    }
+
+    .specs-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 18px 0;
+      font-size: 14px;
+    }
+    .specs-table th {
+      text-align: left;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--ink-3);
+      border-bottom: 2px solid var(--rule);
+      padding: 10px 12px;
+    }
+    .specs-table td {
+      padding: 12px;
+      border-bottom: 1px solid var(--rule-soft);
+      color: var(--ink-2);
+      vertical-align: top;
+    }
+    .specs-table code, p code, li code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
+      background: var(--paper-2);
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: var(--prune);
+    }
+    .ipa {
+      font-family: 'Charis SIL', serif;
+      color: var(--sauge);
+      font-weight: 700;
+    }
+
+    .mermaid-box {
+      background: var(--paper-warm);
+      border: 1px solid var(--rule);
+      border-radius: 18px;
+      padding: 24px 20px;
+      margin: 20px 0;
+      overflow-x: auto;
+    }
+    .mermaid-caption {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--prune);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .terminal-box {
+      background: var(--code-bg);
+      border-radius: 16px;
+      border: 1px solid var(--code-rule);
+      overflow: hidden;
+      margin: 20px 0;
+    }
+    .terminal-header {
+      background: #15121b;
+      padding: 9px 16px;
+      font-size: 12px;
+      color: var(--rail-ink-2);
+      font-family: 'JetBrains Mono', monospace;
+      border-bottom: 1px solid var(--code-rule);
+    }
+    .terminal-body {
+      padding: 16px 20px;
+      color: #e5e0ea;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      line-height: 1.65;
+      overflow-x: auto;
+    }
+
+    .docs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+    }
+    .doc-link-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--paper-warm);
+      border: 1px solid var(--rule);
+      border-radius: 16px;
+      padding: 20px;
+      text-decoration: none;
+      color: var(--ink);
+      transition: all 0.2s ease;
+    }
+    .doc-link-card:hover {
+      border-color: var(--sauge);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px -10px rgba(0, 106, 100, 0.25);
+    }
+    .doc-link-card strong {
+      font-family: 'Libre Caslon Text', serif;
+      font-size: 17px;
+      font-weight: 400;
+    }
+    .doc-link-card span {
+      font-size: 13px;
+      color: var(--ink-2);
+    }
+    .doc-link-card em {
+      font-style: normal;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--sauge);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    ul.clean-list {
+      padding-left: 20px;
+      color: var(--ink-2);
+      font-size: 15px;
+      margin: 12px 0;
+    }
+    ul.clean-list li { margin-bottom: 8px; }
+
+    footer.site-footer {
+      border-top: 1px solid var(--rule);
+      background: var(--paper-warm);
+      padding: 42px 24px;
+      text-align: center;
+      font-size: 13.5px;
+      color: var(--ink-3);
+    }
+    footer a {
+      color: var(--prune);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    footer a:hover { text-decoration: underline; }
+
+    @media (max-width: 768px) {
+      .editorial-card { padding: 24px 18px; }
+      .delivery-switcher { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="paper-texture"></div>
+
+  <!-- Barre de navigation inter-livraisons -->
+  <div class="delivery-switcher">
+    <div class="switcher-badge">
+      <i data-lucide="layers" width="15" height="15"></i>
+      <span>Carnet de Bord Universitaire · Master NET Paris 8</span>
+    </div>
+
+    <div class="switcher-links">
+      <a href="index.html" class="switcher-btn">
+        <i data-lucide="file-text" width="13" height="13"></i>
+        Livraison 01 : Prototypage
+      </a>
+      <a href="index0.html" class="switcher-btn">
+        <i data-lucide="server" width="13" height="13"></i>
+        Livraison 02 : Cloud &amp; Bibliothèque
+      </a>
+      <a href="index2.html" class="switcher-btn">
+        <i data-lucide="book-open" width="13" height="13"></i>
+        Livraison 03 : Atelier &amp; Corpus
+      </a>
+      <a href="index3.html" class="switcher-btn active">
+        <i data-lucide="check-circle" width="13" height="13"></i>
+        Livraison 04 (Finale) : FSRS-4.5, Praat &amp; Architecture
+      </a>
+      <a href="https://wonderword.luisbetancourt.fr" target="_blank" class="live-status-pill">
+        <span class="pulse-dot"></span>
+        Production Live : wonderword.luisbetancourt.fr
+      </a>
+    </div>
+  </div>
+
+  <!-- En-tête Académique -->
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="academic-banner">
+        <i data-lucide="graduation-cap" width="16" height="16"></i>
+        <span>Université Paris 8 · Master Humanités Numériques (parcours NET) · Synthèse Finale</span>
+      </div>
+
+      <h1 class="site-title">WonderWord-UNI : Livraison Finale &amp; Documentation</h1>
+      <p class="site-subtitle">
+        Consolidation intégrale de l’écosystème franco-allemand : espace utilisateur vierge à l’inscription, moteur phonologique de liaison française, synthèse vocale neuronale HD avec cache WAV, planificateur mathématique FSRS-4.5 et laboratoire acoustique temps réel Praat / Parselmouth / DTW.
+      </p>
+
+      <div class="header-pills">
+        <a href="https://wonderword.luisbetancourt.fr" target="_blank" class="meta-pill cta">
+          <i data-lucide="external-link" width="14" height="14"></i>
+          Essayer l’application en direct
+        </a>
+        <a href="https://github.com/luisbetancourtd/WonderWord-UNI" target="_blank" class="meta-pill">
+          <i data-lucide="github" width="14" height="14"></i>
+          Code Source GitHub
+        </a>
+        <span class="meta-pill">
+          <i data-lucide="languages" width="14" height="14"></i>
+          Focus : Français (FR) &amp; Allemand (DE)
+        </span>
+        <span class="meta-pill">
+          <i data-lucide="cpu" width="14" height="14"></i>
+          4 Conteneurs Docker · Praat + FSRS-4.5 + Gemini HD
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- SECTION 01 -->
+    <section class="chapter">
+      <div class="section-heading">
+        <span class="section-num">Chapitre 01</span>
+        <h2 class="section-title">Architecture Finale à 4 Conteneurs &amp; Espace Utilisateur Vierge</h2>
+        <div class="heading-rule"></div>
+      </div>
+
+      <div class="editorial-card">
+        <p>
+          Pour cette livraison finale, l’ensemble de la plateforme a été audité afin d’éliminer toute donnée fictive ou pré-remplie : <strong>chaque nouvel inscrit dispose désormais d’un environnement personnel strictement vierge</strong> (<code>0 livre</code> dans <em>Mes Livres</em>, <code>0 carte</code> dans son paquet FSRS, <code>0 mot lu</code> sur le Tableau de bord), tout en ayant accès immédiat au catalogue public fédéré franco-allemand (+70 000 titres Project Gutenberg &amp; DraCor).
+        </p>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Orchestration Cloud</span>
+            <div class="kpi-val">4 Services</div>
+            <div class="kpi-sub">React/Nginx, Fastify/Prisma, PostgreSQL 17, Python/Praat</div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Langues Cibles</span>
+            <div class="kpi-val">FR &amp; DE</div>
+            <div class="kpi-sub">2 810 lemmes A1–C2 indexés + lemmatisation morphologique</div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Mémorisation 1:1</span>
+            <div class="kpi-val">FSRS-4.5</div>
+            <div class="kpi-sub">Modèle DSR à 17 poids, Mode Cloze &amp; promotion S ≥ 21 j</div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Analyse Acoustique</span>
+            <div class="kpi-val">Praat + DTW</div>
+            <div class="kpi-sub">Formants F1/F2 normalisés, F0, MFCC &amp; ASR multimodal</div>
+          </div>
+        </div>
+
+        <table class="specs-table">
+          <thead>
+            <tr>
+              <th>Conteneur Docker</th>
+              <th>Technologies</th>
+              <th>Responsabilités en Production</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>wonderword-client</code></td>
+              <td>React 19, TypeScript 5.8, Vite 8, Nginx</td>
+              <td>Interface éditoriale 3 thèmes, gloses <code>&lt;ruby&gt;</code>, encodage client WAV PCM 16 kHz, VU-mètre RMS et graphes SVG.</td>
+            </tr>
+            <tr>
+              <td><code>wonderword-server</code></td>
+              <td>Node.js 24, Fastify 5, Prisma 6, Multipart</td>
+              <td>Authentification JWT &amp; Google OAuth2, auto-guérison Gutenberg/DraCor, planificateur FSRS-4.5, cache TTS HD et proxy Praat.</td>
+            </tr>
+            <tr>
+              <td><code>wonderword-postgres</code></td>
+              <td>PostgreSQL 17 Alpine</td>
+              <td>7 tables relationnelles (<code>users</code>, <code>books</code>, <code>chapters</code>, <code>user_books</code>, <code>reader_annotations</code>, <code>vocabulary_cards</code>, <code>corpus_lexicon</code>).</td>
+            </tr>
+            <tr>
+              <td><code>wonderword-phonetics</code></td>
+              <td>Python 3.12, FastAPI, <code>praat-parselmouth</code>, <code>espeak-ng</code>, <code>ffmpeg</code></td>
+              <td>Extraction acoustique F0/F1/F2/F3, normalisation du conduit vocal, découpage syllabique, DTW cosinus et transcription WER.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 02 -->
+    <section class="chapter">
+      <div class="section-heading">
+        <span class="section-num">Chapitre 02</span>
+        <h2 class="section-title">Moteur Phonologique de Liaison Française &amp; Voix Neuronales HD</h2>
+        <div class="heading-rule"></div>
+      </div>
+
+      <div class="editorial-card">
+        <h3>2.1 Règles Phonologiques Strictes de la Liaison Française (<code>frenchLiaison.ts</code>)</h3>
+        <p>
+          Le marquage pédagogique des liaisons françaises (<code>‿</code>) a été entièrement refondu pour respecter la phonologie du français standard et éviter tout faux positif sur les textes littéraires complexes :
+        </p>
+        <ul class="clean-list">
+          <li><strong>Discrimination <em>h muet</em> vs <em>h aspiré</em> :</strong> Dictionnaire de plus de <strong>150 racines lexicales à <em>h aspiré</em></strong> (<em>haine, harpie, hasard, haut, héros, hibou, honte, houka, huée, huit…</em>) prenant en charge les pluriels et ponctuations attachées : <span class="ipa">les‿hommes /z/</span> et <span class="ipa">son‿horizon /n/</span> sont liés, tandis que <em>des // harpies</em>, <em>des // huées</em> et <em>sans // haine</em> sont rigoureusement bloqués.</li>
+          <li><strong>Contraintes morpho-syntaxiques :</strong> Interdiction automatique après la conjonction <code>et</code> / <code>ou</code>, devant <em>onze / huit / oui</em>, après les inversions sujet-verbe (<em>avez-vous // eu</em>), après le pronom sujet <code>l’un</code> (<em>L’un // agace</em>) et devant les mots élidés à initiale consonantique (<em>dans l’océan</em>, <em>sans s’arrêter</em>).</li>
+          <li><strong>Validation sur corpus intégral :</strong> Audité sur les <strong>23 chapitres intégraux des <em>Fleurs du Mal</em></strong> de Charles Baudelaire (27 736 mots) avec 0 faux positif sur <em>h aspiré</em>.</li>
+        </ul>
+
+        <h3>2.2 Synthèse Vocale Haute Définition &amp; Cache WAV Persistant (<code>tts.ts</code>)</h3>
+        <p>
+          Pour offrir une prosodie naturelle de niveau livre audio en français et en allemand sans épuiser les crédits cloud, le serveur combine <code>gemini-2.5-flash-preview-tts</code> (6 voix studio : <em>Aoede, Kore, Charon, Puck, Leda, Orus</em>) avec une encapsulation <code>RIFF/WAVE</code> 24 kHz et un <strong>double cache mémoire LRU + volume Docker persistant (<code>/app/tts-cache</code>)</strong> : un extrait déjà synthétisé est rejoué en moins de <code>190 ms</code> (<code>X-TTS-Cache: HIT</code>). Les clics rapides sur mots isolés utilisent la Web Speech API du navigateur pour une latence nulle.
+        </p>
+      </div>
+    </section>
+
+    <!-- SECTION 03 -->
+    <section class="chapter">
+      <div class="section-heading">
+        <span class="section-num">Chapitre 03</span>
+        <h2 class="section-title">Système Complet Vocabulaire &amp; Répétition Espacée FSRS-4.5</h2>
+        <div class="heading-rule"></div>
+      </div>
+
+      <div class="editorial-card">
+        <p>
+          Le module <strong>Vocabulaire &amp; FSRS</strong> implémente l’algorithme scientifique <strong>FSRS-4.5 (Free Spaced Repetition Scheduler)</strong> basé sur le modèle <strong>DSR (Difficulty, Stability, Retrievability)</strong> et ses 17 poids canoniques dans <code>server/src/services/fsrs.ts</code> :
+        </p>
+        <ul class="clean-list">
+          <li><strong>Courbe d’oubli en loi de puissance :</strong> La probabilité de rappel instantanée <code>R(t, S) = (1 + (19/81) · (t / S))^(-0.5)</code> calibre chaque intervalle pour cibler exactement <strong>90 % de rétention</strong> lorsque <code>t = S</code>.</li>
+          <li><strong>Session Flashcards 1:1 &amp; Mode Cloze :</strong> Chaque carte conserve la phrase exacte du livre d’origine, propose un <strong>Mode Cloze (texte à trous <code>[…]</code>)</strong>, une écoute double (mot isolé + phrase entière en voix HD Gemini) et des raccourcis clavier complets (<code>Espace</code>, <code>A</code>, touches <code>1</code> à <code>4</code> : <em>À revoir, Difficile, Bien, Facile</em>).</li>
+          <li><strong>Boucle fermée avec les Lecteurs :</strong> Lorsqu’une carte atteint une stabilité <code>S ≥ 21 jours</code> après au moins <code>4 rappels</code> (ou est marquée <em>Apprise</em> manuellement), elle passe au statut <strong>Maîtrisée ✓</strong> et cesse immédiatement d’être surlignée dans tous les chapitres et ouvrages de la même langue.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- SECTION 04 -->
+    <section class="chapter">
+      <div class="section-heading">
+        <span class="section-num">Chapitre 04</span>
+        <h2 class="section-title">Laboratoire Acoustique Praat / Parselmouth, DTW &amp; Gymnase HVPT</h2>
+        <div class="heading-rule"></div>
+      </div>
+
+      <div class="editorial-card">
+        <p>
+          Le <strong>Studio de Shadowing</strong> est désormais propulsé en production par le microservice Python <code>wonderword-phonetics</code> couplant <strong>Praat (<code>parselmouth</code>)</strong>, l’alignement temporel dynamique (<strong>DTW</strong>) et la reconnaissance vocale multimodale :
+        </p>
+        <ul class="clean-list">
+          <li><strong>Capture Web Audio 16 kHz &amp; VU-mètre en direct :</strong> Activation du pipeline WebRTC (<code>echoCancellation</code>, <code>noiseSuppression</code>, <code>autoGainControl</code>), jauge de niveau micro temps réel, rééchantillonnage client en WAV PCM mono 16 kHz et détection de microphone muet avant envoi.</li>
+          <li><strong>Normalisation du conduit vocal (Voix féminines &amp; masculines) :</strong> Estimation automatique d’un facteur d’échelle morphologique (combinant la médiane de <span class="ipa">F3</span> et <span class="ipa">F0</span>) afin de projeter fidèlement les formants <span class="ipa">F1 / F2</span> sur des inventaires vocaliques propres au français et à l’allemand (excluant toute confusion inter-langues) et sur un <strong>Trapèze Vocalique SVG</strong> interactif.</li>
+          <li><strong>Découpage syllabique continu &amp; Alignement DTW sur Gemini HD :</strong> Division des séquences voisées continues aux creux locaux d’intensité (<code>≥ 1,6 dB</code>), seuil réaliste de pauses d’hésitation (<code>≥ 250 ms</code>), tracé F0 lissé sans pics artificiels sur consonnes sourdes, et calcul DTW directement contre le WAV neuronal Gemini HD écouté par l’apprenant.</li>
+          <li><strong>Axe 1 ASR &amp; Gymnase HVPT 2AFC :</strong> Transcription mot-à-mot via Gemini Flash (<code>thinkingBudget: 0</code>, calcul du <em>Word Error Rate</em>) et entraînement perceptif aléatoire sur 6 paires minimales franco-allemandes (<em>tu/tout, rue/roue, pu/pou, bon/banc, fée/fait, schön/schon</em>) avec réécoute comparative immédiate.</li>
+        </ul>
+
+        <div class="callout-box">
+          <strong>Validation automatisée :</strong> Le pipeline acoustique est couvert par <strong>15 tests unitaires Python</strong> (<code>phonetics/tests/test_analysis.py</code>) vérifiant la classification vocalique FR/DE, la normalisation des voix aiguës, la hiérarchie DTW, la nasalité et l’absence d’hallucination sur silence.
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 05 : DIAGRAMMES MERMAID -->
+    <section class="chapter">
+      <div class="section-heading">
+        <span class="section-num">Chapitre 05</span>
+        <h2 class="section-title">Diagrammes d’Architecture &amp; de Flux par Module (Mermaid)</h2>
+        <div class="heading-rule"></div>
+      </div>
+
+      <div class="editorial-card">
+        <p>
+          Les schémas ci-dessous modélisent l’architecture complète déployée sur Azure ainsi que les flux de données de chaque section fonctionnelle de l’application.
+        </p>
+
+        <div class="mermaid-box">
+          <div class="mermaid-caption">
+            <i data-lucide="network" width="15" height="15"></i>
+            <span>5.1 Architecture Système Globale (4 Conteneurs Docker &amp; Flux Externes)</span>
+          </div>
+          <pre class="mermaid">
+flowchart TB
+    subgraph ClientBrowser["Navigateur Web (Apprenant)"]
+        UI["SPA React 19 + TypeScript\n(Papier, Sépia, Nuit)"]
+        WebAudio["Web Audio API 16 kHz WAV\n+ VU-mètre RMS Temps Réel"]
+    end
+
+    subgraph DockerHost["Docker Compose (Azure Linux VM)"]
+        NginxClient["wonderword-client\nNginx Alpine (:3000)"]
+        FastifyAPI["wonderword-server\nFastify 5 + Prisma 6 (:5000)"]
+        PostgresDB[("wonderword-postgres\nPostgreSQL 17 (:5432)")]
+        TTSCache[("Volume WAV Persistant\nttscache")]
+        PhoneticsLab["wonderword-phonetics\nPython 3.12 + FastAPI (:8001)\nPraat + DTW + espeak-ng"]
+    end
+
+    subgraph ExternalAPIs["APIs Patrimoniales & IA"]
+        Gutenberg["Project Gutenberg (Waterloo)\n& DraCor (FR / DE)"]
+        Lexicon["Wiktionary & OpenThesaurus"]
+        Gemini["Google AI Studio\nGemini 2.5 Flash TTS HD & ASR"]
+    end
+
+    UI <-->|"HTTPS"| NginxClient
+    UI <-->|"REST + JWT"| FastifyAPI
+    WebAudio -->|"Multipart WAV 16 kHz"| FastifyAPI
+    FastifyAPI <-->|"Prisma ORM"| PostgresDB
+    FastifyAPI <-->|"Cache WAV"| TTSCache
+    FastifyAPI <-->|"Proxy interne :8001"| PhoneticsLab
+    FastifyAPI <--> Gutenberg
+    FastifyAPI <--> Lexicon
+    FastifyAPI <-->|"Synthèse HD"| Gemini
+    PhoneticsLab <-->|"Transcription WER"| Gemini
+          </pre>
+        </div>
+
+        <div class="mermaid-box">
+          <div class="mermaid-caption">
+            <i data-lucide="repeat" width="15" height="15"></i>
+            <span>5.2 Parcours Global Utilisateur &amp; Boucle d’Acquisition Fermée</span>
+          </div>
+          <pre class="mermaid">
+flowchart LR
+    Start(["Inscription\n(Compte Vierge : 0 livre, 0 carte)"]) --> Dash["1. Tableau de Bord\n(Métriques FR / DE réelles)"]
+    Dash --> Lib["2. Bibliothèque\n(Import Gutenberg / DraCor)"]
+    Dash --> Studio["3a. Studio & Atelier\n(Texte libre / EPUB / TXT)"]
+    Lib --> Reader["3b. Lecteur d'Ouvrage\n(Corpus A1-C2 & Liaisons FR)"]
+    Studio -->|"Enregistrer"| Reader
+
+    Reader -->|"Clic mot"| WordPanel["Inspection Monolingue\n(API, Synonymes, Audio)"]
+    WordPanel -->|"Ajouter 1:1"| FSRS["4. Vocabulaire & FSRS-4.5\n(Flashcards & Mode Cloze)"]
+    WordPanel -->|"Pratiquer"| Shadow["5. Studio de Shadowing\n(Praat F1/F2, F0, DTW, HVPT)"]
+    FSRS -->|"Pratiquer"| Shadow
+
+    WordPanel -->|"Marquer Apprise"| Mastered["Statut : Maîtrisée\n(S >= 21 j ou validation directe)"]
+    FSRS -->|"4 rappels & S >= 21 j"| Mastered
+    Mastered -->|"Exclusion globale"| Reader
+          </pre>
+        </div>
+
+        <div class="mermaid-box">
+          <div class="mermaid-caption">
+            <i data-lucide="book-open-check" width="15" height="15"></i>
+            <span>5.3 Flux de l’Atelier de Lecture &amp; du Moteur FSRS-4.5</span>
+          </div>
+          <pre class="mermaid">
+flowchart TD
+    SubPage["Sous-page active (3 paragraphes)"] --> Filter["Sélection dédupliquée Corpus A1-C2\n(Max 5 mots/niveau hors status=mastered)"]
+    Filter --> Liaison["Moteur Phonologique FR\n(Voyelles & h muet vs +150 h aspirés)"]
+    Liaison --> ClickWord["Clic sur un mot -> POST /analyze-word"]
+    ClickWord --> AddCard["POST /books/vocabulary -> Carte FSRS 1:1"]
+    AddCard --> ReviewSession["Session FSRS-4.5 : Recto (Contexte / Cloze) -> Verso"]
+    ReviewSession --> Grade{"Note 1 à 4"}
+    Grade -->|"[1] À revoir"| Requeue["Lapse · 10 min + Réinsertion session"]
+    Grade -->|"[2..4] Rappel réussi"| CalcDSR["Mise à jour S et D (R cible = 90%)"]
+    CalcDSR --> Grad{"S >= 21 j et reps >= 4 ?"}
+    Grad -->|"Oui"| HideGlobal["Promue Maîtrisée -> Masquée dans tous les livres"]
+    Grad -->|"Non"| ScheduleNext["Planification nextReview dans PostgreSQL"]
+          </pre>
+        </div>
+
+        <div class="mermaid-box">
+          <div class="mermaid-caption">
+            <i data-lucide="mic" width="15" height="15"></i>
+            <span>5.4 Séquence Acoustique du Studio de Shadowing (Praat / DTW / ASR)</span>
+          </div>
+          <pre class="mermaid">
+sequenceDiagram
+    actor U as Apprenant
+    participant S as ShadowingView (React)
+    participant N as Fastify (:5000)
+    participant P as Praat Python (:8001)
+    participant G as Gemini HD TTS & ASR
+
+    U->>S: 1. Écouter le Natif (HD)
+    S->>N: POST /api/tts/speak
+    N->>G: Synthèse vocale (ou HIT cache WAV)
+    N-->>S: Audio WAV de référence conservé en mémoire
+    U->>S: 2. Enregistrer & Analyser (VU-mètre RMS -> WAV 16 kHz)
+    S->>N: POST /api/phonetics/analyze (audio + référence + cible IPA)
+    N->>P: Proxy Multipart authentifié JWT
+    P->>P: Formants F1/F2/F3 + Normalisation F3/F0 + Syllabes + DTW MFCC
+    P->>G: Transcription ASR multimodale (WER)
+    P-->>N: Diagnostic 3 Axes + Courbes F0/Intensité + Trapèze F1/F2
+    N-->>S: Affichage interactif & Conseils articulatoires
+          </pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 06 : DOCUMENTATION & INSTALLATION -->
+    <section class="chapter">
+      <div class="section-heading">
+        <span class="section-num">Chapitre 06</span>
+        <h2 class="section-title">Documentation Complète &amp; Déploiement Reproductible</h2>
+        <div class="heading-rule"></div>
+      </div>
+
+      <div class="editorial-card">
+        <p>
+          L’intégralité de l’écosystème (PostgreSQL 17, API Fastify, SPA React et Laboratoire Python/Praat) se déploie localement ou sur serveur Linux en deux commandes :
+        </p>
+
+        <div class="terminal-box">
+          <div class="terminal-header">bash — Déploiement complet des 4 conteneurs</div>
+          <div class="terminal-body"><pre>git clone https://github.com/luisbetancourtd/WonderWord-UNI.git
+cd WonderWord-UNI
+docker compose up -d --build</pre></div>
+        </div>
+
+        <h3>Référentiel Documentaire Officiel</h3>
+        <div class="docs-grid">
+          <a href="https://github.com/luisbetancourtd/WonderWord-UNI/blob/main/docs/DOCUMENTATION_TECHNIQUE.md" target="_blank" class="doc-link-card">
+            <div>
+              <em>Architecture &amp; Science</em>
+              <strong>Documentation Technique</strong>
+            </div>
+            <span>Architecture 4 conteneurs, schéma Prisma, équations FSRS-4.5, règles de liaison, pipeline Praat et table des routes REST.</span>
+          </a>
+
+          <a href="https://github.com/luisbetancourtd/WonderWord-UNI/blob/main/docs/GUIDE_UTILISATEUR.md" target="_blank" class="doc-link-card">
+            <div>
+              <em>Prise en main</em>
+              <strong>Guide Utilisateur (FR / DE)</strong>
+            </div>
+            <span>Parcours pas à pas depuis un compte vierge : Bibliothèque, Studio, Lecteur A1–C2, Sessions FSRS Cloze et Shadowing HVPT.</span>
+          </a>
+
+          <a href="https://github.com/luisbetancourtd/WonderWord-UNI/blob/main/docs/GUIDE_INSTALLATION.md" target="_blank" class="doc-link-card">
+            <div>
+              <em>DevOps &amp; Local</em>
+              <strong>Guide d’Installation</strong>
+            </div>
+            <span>Variables d’environnement, Docker Compose, développement séparé Node/React/Python, tests unitaires et CI/CD Azure.</span>
+          </a>
+
+          <a href="https://github.com/luisbetancourtd/WonderWord-UNI/blob/main/docs/ARCHITECTURE_ET_FLUX.md" target="_blank" class="doc-link-card">
+            <div>
+              <em>Modélisation</em>
+              <strong>9 Diagrammes Mermaid</strong>
+            </div>
+            <span>Diagrammes complets du système, modèle Entité-Association PostgreSQL et flux détaillés de chacune des 6 vues.</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <p>
+      <strong>WonderWord-UNI</strong> — Projet de Master Humanités Numériques (Parcours NET) · Université Paris 8 Vincennes - Saint-Denis · Réalisé par <strong>Luis Betancourt</strong>.<br />
+      Application en direct : <a href="https://wonderword.luisbetancourt.fr" target="_blank">wonderword.luisbetancourt.fr</a> · Dépôt GitHub : <a href="https://github.com/luisbetancourtd/WonderWord-UNI" target="_blank">github.com/luisbetancourtd/WonderWord-UNI</a>
+    </p>
+  </footer>
+
+  <script>
+    if (window.lucide) {
+      window.lucide.createIcons();
+    }
+  </script>
+</body>
+</html>

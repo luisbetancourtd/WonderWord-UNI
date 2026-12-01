@@ -1341,11 +1341,15 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                     onChange={(e) => setNewLang(e.target.value as any)}
                     className="w-full bg-paper-warm border border-rule rounded-xl px-3.5 py-2 text-sm font-semibold text-ink outline-none cursor-pointer"
                   >
-                    <option value="fr">Français</option>
-                    <option value="de">Deutsch</option>
-                    <option value="en">English</option>
-                    <option value="es">Español</option>
-                    <option value="ru">Русский</option>
+                    <optgroup label="Langues principales">
+                      <option value="fr">🇫🇷 Français</option>
+                      <option value="de">🇩🇪 Deutsch</option>
+                    </optgroup>
+                    <optgroup label="Autres langues">
+                      <option value="en">English</option>
+                      <option value="es">Español</option>
+                      <option value="ru">Русский</option>
+                    </optgroup>
                   </select>
                 </div>
               </div>

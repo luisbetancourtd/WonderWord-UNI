@@ -114,9 +114,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return fromBooks + fromVocab;
   }, [myLibrary, vocabCards]);
 
-  // Série (jours actifs réels)
+  // Série (jours actifs réels — 0 tant que l'utilisateur n'a commencé aucun livre ni carte)
   const streakDays = useMemo(() => {
-    if (myLibrary.length === 0 && vocabCards.length === 0) return 1;
+    if (myLibrary.length === 0 && vocabCards.length === 0) return 0;
     const uniqueDays = new Set<string>();
     uniqueDays.add(new Date().toISOString().slice(0, 10));
     vocabCards.forEach((c) => {
@@ -137,22 +137,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return { total, due, learning, review, mastered };
   }, [vocabCards]);
 
-  // Progression par langue réelle
+  // Progression par langue réelle (0 lorsque l'utilisateur n'a encore importé aucun ouvrage)
   const langProgress = useMemo(() => {
     const frBooks = myLibrary.filter((b) => (b.language || 'fr') === 'fr');
     const deBooks = myLibrary.filter((b) => b.language === 'de');
 
-    const frReadChapters = frBooks.reduce((s, b) => s + (b.currentChapter || 1), 0);
-    const frTotalChapters = Math.max(
-      frReadChapters,
-      frBooks.reduce((s, b) => s + (b.totalChapters || 1), 0)
-    );
+    const frReadChapters =
+      frBooks.length > 0 ? frBooks.reduce((s, b) => s + (b.currentChapter || 1), 0) : 0;
+    const frTotalChapters =
+      frBooks.length > 0
+        ? Math.max(
+            frReadChapters,
+            frBooks.reduce((s, b) => s + (b.totalChapters || 1), 0)
+          )
+        : 0;
 
-    const deReadChapters = deBooks.reduce((s, b) => s + (b.currentChapter || 1), 0);
-    const deTotalChapters = Math.max(
-      deReadChapters,
-      deBooks.reduce((s, b) => s + (b.totalChapters || 1), 0)
-    );
+    const deReadChapters =
+      deBooks.length > 0 ? deBooks.reduce((s, b) => s + (b.currentChapter || 1), 0) : 0;
+    const deTotalChapters =
+      deBooks.length > 0
+        ? Math.max(
+            deReadChapters,
+            deBooks.reduce((s, b) => s + (b.totalChapters || 1), 0)
+          )
+        : 0;
 
     return {
       frReadChapters,
@@ -222,11 +230,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const handlePracticeMotDuJourInShadowing = () => {
     const payload = {
       word: 'hommes',
-      ipa: '/le.z‿ɔm/',
+      ipa: '/ɔm/',
       sentence:
         "Souvent, pour s'amuser, les hommes d'équipage prennent des albatros, vastes oiseaux des mers.",
       language: 'fr',
-      bookTitle: "Les Fleurs du Mal — L'Albatros",
+      bookTitle: "Les Fleurs du Mal · Liaison « les‿hommes » /le.z‿ɔm/",
     };
     localStorage.setItem('wonderword_shadowing_target', JSON.stringify(payload));
     onNavigate('shadowing');
@@ -253,10 +261,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // Extrait réel du livre en cours pour l'aperçu phonétique <ruby>
   const currentExcerptTokens = useMemo(() => {
-    const raw =
-      currentBook?.excerpt ||
-      currentBook?.description ||
-      "J’ai de sérieuses raisons de croire que la planète d’où venait le petit prince est l’astéroïde B 612.";
+    const raw = currentBook?.excerpt || currentBook?.description || '';
     const firstSentence = raw.split(/(?<=[.!?…])\s+/)[0] || raw;
     const words = firstSentence.slice(0, 115).split(/\s+/).filter(Boolean);
     const lang: SupportedLang = currentBook?.language === 'de' ? 'de' : 'fr';
@@ -639,30 +644,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="space-y-3.5">
               <div>
                 <div className="flex justify-between text-[12.5px] font-semibold text-ink mb-1">
-                  <span>Français Littéraire</span>
+                  <span>🇫🇷 Français Littéraire</span>
                   <span className="text-sauge tabular-nums">
-                    {langProgress.frReadChapters} / {langProgress.frTotalChapters || 1} chap.
+                    {langProgress.frTotalChapters > 0
+                      ? `${langProgress.frReadChapters} / ${langProgress.frTotalChapters} chap.`
+                      : '0 chap.'}
                   </span>
                 </div>
                 <div className="w-full h-1.5 bg-paper-2 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-sauge rounded-full transition-all duration-300"
-                    style={{ width: `${Math.max(6, langProgress.frPct)}%` }}
+                    style={{ width: `${langProgress.frPct}%` }}
                   />
                 </div>
               </div>
 
               <div>
                 <div className="flex justify-between text-[12.5px] font-semibold text-ink mb-1">
-                  <span>Deutsch (Allemand)</span>
+                  <span>🇩🇪 Deutsch (Allemand)</span>
                   <span className="text-bleuet-ink tabular-nums">
-                    {langProgress.deReadChapters} / {langProgress.deTotalChapters || 1} chap.
+                    {langProgress.deTotalChapters > 0
+                      ? `${langProgress.deReadChapters} / ${langProgress.deTotalChapters} chap.`
+                      : '0 chap.'}
                   </span>
                 </div>
                 <div className="w-full h-1.5 bg-paper-2 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-bleuet-ink rounded-full transition-all duration-300"
-                    style={{ width: `${Math.max(4, langProgress.dePct)}%` }}
+                    style={{ width: `${langProgress.dePct}%` }}
                   />
                 </div>
               </div>
@@ -671,13 +680,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div className="flex justify-between text-[12.5px] font-semibold text-ink mb-1">
                   <span>Lexique &amp; Phonétique API</span>
                   <span className="text-terre-ink tabular-nums">
-                    {vocabCards.length} termes annotés
+                    {vocabCards.length}{' '}
+                    {vocabCards.length <= 1 ? 'terme annoté' : 'termes annotés'}
                   </span>
                 </div>
                 <div className="w-full h-1.5 bg-paper-2 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-terre rounded-full transition-all duration-300"
-                    style={{ width: `${Math.min(100, Math.max(8, vocabCards.length * 10))}%` }}
+                    style={{
+                      width: `${
+                        vocabCards.length > 0 ? Math.min(100, vocabCards.length * 10) : 0
+                      }%`,
+                    }}
                   />
                 </div>
               </div>

@@ -423,17 +423,22 @@ export default async function authRoutes(server: FastifyInstance) {
     }
   });
 
-  // Réinitialisation des comptes utilisateurs et données associées (conserve uniquement les 8 classiques du catalogue Découvrir)
-  server.post('/reset-users', async () => {
-    await server.prisma.readerAnnotation.deleteMany({});
-    await server.prisma.vocabularyCard.deleteMany({});
-    await server.prisma.userBook.deleteMany({});
-    const deletedUsers = await server.prisma.user.deleteMany({});
+  // Réinitialiser uniquement les données d'apprentissage de l'utilisateur connecté (Mes Livres, annotations, cartes FSRS)
+  server.delete('/me/data', async (request, reply) => {
+    try {
+      await request.jwtVerify();
+    } catch {
+      return reply.status(401).send({ message: 'Non autorisé' });
+    }
+
+    const decoded = request.user as { id: string };
+    await server.prisma.readerAnnotation.deleteMany({ where: { userId: decoded.id } });
+    await server.prisma.vocabularyCard.deleteMany({ where: { userId: decoded.id } });
+    await server.prisma.userBook.deleteMany({ where: { userId: decoded.id } });
 
     return {
       success: true,
-      deletedUsers: deletedUsers.count,
-      message: 'Base de données utilisateurs vidée avec succès (les 8 classiques du catalogue Découvrir sont conservés).',
+      message: 'Vos données personnelles (livres, notes et cartes FSRS) ont été remises à zéro.',
     };
   });
 }
