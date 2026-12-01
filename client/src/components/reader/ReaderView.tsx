@@ -523,23 +523,16 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     setCurrentSubPage(1);
   }, [chapterNumber, bookId]);
 
-  // Charger la liste des livres de l'utilisateur pour permettre de changer d'ouvrage directement depuis le lecteur
+  // Charger uniquement les livres personnels de l'utilisateur ("Mes Livres") pour le sélecteur d'ouvrage actif
   useEffect(() => {
-    Promise.all([
-      apiFetch<BookSummary[]>('/books/my-library').catch(() => [] as BookSummary[]),
-      apiFetch<BookSummary[]>('/books').catch(() => [] as BookSummary[]),
-    ]).then(([myBooks, allBooks]) => {
-      const merged: BookSummary[] = [];
-      const seen = new Set<string>();
-      for (const b of [...(myBooks || []), ...(allBooks || [])]) {
-        const key = (b.slug || b.id || '').toLowerCase();
-        if (key && !seen.has(key)) {
-          seen.add(key);
-          merged.push(b);
-        }
-      }
-      setAvailableBooks(merged);
-    });
+    apiFetch<BookSummary[]>('/books/my-library')
+      .then((myBooks) => {
+        const list = Array.isArray(myBooks) ? myBooks : [];
+        setAvailableBooks(list);
+      })
+      .catch(() => {
+        setAvailableBooks([]);
+      });
   }, [bookId]);
 
   // Charger les cartes de vocabulaire de l'utilisateur + le corpus gradué CECR (B1–C2)
@@ -1677,13 +1670,19 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               ? 'Studio de Lecture Critique'
               : chapterData?.book.title || 'Le Petit Prince'}
           </h1>
-          {readerMode === 'book' && availableBooks.length > 1 && (
+          {readerMode === 'book' && availableBooks.length > 0 && (
             <div className="mt-2.5 flex items-center gap-2 flex-wrap">
               <span className="text-[10.5px] uppercase tracking-wider font-bold text-ink-3">
-                Ouvrage actif :
+                Mes Livres ({availableBooks.length}) :
               </span>
               <select
-                value={chapterData?.book.slug || bookId}
+                value={
+                  availableBooks.some(
+                    (b) => b.slug === (chapterData?.book.slug || bookId) || b.id === (chapterData?.book.id || bookId)
+                  )
+                    ? chapterData?.book.slug || bookId
+                    : availableBooks[0]?.slug || availableBooks[0]?.id || ''
+                }
                 onChange={(e) => {
                   const nextSlug = e.target.value;
                   const target = availableBooks.find(
@@ -1694,7 +1693,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   }
                 }}
                 className="bg-paper border border-rule rounded-full px-3.5 py-1 text-xs font-bold text-prune outline-none cursor-pointer shadow-sm"
-                title="Changer de livre directement dans le lecteur"
+                title="Changer de livre parmi vos ouvrages importés (Mes Livres)"
               >
                 {availableBooks.map((b) => (
                   <option key={b.slug || b.id} value={b.slug || b.id}>
