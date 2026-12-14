@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
-import type { ViewType, ThemeType, User, AuthResponse, BookSummary } from './types';
-import { apiFetch } from './lib/api';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import type { ViewType, UiThemeType, ReadingFilterType, User, AuthResponse, BookSummary } from './types';
+import { apiFetch, SESSION_EXPIRED_EVENT } from './lib/api';
 import { PaperBackground } from './components/common/PaperBackground';
 import { RailSidebar } from './components/layout/RailSidebar';
 import { TopBar } from './components/layout/TopBar';
@@ -12,7 +12,12 @@ import { VocabularyView } from './components/vocabulary/VocabularyView';
 import { AuthView } from './components/auth/AuthView';
 import { SettingsView } from './components/settings/SettingsView';
 import { BookOpenTextIcon } from './components/common/BrandLogo';
-import { getSavedTheme, saveTheme } from './lib/preferences';
+import {
+  getSavedUiTheme,
+  saveUiTheme,
+  getSavedReadingFilter,
+  saveReadingFilter,
+} from './lib/preferences';
 
 interface VocabCardItem {
   id: string;
@@ -29,7 +34,10 @@ interface VocabCardItem {
 
 export function App() {
   const [currentView, setCurrentView] = useState<ViewType>('dashboard');
-  const [currentTheme, setCurrentTheme] = useState<ThemeType>(() => getSavedTheme());
+  const [uiTheme, setUiTheme] = useState<UiThemeType>(() => getSavedUiTheme());
+  const [readingFilter, setReadingFilter] = useState<ReadingFilterType>(() =>
+    getSavedReadingFilter()
+  );
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
@@ -37,6 +45,8 @@ export function App() {
   const [activeBookId, setActiveBookId] = useState<string>('');
   const [activeChapterNumber, setActiveChapterNumber] = useState<number>(1);
   const [readerInitialMode, setReaderInitialMode] = useState<'study' | 'book'>('study');
+  const activeBookIdRef = useRef(activeBookId);
+  activeBookIdRef.current = activeBookId;
 
   // Statistiques globales synchronisées pour la barre latérale
   const [sidebarStats, setSidebarStats] = useState<{
@@ -49,6 +59,7 @@ export function App() {
     activityPercent: 0,
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
   // Vérifier le token JWT ou le token de validation d'email dans l'URL
   useEffect(() => {
@@ -141,15 +152,25 @@ export function App() {
     }
   }, [user]);
 
-  // Appliquer et persister le thème choisi au document racine
+  // Appliquer et persister le thème d'interface au document racine
   useEffect(() => {
-    saveTheme(currentTheme);
-    if (currentTheme === 'papel') {
+    saveUiTheme(uiTheme);
+    if (uiTheme === 'editorial') {
       document.documentElement.removeAttribute('data-theme');
     } else {
-      document.documentElement.setAttribute('data-theme', currentTheme);
+      document.documentElement.setAttribute('data-theme', uiTheme);
     }
-  }, [currentTheme]);
+  }, [uiTheme]);
+
+  // Appliquer et persister le filtre de lecture (Jour / Sépia doux / Mode Nuit) par-dessus le thème
+  useEffect(() => {
+    saveReadingFilter(readingFilter);
+    if (readingFilter === 'day') {
+      document.documentElement.removeAttribute('data-filter');
+    } else {
+      document.documentElement.setAttribute('data-filter', readingFilter);
+    }
+  }, [readingFilter]);
 
   // Fermer le menu mobile avec la touche Échap
   useEffect(() => {
@@ -162,13 +183,14 @@ export function App() {
   }, [mobileMenuOpen]);
 
   const handleAuthSuccess = (token: string, userData: User) => {
+    setSessionNotice(null);
     localStorage.setItem('wonderword_token', token);
     setUser(userData);
     setMobileMenuOpen(false);
     setCurrentView('dashboard');
   };
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
     localStorage.removeItem('wonderword_token');
     localStorage.removeItem('wonderword_shadowing_target');
     sessionStorage.removeItem('wonderword_studio_draft');
@@ -179,7 +201,19 @@ export function App() {
     setSidebarStats({ booksCount: 0, vocabCount: 0, activityPercent: 0 });
     setMobileMenuOpen(false);
     setCurrentView('dashboard');
-  };
+  }, []);
+
+  // Jeton expiré ou révoqué pendant la session : sans cela, chaque module échouait
+  // en silence (listes vides, boutons inertes) alors que l'interface restait affichée.
+  useEffect(() => {
+    const onExpired = () => {
+      if (!localStorage.getItem('wonderword_token')) return;
+      handleLogout();
+      setSessionNotice('Votre session a expiré. Reconnectez-vous pour reprendre là où vous en étiez.');
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, [handleLogout]);
 
   const handleNavigate = (view: ViewType) => {
     setMobileMenuOpen(false);
@@ -220,8 +254,17 @@ export function App() {
           ? Math.round((avgBookProgress + masteredPct) / 2)
           : Math.max(avgBookProgress, masteredPct);
 
+      // Le livre actif a pu être retiré depuis la Bibliothèque : basculer sur le
+      // dernier livre restant plutôt que de rouvrir un ouvrage absent de « Mes livres ».
+      const current = activeBookIdRef.current;
       if (nextBooks === 0) {
         setActiveBookId('');
+        setActiveChapterNumber(1);
+        setReaderInitialMode('study');
+      } else if (current && !safeBooks.some((b) => b.id === current || b.slug === current)) {
+        const latest = safeBooks[0];
+        setActiveBookId(latest.slug || latest.id);
+        setActiveChapterNumber(latest.currentChapter || 1);
       }
       setSidebarStats((prev) =>
         prev.booksCount === nextBooks &&
@@ -291,7 +334,19 @@ export function App() {
 
   // Écran d'authentification
   if (!user) {
-    return <AuthView onAuthSuccess={handleAuthSuccess} />;
+    return (
+      <>
+        {sessionNotice && (
+          <div
+            role="alert"
+            className="fixed top-3 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-50 bg-rail text-rail-ink text-xs font-semibold px-4 py-3 rounded-2xl shadow-lg border border-white/10 text-center"
+          >
+            {sessionNotice}
+          </div>
+        )}
+        <AuthView onAuthSuccess={handleAuthSuccess} />
+      </>
+    );
   }
 
   return (
@@ -314,8 +369,9 @@ export function App() {
       {/* Contenu principal */}
       <div className="flex-1 flex flex-col ml-0 lg:ml-[252px] w-full min-w-0 relative z-10">
         <TopBar
-          currentTheme={currentTheme}
-          onThemeChange={setCurrentTheme}
+          uiTheme={uiTheme}
+          readingFilter={readingFilter}
+          onReadingFilterChange={setReadingFilter}
           breadcrumb={getBreadcrumb()}
           user={user}
           onLogout={handleLogout}
@@ -366,8 +422,10 @@ export function App() {
           {currentView === 'settings' && (
             <SettingsView
               user={user}
-              currentTheme={currentTheme}
-              onThemeChange={setCurrentTheme}
+              uiTheme={uiTheme}
+              onUiThemeChange={setUiTheme}
+              readingFilter={readingFilter}
+              onReadingFilterChange={setReadingFilter}
               onUserUpdated={setUser}
               onResetProgress={handleResetProgress}
               onLogout={handleLogout}

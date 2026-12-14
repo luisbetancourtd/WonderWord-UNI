@@ -1,11 +1,12 @@
 import React from 'react';
-import { Sun, Book, Tablet, Flower2, Moon, LogOut, User as UserIcon, Menu } from 'lucide-react';
-import type { ThemeType, User, ViewType } from '../../types';
+import { Sun, Book, Moon, LogOut, User as UserIcon, Menu } from 'lucide-react';
+import type { UiThemeType, ReadingFilterType, User, ViewType } from '../../types';
 import { BookOpenTextIcon } from '../common/BrandLogo';
 
 interface TopBarProps {
-  currentTheme: ThemeType;
-  onThemeChange: (theme: ThemeType) => void;
+  uiTheme: UiThemeType;
+  readingFilter: ReadingFilterType;
+  onReadingFilterChange: (filter: ReadingFilterType) => void;
   breadcrumb?: string;
   user?: User | null;
   onLogout?: () => void;
@@ -13,9 +14,16 @@ interface TopBarProps {
   onToggleMobileMenu?: () => void;
 }
 
+const UI_THEME_LABELS: Record<UiThemeType, string> = {
+  editorial: 'Éditorial',
+  kindle: 'Kindle',
+  rose: 'Rosée',
+};
+
 export const TopBar: React.FC<TopBarProps> = ({
-  currentTheme,
-  onThemeChange,
+  uiTheme,
+  readingFilter,
+  onReadingFilterChange,
   breadcrumb = 'Tableau de bord',
   user,
   onLogout,
@@ -26,13 +34,14 @@ export const TopBar: React.FC<TopBarProps> = ({
     user?.displayName?.trim() || user?.email?.split('@')[0] || 'Lecteur';
   const userInitial = displayUserName.charAt(0).toUpperCase();
   const shortBreadcrumb = breadcrumb.split('/')[0]?.trim() || breadcrumb;
+  const activeThemeLabel = UI_THEME_LABELS[uiTheme];
 
   return (
     <header className="sticky top-0 z-30 bg-rail h-[52px] sm:h-14 px-3 sm:px-6 md:px-10 flex items-center justify-between gap-2 select-none border-b border-white/5">
       {/* Halo discret */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 pointer-events-none opacity-40"
+        className="rail-watercolor-halo absolute inset-0 pointer-events-none opacity-40"
         style={{
           background:
             'radial-gradient(90% 200% at 6% 50%, rgba(196,99,47,.2), transparent 58%), radial-gradient(70% 180% at 74% 50%, rgba(0,106,100,.2), transparent 62%)',
@@ -64,19 +73,20 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Contrôles de Droite */}
       <div className="relative flex items-center gap-1.5 sm:gap-3.5 flex-shrink-0">
-        {/* Sélecteur de Thème Ergonomique (5 ambiances persistées) */}
+        {/* Sélecteur rapide : 3 filtres de lecture appliqués sur le thème actif */}
         <div
-          className="flex items-center gap-0.5 p-1 bg-black/30 rounded-full border border-white/5"
+          className="flex items-center gap-1 p-1 bg-black/30 rounded-full border border-white/5"
           role="group"
-          aria-label="Choisir l'ambiance visuelle"
+          aria-label={`Filtres de lecture sur le thème ${activeThemeLabel}`}
         >
           <button
             type="button"
-            onClick={() => onThemeChange('papel')}
-            title="Papier clair"
-            aria-label="Thème Papier clair"
+            aria-pressed={readingFilter === 'day'}
+            onClick={() => onReadingFilterChange('day')}
+            title={`Mode jour · Sans filtre (thème ${activeThemeLabel})`}
+            aria-label={`Mode jour sans filtre (thème ${activeThemeLabel})`}
             className={`w-6 h-6 sm:w-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-              currentTheme === 'papel'
+              readingFilter === 'day'
                 ? 'bg-soleil text-[#463605] shadow'
                 : 'text-rail-ink-3 hover:text-white'
             }`}
@@ -85,11 +95,12 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onThemeChange('sepia')}
-            title="Sépia doux"
-            aria-label="Thème Sépia doux"
+            aria-pressed={readingFilter === 'sepia'}
+            onClick={() => onReadingFilterChange('sepia')}
+            title={`Filtre Sépia doux (sur thème ${activeThemeLabel})`}
+            aria-label={`Filtre Sépia doux (sur thème ${activeThemeLabel})`}
             className={`w-6 h-6 sm:w-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-              currentTheme === 'sepia'
+              readingFilter === 'sepia'
                 ? 'bg-[#eaa90d] text-[#463605] shadow'
                 : 'text-rail-ink-3 hover:text-white'
             }`}
@@ -98,37 +109,12 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onThemeChange('kindle')}
-            title="Kindle · Liseuse"
-            aria-label="Thème Kindle Liseuse"
+            aria-pressed={readingFilter === 'night'}
+            onClick={() => onReadingFilterChange('night')}
+            title={`Filtre Mode Nuit (sur thème ${activeThemeLabel})`}
+            aria-label={`Filtre Mode Nuit (sur thème ${activeThemeLabel})`}
             className={`w-6 h-6 sm:w-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-              currentTheme === 'kindle'
-                ? 'bg-[#eceee9] text-[#171918] shadow'
-                : 'text-rail-ink-3 hover:text-white'
-            }`}
-          >
-            <Tablet size={13} />
-          </button>
-          <button
-            type="button"
-            onClick={() => onThemeChange('rose')}
-            title="Rosée"
-            aria-label="Thème Rosée"
-            className={`w-6 h-6 sm:w-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-              currentTheme === 'rose'
-                ? 'bg-[#f2477e] text-white shadow'
-                : 'text-rail-ink-3 hover:text-white'
-            }`}
-          >
-            <Flower2 size={13} />
-          </button>
-          <button
-            type="button"
-            onClick={() => onThemeChange('noche')}
-            title="Mode Nuit"
-            aria-label="Thème Mode Nuit"
-            className={`w-6 h-6 sm:w-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-              currentTheme === 'noche'
+              readingFilter === 'night'
                 ? 'bg-soleil text-[#16141a] shadow'
                 : 'text-rail-ink-3 hover:text-white'
             }`}

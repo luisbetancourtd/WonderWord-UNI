@@ -11,11 +11,13 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import type { ThemeType, User } from '../../types';
+import type { UiThemeType, ReadingFilterType, User } from '../../types';
 import { apiFetch } from '../../lib/api';
 import { DEFAULT_GEMINI_VOICES } from '../../lib/tts';
 import {
-  THEME_OPTIONS,
+  UI_THEME_OPTIONS,
+  READING_FILTER_OPTIONS,
+  FILTER_SWATCHES_BY_THEME,
   IPA_THRESHOLD_OPTIONS,
   getSavedFontSize,
   saveFontSize,
@@ -43,8 +45,10 @@ const safeTargetLang = (lang?: string | null) =>
 
 interface SettingsViewProps {
   user: User;
-  currentTheme: ThemeType;
-  onThemeChange: (theme: ThemeType) => void;
+  uiTheme: UiThemeType;
+  onUiThemeChange: (theme: UiThemeType) => void;
+  readingFilter: ReadingFilterType;
+  onReadingFilterChange: (filter: ReadingFilterType) => void;
   onUserUpdated: (user: User) => void;
   onResetProgress: () => Promise<void>;
   onLogout: () => void;
@@ -54,8 +58,10 @@ interface SettingsViewProps {
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   user,
-  currentTheme,
-  onThemeChange,
+  uiTheme,
+  onUiThemeChange,
+  readingFilter,
+  onReadingFilterChange,
   onUserUpdated,
   onResetProgress,
   onLogout,
@@ -299,9 +305,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </form>
 
       {/* =====================================================================
-          BLOC 2 : APPARENCE & THÈME PAR DÉFAUT (5 THÈMES PERSISTÉS)
+          BLOC 2 : APPARENCE — THÈME D'INTERFACE + FILTRE DE LECTURE SUPERPOSABLE
          ===================================================================== */}
-      <section className="bg-paper border border-rule rounded-2xl p-5 sm:p-7 shadow-sm space-y-4">
+      <section className="bg-paper border border-rule rounded-2xl p-5 sm:p-7 shadow-sm space-y-5">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2.5">
             <span className="w-8 h-8 rounded-xl bg-prune-wash text-prune flex items-center justify-center flex-shrink-0">
@@ -309,76 +315,168 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </span>
             <div>
               <h2 className="font-serif text-xl font-normal text-ink m-0">
-                Apparence &amp; thème par défaut
+                Apparence : thème d’interface &amp; filtre de lecture
               </h2>
               <p className="text-xs text-ink-2 m-0">
-                Votre choix est mémorisé automatiquement et conservé au rechargement de la page.
+                Choisissez le style visuel de l’application (polices, formes, bordures), puis
+                superposez à tout moment le filtre Jour, Sépia doux ou Mode Nuit depuis la barre
+                supérieure.
               </p>
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3 pt-1">
-          {THEME_OPTIONS.map((theme) => {
-            const isActive = currentTheme === theme.id;
-            return (
-              <button
-                key={theme.id}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => {
-                  onThemeChange(theme.id);
-                  flashPrefToast(`Thème « ${theme.label} » enregistré par défaut`);
-                }}
-                className={`text-left rounded-2xl p-3.5 border-2 transition-all cursor-pointer flex flex-col gap-2.5 ${
-                  isActive
-                    ? 'border-prune bg-prune-wash shadow-sm'
-                    : 'border-rule bg-paper-warm hover:border-prune'
-                }`}
-              >
-                {/* Mini aperçu visuel du thème */}
-                <div
-                  className="h-12 rounded-xl overflow-hidden border border-black/10 flex"
-                  style={{ backgroundColor: theme.swatches.canvas }}
+        {/* Groupe 1 : 3 thèmes complets d'interface */}
+        <div className="space-y-2.5">
+          <p className="text-[10px] uppercase tracking-[0.18em] font-extrabold text-prune m-0 flex items-center gap-1.5">
+            <Sparkles size={12} />
+            <span>Thème complet d’interface · Polices, formes &amp; relief</span>
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {UI_THEME_OPTIONS.map((theme) => {
+              const isActive = uiTheme === theme.id;
+              return (
+                <button
+                  key={theme.id}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => {
+                    onUiThemeChange(theme.id);
+                    flashPrefToast(`Thème « ${theme.label} » enregistré par défaut`);
+                  }}
+                  className={`text-left rounded-2xl p-3.5 border-2 transition-all cursor-pointer flex flex-col gap-3 ${
+                    isActive
+                      ? 'border-prune bg-prune-wash shadow-sm'
+                      : 'border-rule bg-paper-warm hover:border-prune'
+                  }`}
                 >
-                  <div className="w-6 h-full" style={{ backgroundColor: theme.swatches.rail }} />
-                  <div className="flex-1 p-2 flex flex-col justify-between">
-                    <div
-                      className="h-2.5 w-3/4 rounded-full"
-                      style={{ backgroundColor: theme.swatches.ink, opacity: 0.78 }}
-                    />
-                    <div className="flex items-center gap-1.5">
+                  <div
+                    className="h-16 overflow-hidden flex"
+                    style={{
+                      backgroundColor: theme.swatches.canvas,
+                      borderRadius: theme.previewRadius,
+                      border: theme.previewBorder,
+                      boxShadow: theme.previewShadow,
+                    }}
+                  >
+                    <div className="w-7 h-full" style={{ backgroundColor: theme.swatches.rail }} />
+                    <div className="flex-1 px-2.5 py-2 flex flex-col justify-between min-w-0">
                       <span
-                        className="h-2.5 w-8 rounded-full"
-                        style={{ backgroundColor: theme.swatches.accent }}
-                      />
-                      <span
-                        className="h-2.5 flex-1 rounded-full"
-                        style={{ backgroundColor: theme.swatches.paper, border: '1px solid rgba(0,0,0,0.08)' }}
-                      />
+                        className="text-[13px] leading-tight truncate font-medium"
+                        style={{ color: theme.swatches.ink, fontFamily: theme.previewFont }}
+                      >
+                        WonderWord · Aa
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="h-3.5 px-2 text-[9px] font-bold flex items-center text-white"
+                          style={{
+                            backgroundColor: theme.swatches.accent,
+                            borderRadius: theme.id === 'kindle' ? '3px' : '999px',
+                            boxShadow:
+                              theme.id === 'rose' ? '0 2px 0 rgba(74, 25, 50, 0.3)' : 'none',
+                          }}
+                        >
+                          Lire
+                        </span>
+                        <span
+                          className="h-3 flex-1"
+                          style={{
+                            backgroundColor: theme.swatches.paper,
+                            borderRadius: theme.id === 'kindle' ? '2px' : '999px',
+                            border: theme.previewBorder,
+                          }}
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-extrabold text-ink flex items-center gap-1.5">
-                      <span>{theme.label}</span>
-                      {theme.id === 'rose' && <Sparkles size={11} className="text-prune" />}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-1 min-w-0">
+                      <div className="text-xs font-extrabold text-ink">{theme.label}</div>
+                      <p className="text-[11px] text-ink-2 leading-snug m-0">{theme.description}</p>
+                      <span className="inline-block text-[10px] font-bold text-prune bg-paper px-2 py-0.5 rounded-full border border-rule-soft">
+                        {theme.details}
+                      </span>
                     </div>
-                    <p className="hidden sm:block text-[11px] text-ink-2 leading-snug mt-0.5 m-0">
-                      {theme.description}
-                    </p>
+                    {isActive && (
+                      <span className="w-5 h-5 rounded-full bg-prune text-white flex items-center justify-center flex-shrink-0">
+                        <Check size={12} />
+                      </span>
+                    )}
                   </div>
-                  {isActive && (
-                    <span className="w-5 h-5 rounded-full bg-prune text-white flex items-center justify-center flex-shrink-0">
-                      <Check size={12} />
-                    </span>
-                  )}
-                </div>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Groupe 2 : Filtre de lecture appliqué sur le thème actif */}
+        <div className="space-y-2.5 pt-3 border-t border-rule-soft">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-[10px] uppercase tracking-[0.18em] font-extrabold text-ink-3 m-0">
+              Filtre de lecture par défaut · Appliqué sur le thème actif
+            </p>
+            <span className="text-[10px] text-ink-3">
+              Aussi accessible en un clic dans la barre supérieure
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+            {READING_FILTER_OPTIONS.map((filter) => {
+              const isActive = readingFilter === filter.id;
+              const swatch = FILTER_SWATCHES_BY_THEME[uiTheme][filter.id];
+              return (
+                <button
+                  key={filter.id}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => {
+                    onReadingFilterChange(filter.id);
+                    flashPrefToast(`Filtre « ${filter.label} » enregistré par défaut`);
+                  }}
+                  className={`text-left rounded-2xl p-3.5 border-2 transition-all cursor-pointer flex flex-col gap-2.5 ${
+                    isActive
+                      ? 'border-prune bg-prune-wash shadow-sm'
+                      : 'border-rule bg-paper-warm hover:border-prune'
+                  }`}
+                >
+                  <div
+                    className="h-10 rounded-xl overflow-hidden border border-black/10 flex"
+                    style={{ backgroundColor: swatch.canvas }}
+                  >
+                    <div className="w-5 h-full" style={{ backgroundColor: swatch.rail }} />
+                    <div className="flex-1 p-2 flex items-center gap-1.5">
+                      <span
+                        className="h-2 w-7 rounded-full"
+                        style={{ backgroundColor: swatch.accent }}
+                      />
+                      <span
+                        className="h-2 flex-1 rounded-full"
+                        style={{
+                          backgroundColor: swatch.paper,
+                          border: '1px solid rgba(0,0,0,0.08)',
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-extrabold text-ink">{filter.label}</div>
+                      <p className="hidden sm:block text-[11px] text-ink-2 leading-snug mt-0.5 m-0">
+                        {filter.description}
+                      </p>
+                    </div>
+                    {isActive && (
+                      <span className="w-5 h-5 rounded-full bg-prune text-white flex items-center justify-center flex-shrink-0">
+                        <Check size={12} />
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 

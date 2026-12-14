@@ -319,15 +319,15 @@ sequenceDiagram
     API-->>UI: Affiche les graphiques comparatifs et les conseils pratiques
 ```
 
-### 4.7 Navigation responsive, thèmes visuels et profil (`TopBar`, `RailSidebar` & `Profile`)
-Depuis n’importe quel écran, sur bureau comme sur mobile (dès 375 px), l’utilisateur accède au tiroir de navigation, aux 3 ambiances visuelles et aux réglages de son compte.
+### 4.7 Navigation responsive, thèmes visuels et profil (`TopBar`, `RailSidebar` & `SettingsView`)
+Depuis n’importe quel écran, sur bureau comme sur mobile (dès 375 px), l’utilisateur accède au tiroir de navigation, aux 5 ambiances visuelles persistées et aux réglages complets de lecture, voix HD et révisions.
 
 ```mermaid
 flowchart LR
-    Shell["Interface Responsive (Desktop et Mobile iPhone SE)"] --> Topbar["Barre superieure : menu mobile, logo BookOpenText et themes"]
-    Topbar --> Theme["3 ambiances : Papier clair, Sepia doux ou Mode Nuit"]
+    Shell["Interface Responsive (Desktop et Mobile iPhone SE)"] --> Topbar["Barre superieure : menu mobile, logo BookOpenText et 5 themes"]
+    Topbar --> Theme["5 ambiances persistees : Papier, Sepia, Kindle, Rosee, Nuit"]
     Shell --> Sidebar["Rail lateral / Tiroir mobile : 5 espaces et anneau d'activite"]
-    Sidebar --> EditProfile["Profil : nom affiche et langues FR / DE"]
-    Sidebar --> ResetOwn["Bouton Reinitialiser ma progression"]
+    Sidebar --> Settings["Profil et Parametres : nom, langues FR/DE, theme, voix HD, taille texte, FSRS"]
+    Settings --> ResetOwn["Bouton Reinitialiser ma progression"]
     ResetOwn --> DeleteScope["Suppression uniquement des livres, notes et cartes du compte connecte"]
 ```

@@ -1,6 +1,7 @@
 export type ViewType = 'dashboard' | 'library' | 'reader' | 'shadowing' | 'vocabulary' | 'settings';
 
-export type ThemeType = 'papel' | 'sepia' | 'kindle' | 'rose' | 'noche';
+export type UiThemeType = 'editorial' | 'kindle' | 'rose';
+export type ReadingFilterType = 'day' | 'sepia' | 'night';
 
 export interface User {
   id: string;

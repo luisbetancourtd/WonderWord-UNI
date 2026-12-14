@@ -4,6 +4,7 @@ import {
   findCuratedCatalogEntry,
   fetchAndSanitizeBookContent,
   stripGutenbergBoilerplateFromChapters,
+  stripLeadingFrontMatter,
 } from './services/catalog.js';
 
 /**
@@ -44,6 +45,37 @@ async function cleanGutenbergBoilerplate() {
     console.log(
       `🧹 Mentions Gutenberg retirées de « ${book.title} » (${chapters.length} → ${cleaned.length} chapitres).`
     );
+  }
+}
+
+/**
+ * Nettoyage idempotent du début des livres déjà importés : crédits de numérisation, notes de
+ * transcription, page de titre et sommaire qui précédaient le texte au chapitre 1.
+ * Seul le premier chapitre change ; la numérotation et la progression des lecteurs restent intactes.
+ */
+async function cleanLeadingFrontMatter() {
+  const firstChapters = await prisma.chapter.findMany({
+    // Jamais les textes personnels du Studio : leur auteur décide de ce qui ouvre le texte.
+    where: { number: 1, book: { NOT: { publisher: 'Atelier de Lecture & Studio Phonétique' } } },
+    select: { id: true, bookId: true, number: true, title: true, contentHtml: true, wordCount: true },
+  });
+  for (const ch of firstChapters) {
+    const { chapters, changed } = stripLeadingFrontMatter([ch]);
+    if (!changed) continue;
+    const cleaned = chapters[0];
+    const delta = ch.wordCount - cleaned.wordCount;
+    const book = await prisma.$transaction(async (tx) => {
+      await tx.chapter.update({
+        where: { id: ch.id },
+        data: { contentHtml: cleaned.contentHtml, wordCount: cleaned.wordCount },
+      });
+      return tx.book.update({
+        where: { id: ch.bookId },
+        data: { totalWords: { decrement: Math.max(0, delta) } },
+        select: { title: true },
+      });
+    });
+    console.log(`🧹 Page de titre / sommaire retirés au début de « ${book.title} » (−${delta} mots).`);
   }
 }
 
@@ -513,6 +545,11 @@ async function main() {
     await cleanGutenbergBoilerplate();
   } catch (err) {
     console.warn('⚠️ Nettoyage des mentions Gutenberg différé :', err);
+  }
+  try {
+    await cleanLeadingFrontMatter();
+  } catch (err) {
+    console.warn('⚠️ Nettoyage des pages de titre différé :', err);
   }
 
   const insertedCorpus = await seedCorpusLexicon(prisma);

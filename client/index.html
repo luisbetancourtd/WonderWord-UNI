@@ -6,21 +6,38 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>WonderWord-UNI — Immersion Littéraire &amp; Phonétique Vivante</title>
     
-    <!-- Polices Littéraires & Linguistiques -->
+    <!-- Polices Littéraires, Linguistiques & Thèmes UI (Kindle Newsreader, Rosée Fredoka/Nunito) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=Hanken+Grotesk:wght@400;500;600;700;800;900&family=Charis+SIL:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=Hanken+Grotesk:wght@400;500;600;700;800;900&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Fredoka:wght@400;500;600;700&family=Nunito:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Charis+SIL:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
     
     <!-- Google Identity Services (OAuth 2.0) -->
     <script src="https://accounts.google.com/gsi/client" async defer></script>
 
-    <!-- Appliquer le thème sauvegardé avant le premier rendu (évite le flash clair au rechargement) -->
+    <!-- Appliquer le thème d'interface et le filtre de lecture avant le premier rendu (zéro flash) -->
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('wonderword_theme');
-          if (t && t !== 'papel' && ['sepia', 'kindle', 'rose', 'noche'].indexOf(t) !== -1) {
-            document.documentElement.setAttribute('data-theme', t);
+          var uiTheme = localStorage.getItem('wonderword_ui_theme');
+          var filter = localStorage.getItem('wonderword_reading_filter');
+          if (!uiTheme && !filter) {
+            var legacy = localStorage.getItem('wonderword_theme');
+            if (legacy === 'kindle' || legacy === 'rose') {
+              uiTheme = legacy;
+              filter = 'day';
+            } else if (legacy === 'sepia') {
+              uiTheme = 'editorial';
+              filter = 'sepia';
+            } else if (legacy === 'noche') {
+              uiTheme = 'editorial';
+              filter = 'night';
+            }
+          }
+          if (uiTheme === 'kindle' || uiTheme === 'rose') {
+            document.documentElement.setAttribute('data-theme', uiTheme);
+          }
+          if (filter === 'sepia' || filter === 'night') {
+            document.documentElement.setAttribute('data-filter', filter);
           }
         } catch (e) {}
       })();

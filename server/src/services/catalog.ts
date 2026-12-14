@@ -179,6 +179,76 @@ export function stripGutenbergBoilerplateFromChapters(chapters: ChapterContent[]
   return { chapters: rebuilt.length > 0 ? rebuilt : chapters, changed: rebuilt.length > 0 };
 }
 
+// Mentions éditoriales des numérisations (crédits, notes de transcription, séparateurs, sommaires).
+const FRONT_MATTER_NOTE =
+  /Produced by|Distributed Proofread|ebooksgratuits|Project Gutenberg|Transkription|Transcription|transcriber|Fraktur|gesperrt|We thank|Biblioth[eè]que Nationale|gallica|Internet Archive|^\[Illustration[^\]]*\]$|^-{5,}|^(TABLE DES MATI[EÈ]RES|Table des mati[eè]res|Inhalt|Inhaltsverzeichnis|Contents)$/i;
+const TOC_HEADING = /\b(CHAPITRE|Chapitre|CHAPTER|KAPITEL|Kapitel)\s+[IVXLC\d]+\b/g;
+
+function isStrongFrontMatter(plain: string): boolean {
+  const letters = plain.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, '');
+  if (letters.length < 12) return true; // « DE », « par », « (1873) », « TOME I. »
+  if (FRONT_MATTER_NOTE.test(plain)) return true;
+  // Colophon court : « Satz und Druck von… », « Erstes Tausend 1911 », « Chez Lefèvre, libraire »
+  if (
+    plain.length < 80 &&
+    /Druck von|Verlag|Tausend|Papier von|Auflage|Imprimerie|Librair|Éditeurs?\b|Editeurs?\b/i.test(plain)
+  ) {
+    return true;
+  }
+  if ((plain.match(TOC_HEADING) || []).length >= 2) return true; // sommaire fusionné
+  if (/^[IVXLC]{1,6}\.?\s/.test(plain) && plain.length < 160) return true; // « I Un écueil fuyant »
+  const upper = letters.replace(/[^A-ZÀ-ÖØ-Þ]/g, '').length;
+  return upper / letters.length > 0.45; // page de titre, éditeur, imprimeur
+}
+
+/**
+ * Retire le bloc éditorial qui ouvre le premier chapitre des numérisations (crédits
+ * « Produced by… », notes de transcription, page de titre, sommaire) pour que la lecture
+ * commence au texte. Prudente : s'arrête au premier paragraphe de prose, ne touche
+ * qu'aux paragraphes du début, jamais à plus de 70 % du chapitre. Idempotente.
+ */
+export function stripLeadingFrontMatter(chapters: ChapterContent[]): {
+  chapters: ChapterContent[];
+  changed: boolean;
+} {
+  if (chapters.length === 0) return { chapters, changed: false };
+  const first = chapters[0];
+  const paras = first.contentHtml
+    .split(/(?<=<\/p>|<\/blockquote>|<\/h[1-6]>)/)
+    .filter((p) => p.trim().length > 0);
+  const plains = paras.map((p) => htmlToPlain(p).replace(/\s+/g, ' ').trim());
+  const strong = plains.map((p) => isStrongFrontMatter(p));
+  // Titre court sans ponctuation (« Die Bücher der Rose ») : retiré seulement s'il est
+  // encadré par d'autres mentions éditoriales, pour ne jamais couper un titre de poème.
+  const weak = plains.map((p) => p.length < 60 && !/[.!?,;:…»"]$/.test(p));
+
+  let cut = 0;
+  const limit = Math.min(paras.length - 1, 150);
+  while (cut < limit) {
+    if (strong[cut]) {
+      cut++;
+      continue;
+    }
+    if (weak[cut] && strong.slice(cut + 1, cut + 4).some(Boolean)) {
+      cut++;
+      continue;
+    }
+    break;
+  }
+  if (cut === 0) return { chapters, changed: false };
+
+  const removedChars = plains.slice(0, cut).join(' ').length;
+  const totalChars = plains.join(' ').length;
+  if (totalChars === 0 || removedChars / totalChars > 0.7) return { chapters, changed: false };
+
+  const html = paras.slice(cut).join('');
+  const wordCount = htmlToPlain(html).split(/\s+/).filter(Boolean).length;
+  return {
+    chapters: [{ ...first, contentHtml: html, wordCount }, ...chapters.slice(1)],
+    changed: true,
+  };
+}
+
 // Cache mémoire pour accélérer les requêtes récurrentes (TTL 10 min)
 export interface PaginatedCatalogResult {
   items: CatalogBookItem[];
@@ -837,8 +907,9 @@ export async function fetchAndSanitizeBookContent(item: {
   });
 
   return {
-    chapters: stripGutenbergBoilerplateFromChapters(splitTextIntoChapters(rawText, item.language))
-      .chapters,
+    chapters: stripLeadingFrontMatter(
+      stripGutenbergBoilerplateFromChapters(splitTextIntoChapters(rawText, item.language)).chapters
+    ).chapters,
     computedCefrLevel,
   };
 }

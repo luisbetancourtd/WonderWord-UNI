@@ -63,7 +63,7 @@ export const RailSidebar: React.FC<RailSidebarProps> = ({
         {/* Halo d'aquarelle arrière */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 pointer-events-none opacity-80"
+          className="rail-watercolor-halo absolute inset-0 pointer-events-none opacity-80"
           style={{
             background:
               'radial-gradient(120% 55% at 12% 0%, rgba(196,99,47,.20), transparent 62%), radial-gradient(100% 48% at 92% 42%, rgba(0,106,100,.20), transparent 66%), radial-gradient(120% 46% at 0% 100%, rgba(123,155,209,.16), transparent 60%)',

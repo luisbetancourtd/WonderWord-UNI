@@ -3,6 +3,10 @@
 @tailwind utilities;
 
 :root {
+  /* ── Typographie dynamique par thème ── */
+  --font-serif: 'Libre Caslon Text', Georgia, serif;
+  --font-sans: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+
   /* ── Les Cinq Pigments Littéraires ── */
   --prune: #53335a;
   --prune-2: #6f4877;
@@ -51,7 +55,240 @@
   --vignette-opacity: 0.85;
 }
 
-[data-theme="sepia"] {
+/* ==========================================================================
+   THÈMES COMPLETS D'INTERFACE (data-theme : editorial [défaut] | kindle | rose)
+   Chaque thème transforme polices, rayons, bordures, ombres et halos.
+   ========================================================================== */
+
+/* ── Thème UI Complet : Kindle / Liseuse (Newsreader, coins nets 6px, zéro ombre, sans aquarelles) ── */
+[data-theme="kindle"] {
+  --font-serif: 'Newsreader', Georgia, serif;
+  --font-sans: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --prune: #242927;
+  --prune-2: #3b423f;
+  --prune-wash: rgba(36, 41, 39, 0.09);
+  --prune-glow: rgba(36, 41, 39, 0.18);
+
+  --sauge: #264d42;
+  --sauge-2: #366658;
+  --sauge-wash: rgba(38, 77, 66, 0.09);
+  --sauge-glow: rgba(38, 77, 66, 0.18);
+
+  --soleil: #b8922e;
+  --soleil-ink: #251f0d;
+  --soleil-wash: rgba(184, 146, 46, 0.16);
+
+  --terre: #70432c;
+  --terre-2: #87543a;
+  --terre-ink: #573320;
+  --terre-wash: rgba(112, 67, 44, 0.11);
+  --terre-glow: rgba(112, 67, 44, 0.18);
+
+  --bleuet: #435769;
+  --bleuet-2: #556d82;
+  --bleuet-ink: #2c3c4a;
+  --bleuet-wash: rgba(67, 87, 105, 0.12);
+
+  --canvas: #eceee9;
+  --paper: #f6f7f4;
+  --paper-warm: #eff1ec;
+  --paper-2: #e2e5de;
+  --ink: #171918;
+  --ink-2: #3d4240;
+  --ink-3: #5b615e;
+  --rule: rgba(23, 25, 24, 0.24);
+  --rule-soft: rgba(23, 25, 24, 0.12);
+
+  --rail: #1c1f1d;
+  --rail-2: #282c29;
+  --rail-ink: #f1f3ef;
+  --rail-ink-2: #a9afa9;
+  --rail-ink-3: #8c928c;
+  --rail-rule: rgba(255, 255, 255, 0.14);
+
+  --grain: 0.03;
+  --tooth: 0.2;
+  --vignette-opacity: 0;
+}
+
+/* Géométrie e-ink authentique : plat, net, zéro ombre, coins carrés 4-6px, sans halo */
+[data-theme="kindle"] .rail-watercolor-halo {
+  display: none !important;
+}
+[data-theme="kindle"] .shadow,
+[data-theme="kindle"] .shadow-sm,
+[data-theme="kindle"] .shadow-md,
+[data-theme="kindle"] .shadow-lg,
+[data-theme="kindle"] .shadow-xl,
+[data-theme="kindle"] .shadow-2xl {
+  box-shadow: none !important;
+}
+[data-theme="kindle"] main .rounded-2xl,
+[data-theme="kindle"] main .rounded-3xl,
+[data-theme="kindle"] main .rounded-\[22px\],
+[data-theme="kindle"] main .rounded-\[24px\],
+[data-theme="kindle"] main .rounded-\[28px\] {
+  border-radius: 6px !important;
+}
+[data-theme="kindle"] main .rounded-xl {
+  border-radius: 4px !important;
+}
+[data-theme="kindle"] main button.rounded-full,
+[data-theme="kindle"] main a.rounded-full,
+[data-theme="kindle"] main input.rounded-full,
+[data-theme="kindle"] main select.rounded-full {
+  border-radius: 4px !important;
+}
+[data-theme="kindle"] aside nav button {
+  border-radius: 0 !important;
+}
+[data-theme="kindle"] main blockquote {
+  border-left-width: 2px;
+  border-left-color: var(--ink);
+  border-radius: 0 4px 4px 0 !important;
+}
+/* Kindle jour/sépia : le pigment bleuet devient ardoise foncée, l'encre marine fixe des
+   couvertures n'y était plus lisible (2,1:1). */
+[data-theme="kindle"]:not([data-filter="night"]) .bg-bleuet .text-\[\#14223f\]:not([class*="bg-white"]),
+[data-theme="kindle"]:not([data-filter="night"]) .bg-bleuet.text-\[\#14223f\] {
+  color: #ffffff;
+}
+[data-theme="kindle"] .drop-cap {
+  font-family: 'Newsreader', Georgia, serif;
+  color: var(--ink);
+}
+
+/* ── Thème UI Complet : Rosée / Clarita (Fredoka + Nunito, bordures 2px, boutons tactiles 3D) ── */
+[data-theme="rose"] {
+  --font-serif: 'Fredoka', 'Nunito', system-ui, sans-serif;
+  --font-sans: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --prune: #d9336a;
+  --prune-2: #f2477e;
+  --prune-wash: rgba(242, 71, 126, 0.12);
+  --prune-glow: rgba(242, 71, 126, 0.30);
+
+  --sauge: #1b7a55; /* menthe profonde : texte vert lisible (≥ 4,5:1) sur blanc et sur lavis */
+  --sauge-2: #1c8259;
+  --sauge-wash: rgba(63, 196, 140, 0.14);
+  --sauge-glow: rgba(63, 196, 140, 0.28);
+
+  --soleil: #ffc23d;
+  --soleil-ink: #6b4700;
+  --soleil-wash: rgba(255, 194, 61, 0.24);
+
+  --terre: #e56a46;
+  --terre-2: #f4815e;
+  --terre-ink: #b04525;
+  --terre-wash: rgba(255, 138, 91, 0.16);
+  --terre-glow: rgba(255, 138, 91, 0.30);
+
+  --bleuet: #2fb0f0;
+  --bleuet-2: #1a8cc7;
+  --bleuet-ink: #166e9e;
+  --bleuet-wash: rgba(47, 176, 240, 0.16);
+
+  --canvas: #fff7fa;
+  --paper: #ffffff;
+  --paper-warm: #fff0f5;
+  --paper-2: #fce2ec;
+  --ink: #3b2a33;
+  --ink-2: #6f5864;
+  --ink-3: #8c7481;
+  --rule: #f2c6d7;
+  --rule-soft: rgba(217, 51, 106, 0.12);
+
+  --rail: #4a1932;
+  --rail-2: #5d2140;
+  --rail-ink: #fff4f8;
+  --rail-ink-2: #e3bfd0;
+  --rail-ink-3: #cb9eb4;
+  --rail-rule: rgba(255, 255, 255, 0.15);
+
+  --rose-card-border: #f3c8d8;
+  --rose-card-shadow: 0 4px 0 rgba(217, 51, 106, 0.12), 0 10px 22px -14px rgba(217, 51, 106, 0.18);
+  --rose-btn-shadow: 0 3px 0 rgba(74, 25, 50, 0.28);
+  --rose-btn-shadow-active: 0 1px 0 rgba(74, 25, 50, 0.28);
+  --rose-input-border: #f2ccd9;
+  --rose-quote-bg: #fff0f5;
+
+  --grain: 0.03;
+  --tooth: 0.25;
+  --vignette-opacity: 0.50;
+}
+
+/* Identité tactile Rosée / Clarita : bordures 2px, relief 3D doux, aquarelles frambuesa/cielo */
+[data-theme="rose"] .rail-watercolor-halo {
+  background: radial-gradient(120% 55% at 12% 0%, rgba(242, 71, 126, 0.35), transparent 62%),
+    radial-gradient(100% 48% at 92% 42%, rgba(47, 176, 240, 0.24), transparent 66%),
+    radial-gradient(120% 46% at 0% 100%, rgba(255, 194, 61, 0.22), transparent 60%) !important;
+}
+[data-theme="rose"] main h1,
+[data-theme="rose"] main h2,
+[data-theme="rose"] main h3 {
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+[data-theme="rose"] main .bg-paper.border {
+  border-width: 2px;
+  border-color: var(--rose-card-border);
+  box-shadow: var(--rose-card-shadow);
+}
+[data-theme="rose"] main .rounded-2xl {
+  border-radius: 22px;
+}
+[data-theme="rose"] main button.bg-prune,
+[data-theme="rose"] main button.bg-sauge,
+[data-theme="rose"] main button.bg-terre {
+  box-shadow: var(--rose-btn-shadow);
+}
+[data-theme="rose"] main button.bg-prune:active,
+[data-theme="rose"] main button.bg-sauge:active,
+[data-theme="rose"] main button.bg-terre:active {
+  transform: translateY(2px);
+  box-shadow: var(--rose-btn-shadow-active);
+}
+[data-theme="rose"] main input[type="text"],
+[data-theme="rose"] main input[type="email"],
+[data-theme="rose"] main select,
+[data-theme="rose"] main textarea {
+  border-width: 2px;
+  border-color: var(--rose-input-border);
+}
+[data-theme="rose"] main blockquote {
+  border-left-color: var(--prune);
+  background: var(--rose-quote-bg);
+}
+[data-theme="rose"] .drop-cap {
+  font-family: 'Fredoka', sans-serif;
+  color: var(--prune);
+}
+[data-theme="rose"] .corner-top-left {
+  background: radial-gradient(circle at 20% 20%, #2fb0f0 0%, #8cd6fa 45%, #ddf3fe 72%, transparent 88%);
+  opacity: 0.55;
+}
+[data-theme="rose"] .corner-top-right {
+  background: radial-gradient(circle at 80% 20%, #f2477e 0%, #ff85ad 42%, #ffe3ec 72%, transparent 88%);
+  opacity: 0.65;
+}
+[data-theme="rose"] .corner-bottom-left {
+  background: radial-gradient(circle at 20% 80%, #3fc48c 0%, #8be0bb 45%, #ddf7ea 72%, transparent 88%);
+  opacity: 0.5;
+}
+[data-theme="rose"] .corner-bottom-right {
+  background: radial-gradient(circle at 80% 80%, #ffc23d 0%, #ffda80 45%, #fff3d6 74%, transparent 88%);
+  opacity: 0.6;
+}
+
+/* ==========================================================================
+   FILTRES DE LECTURE SUPERPOSABLES (data-filter : day [défaut] | sepia | night)
+   S'appliquent sur n'importe quel thème d'interface actif en conservant ses
+   polices, ses coins, ses bordures et son relief.
+   ========================================================================== */
+
+/* ── Filtre Sépia doux (par défaut sur Éditorial) ── */
+[data-filter="sepia"] {
   --prune: #5b3b63;
   --prune-2: #755080;
   --prune-wash: rgba(91, 59, 99, 0.12);
@@ -95,7 +332,8 @@
   --vignette-opacity: 0.7;
 }
 
-[data-theme="noche"] {
+/* ── Filtre Mode Nuit (par défaut sur Éditorial) ── */
+[data-filter="night"] {
   --prune: #d7b3de;
   --prune-2: #c49ecc;
   --prune-wash: rgba(215, 179, 222, 0.13);
@@ -139,116 +377,229 @@
   --vignette-opacity: 0.35;
 }
 
-/* Mode Nuit : --soleil-ink est clair (lisible sur les fonds « wash »), mais illisible sur le jaune
-   plein. Sur fond soleil plein, on force une encre foncée (pastilles, boutons, couvertures). */
-[data-theme="noche"] .bg-soleil.text-soleil-ink,
-[data-theme="noche"] .bg-soleil .text-soleil-ink,
-[data-theme="noche"] .hover\:bg-soleil:hover {
+/* Mode Nuit : sur fond soleil plein, on force une encre foncée (pastilles, boutons, couvertures). */
+[data-filter="night"] .bg-soleil.text-soleil-ink,
+[data-filter="night"] .bg-soleil .text-soleil-ink,
+[data-filter="night"] .hover\:bg-soleil:hover {
   color: #3a2c03;
 }
 
-/* ── Thème Kindle / Liseuse (E-Ink mate, contraste élevé, sans aquarelles) ── */
-[data-theme="kindle"] {
-  --prune: #2f3533;
-  --prune-2: #464e4b;
-  --prune-wash: rgba(47, 53, 51, 0.10);
-  --prune-glow: rgba(47, 53, 51, 0.25);
+/* Mode Nuit (tous thèmes) : les pigments deviennent clairs, le texte blanc posé dessus
+   tombait à 1,8:1. On passe à l'encre du fond (≥ 5:1 sur les 3 thèmes). */
+[data-filter="night"] :is(.bg-prune, .bg-prune-2, .bg-sauge, .bg-sauge-2, .bg-terre, .bg-terre-2).text-white,
+[data-filter="night"] :is(.bg-prune, .bg-prune-2, .bg-sauge, .bg-sauge-2, .bg-terre, .bg-terre-2) .text-white,
+[data-filter="night"] :is(.hover\:bg-prune, .hover\:bg-prune-2, .hover\:bg-sauge, .hover\:bg-sauge-2, .hover\:bg-terre):hover.hover\:text-white {
+  color: var(--canvas);
+}
 
-  --sauge: #2f5d50;
-  --sauge-2: #3f7566;
-  --sauge-wash: rgba(47, 93, 80, 0.10);
-  --sauge-glow: rgba(47, 93, 80, 0.25);
+/* ── Combinaison : Kindle + Sépia doux (Warm Light e-ink) ── */
+[data-theme="kindle"][data-filter="sepia"] {
+  --prune: #2e2922;
+  --prune-2: #474036;
+  --prune-wash: rgba(46, 41, 34, 0.09);
 
-  --soleil: #c8a238;
-  --soleil-ink: #2b2410;
-  --soleil-wash: rgba(200, 162, 56, 0.18);
+  --sauge: #2c4c40;
+  --sauge-2: #3c6555;
+  --sauge-wash: rgba(44, 76, 64, 0.09);
 
-  --terre: #7d4c33;
-  --terre-2: #935d42;
-  --terre-ink: #633b27;
-  --terre-wash: rgba(125, 76, 51, 0.12);
-  --terre-glow: rgba(125, 76, 51, 0.25);
+  --soleil: #b88b22;
+  --soleil-ink: #2b2109;
+  --soleil-wash: rgba(184, 139, 34, 0.17);
 
-  --bleuet: #4f6478;
-  --bleuet-2: #627a91;
-  --bleuet-ink: #354759;
-  --bleuet-wash: rgba(79, 100, 120, 0.13);
+  --terre: #7a4527;
+  --terre-2: #945634;
+  --terre-ink: #5d341c;
+  --terre-wash: rgba(122, 69, 39, 0.12);
 
-  --canvas: #eceee9;
-  --paper: #f6f7f4;
-  --paper-warm: #eff1ec;
-  --paper-2: #e2e5de;
-  --ink: #171918;
-  --ink-2: #3d4240;
-  --ink-3: #5d6360;
-  --rule: rgba(23, 25, 24, 0.16);
-  --rule-soft: rgba(23, 25, 24, 0.08);
+  --bleuet: #495a69;
+  --bleuet-2: #5b7082;
+  --bleuet-ink: #313e4a;
+  --bleuet-wash: rgba(73, 90, 105, 0.12);
 
-  --rail: #1f2220;
-  --rail-2: #2b2f2c;
-  --rail-ink: #f1f3ef;
-  --rail-ink-2: #a9afa9;
-  --rail-ink-3: #8c928c;
-  --rail-rule: rgba(255, 255, 255, 0.11);
+  --canvas: #efe7d5;
+  --paper: #f7f1e3;
+  --paper-warm: #f1e9d7;
+  --paper-2: #e5dac3;
+  --ink: #231e16;
+  --ink-2: #4b4234;
+  --ink-3: #685d4c;
+  --rule: rgba(35, 30, 22, 0.24);
+  --rule-soft: rgba(35, 30, 22, 0.12);
 
-  --grain: 0.035;
+  --rail: #231e17;
+  --rail-2: #312a20;
+  --rail-ink: #f3ece0;
+  --rail-ink-2: #b3a895;
+  --rail-ink-3: #968b78;
+  --rail-rule: rgba(255, 255, 255, 0.14);
+
+  --grain: 0.04;
   --tooth: 0.25;
   --vignette-opacity: 0;
 }
 
-/* ── Thème Rosée (inspiré de Clarita : frambuesa, menthe, ciel, or, bordeaux doux) ── */
-[data-theme="rose"] {
-  --prune: #c92e62;
-  --prune-2: #e4477b;
-  --prune-wash: rgba(201, 46, 98, 0.11);
-  --prune-glow: rgba(201, 46, 98, 0.30);
+/* ── Combinaison : Kindle + Mode Nuit (e-ink inversé mat) ── */
+[data-theme="kindle"][data-filter="night"] {
+  --prune: #cbd4cf;
+  --prune-2: #dde5e0;
+  --prune-wash: rgba(203, 212, 207, 0.12);
 
-  --sauge: #1e8e63;
-  --sauge-2: #2fa97a;
-  --sauge-wash: rgba(30, 142, 99, 0.11);
-  --sauge-glow: rgba(30, 142, 99, 0.28);
+  --sauge: #8dbda9;
+  --sauge-2: #a5d1bf;
+  --sauge-wash: rgba(141, 189, 169, 0.13);
 
-  --soleil: #f4b626;
-  --soleil-ink: #5a3c00;
-  --soleil-wash: rgba(244, 182, 38, 0.22);
+  --soleil: #d6b25e;
+  --soleil-ink: #f2dfb0;
+  --soleil-wash: rgba(214, 178, 94, 0.16);
 
-  --terre: #de6342;
-  --terre-2: #ee7959;
-  --terre-ink: #a84226;
-  --terre-wash: rgba(222, 99, 66, 0.14);
-  --terre-glow: rgba(222, 99, 66, 0.30);
+  --terre: #c98d6b;
+  --terre-2: #dba384;
+  --terre-ink: #dfb095;
+  --terre-wash: rgba(201, 141, 107, 0.14);
 
-  --bleuet: #2fb0f0;
-  --bleuet-2: #1a8cc7;
-  --bleuet-ink: #176d9c;
-  --bleuet-wash: rgba(47, 176, 240, 0.16);
+  --bleuet: #96b0c7;
+  --bleuet-2: #adc4d8;
+  --bleuet-ink: #b3c9dc;
+  --bleuet-wash: rgba(150, 176, 199, 0.14);
 
-  --canvas: #fff8fa;
-  --paper: #ffffff;
-  --paper-warm: #fff1f5;
-  --paper-2: #fae4ec;
-  --ink: #3b2a33;
-  --ink-2: #6d5863;
-  --ink-3: #8a7480;
-  --rule: rgba(125, 42, 78, 0.15);
-  --rule-soft: rgba(125, 42, 78, 0.08);
+  --canvas: #131514;
+  --paper: #1b1e1c;
+  --paper-warm: #202422;
+  --paper-2: #282d2a;
+  --ink: #e8eae5;
+  --ink-2: #b2b7b1;
+  --ink-3: #8c928b;
+  --rule: rgba(232, 234, 229, 0.24);
+  --rule-soft: rgba(232, 234, 229, 0.11);
 
-  --rail: #4a1932;
-  --rail-2: #5d2140;
-  --rail-ink: #fff4f8;
-  --rail-ink-2: #dcb8c9;
-  --rail-ink-3: #c497ad;
+  --rail: #0d0f0e;
+  --rail-2: #171a18;
+  --rail-ink: #eceee9;
+  --rail-ink-2: #9ca39d;
+  --rail-ink-3: #838a84;
+  --rail-rule: rgba(255, 255, 255, 0.13);
+
+  --grain: 0.025;
+  --tooth: 0.18;
+  --vignette-opacity: 0;
+}
+
+/* Kindle Nuit : encre sombre sur boutons clairs bg-prune / bg-sauge pour un contraste net */
+[data-theme="kindle"][data-filter="night"] .bg-prune.text-white,
+[data-theme="kindle"][data-filter="night"] .bg-sauge.text-white {
+  color: #131514;
+}
+
+/* ── Combinaison : Rosée + Sépia doux (Pêche-parchemin tactile Clarita) ── */
+[data-theme="rose"][data-filter="sepia"] {
+  --prune: #be3b65;
+  --prune-2: #d64d78;
+  --prune-wash: rgba(190, 59, 101, 0.12);
+
+  --sauge: #1b7353;
+  --sauge-2: #1d7c59;
+  --sauge-wash: rgba(34, 136, 98, 0.13);
+
+  --soleil: #e8ad26;
+  --soleil-ink: #573a00;
+  --soleil-wash: rgba(232, 173, 38, 0.23);
+
+  --terre: #cd603c;
+  --terre-2: #df7551;
+  --terre-ink: #993e20;
+  --terre-wash: rgba(205, 96, 60, 0.15);
+
+  --bleuet: #2b97cf;
+  --bleuet-2: #227eae;
+  --bleuet-ink: #1a638a;
+  --bleuet-wash: rgba(43, 151, 207, 0.15);
+
+  --canvas: #faf0e6;
+  --paper: #fff8f0;
+  --paper-warm: #f7eadc;
+  --paper-2: #efe0cf;
+  --ink: #382829;
+  --ink-2: #6b5254;
+  --ink-3: #856c6e;
+  --rule: #e5c4b4;
+  --rule-soft: rgba(190, 59, 101, 0.12);
+
+  --rail: #45232b;
+  --rail-2: #572d37;
+  --rail-ink: #fdf1eb;
+  --rail-ink-2: #dbb9bd;
+  --rail-ink-3: #c19aa0;
   --rail-rule: rgba(255, 255, 255, 0.14);
 
-  --grain: 0.045;
+  --rose-card-border: #e7c5b6;
+  --rose-card-shadow: 0 4px 0 rgba(163, 74, 96, 0.13), 0 10px 20px -14px rgba(163, 74, 96, 0.18);
+  --rose-btn-shadow: 0 3px 0 rgba(69, 35, 43, 0.30);
+  --rose-btn-shadow-active: 0 1px 0 rgba(69, 35, 43, 0.30);
+  --rose-input-border: #e5c4b4;
+  --rose-quote-bg: #f6e7da;
+
+  --grain: 0.05;
   --tooth: 0.35;
   --vignette-opacity: 0.42;
+}
+
+/* ── Combinaison : Rosée + Mode Nuit (Velours framboise tactile Clarita) ── */
+[data-theme="rose"][data-filter="night"] {
+  --prune: #e65587;
+  --prune-2: #f46e9b;
+  --prune-wash: rgba(230, 85, 135, 0.17);
+
+  --sauge: #37b384;
+  --sauge-2: #4cc999;
+  --sauge-wash: rgba(55, 179, 132, 0.16);
+
+  --soleil: #ffd15c;
+  --soleil-ink: #ffebb5;
+  --soleil-wash: rgba(255, 209, 92, 0.18);
+
+  --terre: #ef7f5b;
+  --terre-2: #f79677;
+  --terre-ink: #f7a78d;
+  --terre-wash: rgba(239, 127, 91, 0.16);
+
+  --bleuet: #5cc3f4;
+  --bleuet-2: #7fd2f8;
+  --bleuet-ink: #9bdcf9;
+  --bleuet-wash: rgba(92, 195, 244, 0.16);
+
+  --canvas: #181016;
+  --paper: #231720;
+  --paper-warm: #2c1d28;
+  --paper-2: #362432;
+  --ink: #f8ecf2;
+  --ink-2: #cfb5c4;
+  --ink-3: #a68b9b;
+  --rule: #4d2e42;
+  --rule-soft: rgba(244, 110, 155, 0.16);
+
+  --rail: #110a0f;
+  --rail-2: #1e121b;
+  --rail-ink: #f8ecf2;
+  --rail-ink-2: #bfa1b2;
+  --rail-ink-3: #9e8091;
+  --rail-rule: rgba(255, 255, 255, 0.12);
+
+  --rose-card-border: #4d2e42;
+  --rose-card-shadow: 0 4px 0 rgba(8, 3, 7, 0.72), 0 12px 24px -14px rgba(0, 0, 0, 0.65);
+  --rose-btn-shadow: 0 3px 0 rgba(8, 3, 7, 0.78);
+  --rose-btn-shadow-active: 0 1px 0 rgba(8, 3, 7, 0.78);
+  --rose-input-border: #56344a;
+  --rose-quote-bg: #2c1c27;
+
+  --grain: 0.035;
+  --tooth: 0.25;
+  --vignette-opacity: 0.24;
 }
 
 body {
   background: var(--canvas);
   color: var(--ink);
-  font-family: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-sans);
   min-height: 100vh;
   margin: 0;
   -webkit-font-smoothing: antialiased;

@@ -54,8 +54,8 @@ export default {
         }
       },
       fontFamily: {
-        serif: ['"Libre Caslon Text"', 'Georgia', 'serif'],
-        sans: ['"Hanken Grotesk"', 'sans-serif'],
+        serif: ['var(--font-serif)', '"Libre Caslon Text"', 'Georgia', 'serif'],
+        sans: ['var(--font-sans)', '"Hanken Grotesk"', 'sans-serif'],
         ipa: ['"Charis SIL"', 'serif'],
       }
     },

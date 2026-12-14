@@ -1,9 +1,29 @@
-import type { ThemeType } from '../types';
+import type { UiThemeType, ReadingFilterType } from '../types';
 
-export const VALID_THEMES: readonly ThemeType[] = ['papel', 'sepia', 'kindle', 'rose', 'noche'];
+export const VALID_UI_THEMES: readonly UiThemeType[] = ['editorial', 'kindle', 'rose'];
+export const VALID_READING_FILTERS: readonly ReadingFilterType[] = ['day', 'sepia', 'night'];
 
-export interface ThemeMeta {
-  id: ThemeType;
+export interface UiThemeMeta {
+  id: UiThemeType;
+  label: string;
+  shortLabel: string;
+  description: string;
+  details: string;
+  previewFont: string;
+  previewRadius: string;
+  previewBorder: string;
+  previewShadow: string;
+  swatches: {
+    canvas: string;
+    paper: string;
+    rail: string;
+    accent: string;
+    ink: string;
+  };
+}
+
+export interface ReadingFilterMeta {
+  id: ReadingFilterType;
   label: string;
   shortLabel: string;
   description: string;
@@ -16,12 +36,17 @@ export interface ThemeMeta {
   };
 }
 
-export const THEME_OPTIONS: ThemeMeta[] = [
+export const UI_THEME_OPTIONS: UiThemeMeta[] = [
   {
-    id: 'papel',
-    label: 'Papier clair',
-    shortLabel: 'Papier',
-    description: 'Papier ivoire lumineux et cinq pigments aquarelle.',
+    id: 'editorial',
+    label: 'Éditorial · WonderWord',
+    shortLabel: 'Éditorial',
+    description: 'Style littéraire par défaut : Libre Caslon Text, papier pressé et cinq pigments aquarelle.',
+    details: 'Libre Caslon + Hanken · Aquarelle',
+    previewFont: '"Libre Caslon Text", Georgia, serif',
+    previewRadius: '12px',
+    previewBorder: '1px solid rgba(36, 29, 36, 0.16)',
+    previewShadow: 'none',
     swatches: {
       canvas: '#fdfaf3',
       paper: '#fffdf8',
@@ -31,49 +56,75 @@ export const THEME_OPTIONS: ThemeMeta[] = [
     },
   },
   {
-    id: 'sepia',
-    label: 'Sépia doux',
-    shortLabel: 'Sépia',
-    description: 'Teinte parchemin chaleureuse pour les lectures longues.',
-    swatches: {
-      canvas: '#f4ecdb',
-      paper: '#fbf5e8',
-      rail: '#272014',
-      accent: '#b25a2a',
-      ink: '#2a2211',
-    },
-  },
-  {
     id: 'kindle',
     label: 'Kindle · Liseuse',
     shortLabel: 'Kindle',
-    description: 'Encre électronique mate à fort contraste, sans fioritures.',
+    description: 'Interface minimaliste e-ink : police livre Newsreader, coins nets 4–6 px, zéro ombre et sans halos.',
+    details: 'Newsreader · Coins nets · Plat',
+    previewFont: '"Newsreader", Georgia, serif',
+    previewRadius: '4px',
+    previewBorder: '1px solid #171918',
+    previewShadow: 'none',
     swatches: {
       canvas: '#eceee9',
       paper: '#f6f7f4',
-      rail: '#1f2220',
-      accent: '#2f5d50',
+      rail: '#1c1f1d',
+      accent: '#264d42',
       ink: '#171918',
     },
   },
   {
     id: 'rose',
-    label: 'Rosée',
+    label: 'Rosée · Clarita',
     shortLabel: 'Rosée',
-    description: 'Palette frambuesa, menthe fraîche et bordeaux lumineux.',
+    description: 'Interface ronde et tactile : polices Fredoka & Nunito, bordures 2 px pastel et boutons en relief 3D.',
+    details: 'Fredoka + Nunito · Relief 3D',
+    previewFont: '"Fredoka", "Nunito", sans-serif',
+    previewRadius: '16px',
+    previewBorder: '2px solid #f2c6d7',
+    previewShadow: '0 3px 0 rgba(217, 51, 106, 0.2)',
     swatches: {
-      canvas: '#fff8fa',
+      canvas: '#fff7fa',
       paper: '#ffffff',
       rail: '#4a1932',
-      accent: '#c92e62',
+      accent: '#d9336a',
       ink: '#3b2a33',
     },
   },
+];
+
+export const READING_FILTER_OPTIONS: ReadingFilterMeta[] = [
   {
-    id: 'noche',
+    id: 'day',
+    label: 'Jour (sans filtre)',
+    shortLabel: 'Jour',
+    description: 'Palette naturelle lumineuse du thème d’interface actif.',
+    swatches: {
+      canvas: '#fdfaf3',
+      paper: '#fffdf8',
+      rail: '#282031',
+      accent: '#ffcd11',
+      ink: '#241d24',
+    },
+  },
+  {
+    id: 'sepia',
+    label: 'Sépia doux',
+    shortLabel: 'Sépia',
+    description: 'Teinte parchemin chaleureuse appliquée par-dessus le thème actif.',
+    swatches: {
+      canvas: '#f4ecdb',
+      paper: '#fbf5e8',
+      rail: '#272014',
+      accent: '#eaa90d',
+      ink: '#2a2211',
+    },
+  },
+  {
+    id: 'night',
     label: 'Mode Nuit',
     shortLabel: 'Nuit',
-    description: 'Fond sombre reposant pour lire le soir sans éblouissement.',
+    description: 'Fond sombre reposant adapté au thème actif pour lire le soir.',
     swatches: {
       canvas: '#16141a',
       paper: '#1e1a26',
@@ -84,8 +135,31 @@ export const THEME_OPTIONS: ThemeMeta[] = [
   },
 ];
 
+export const FILTER_SWATCHES_BY_THEME: Record<
+  UiThemeType,
+  Record<ReadingFilterType, { canvas: string; paper: string; rail: string; accent: string }>
+> = {
+  editorial: {
+    day: { canvas: '#fdfaf3', paper: '#fffdf8', rail: '#282031', accent: '#53335a' },
+    sepia: { canvas: '#f4ecdb', paper: '#fbf5e8', rail: '#272014', accent: '#b25a2a' },
+    night: { canvas: '#16141a', paper: '#1e1a26', rail: '#100e14', accent: '#7fd2c9' },
+  },
+  kindle: {
+    day: { canvas: '#eceee9', paper: '#f6f7f4', rail: '#1c1f1d', accent: '#264d42' },
+    sepia: { canvas: '#efe7d5', paper: '#f7f1e3', rail: '#231e17', accent: '#7a4527' },
+    night: { canvas: '#131514', paper: '#1b1e1c', rail: '#0d0f0e', accent: '#8dbda9' },
+  },
+  rose: {
+    day: { canvas: '#fff7fa', paper: '#ffffff', rail: '#4a1932', accent: '#f2477e' },
+    sepia: { canvas: '#faf0e6', paper: '#fff8f0', rail: '#45232b', accent: '#be3b65' },
+    night: { canvas: '#181016', paper: '#231720', rail: '#110a0f', accent: '#e65587' },
+  },
+};
+
 export const PREF_KEYS = {
-  theme: 'wonderword_theme',
+  legacyTheme: 'wonderword_theme',
+  uiTheme: 'wonderword_ui_theme',
+  readingFilter: 'wonderword_reading_filter',
   readerFontSize: 'wonderword_reader_fontsize',
   ttsVoice: 'wonderword_tts_voice',
   ttsRate: 'wonderword_tts_rate',
@@ -105,21 +179,48 @@ export const IPA_THRESHOLD_OPTIONS = [
 
 export type IpaThresholdValue = (typeof IPA_THRESHOLD_OPTIONS)[number]['value'];
 
-export function getSavedTheme(): ThemeType {
+export function getSavedUiTheme(): UiThemeType {
   try {
-    const raw = localStorage.getItem(PREF_KEYS.theme);
-    if (raw && (VALID_THEMES as readonly string[]).includes(raw)) {
-      return raw as ThemeType;
+    const raw = localStorage.getItem(PREF_KEYS.uiTheme);
+    if (raw && (VALID_UI_THEMES as readonly string[]).includes(raw)) {
+      return raw as UiThemeType;
+    }
+    const legacy = localStorage.getItem(PREF_KEYS.legacyTheme);
+    if (legacy === 'kindle' || legacy === 'rose') {
+      return legacy;
     }
   } catch {
     // ignore storage errors
   }
-  return 'papel';
+  return 'editorial';
 }
 
-export function saveTheme(theme: ThemeType): void {
+export function saveUiTheme(theme: UiThemeType): void {
   try {
-    localStorage.setItem(PREF_KEYS.theme, theme);
+    localStorage.setItem(PREF_KEYS.uiTheme, theme);
+  } catch {
+    // ignore
+  }
+}
+
+export function getSavedReadingFilter(): ReadingFilterType {
+  try {
+    const raw = localStorage.getItem(PREF_KEYS.readingFilter);
+    if (raw && (VALID_READING_FILTERS as readonly string[]).includes(raw)) {
+      return raw as ReadingFilterType;
+    }
+    const legacy = localStorage.getItem(PREF_KEYS.legacyTheme);
+    if (legacy === 'sepia') return 'sepia';
+    if (legacy === 'noche') return 'night';
+  } catch {
+    // ignore storage errors
+  }
+  return 'day';
+}
+
+export function saveReadingFilter(filter: ReadingFilterType): void {
+  try {
+    localStorage.setItem(PREF_KEYS.readingFilter, filter);
   } catch {
     // ignore
   }
