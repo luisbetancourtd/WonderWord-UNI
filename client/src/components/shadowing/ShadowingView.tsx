@@ -193,14 +193,14 @@ function normalizeLang(lang?: string): ShadowingLanguage {
 }
 
 function scoreColorClass(score: number): string {
-  if (score >= 78) return 'text-sauge';
-  if (score >= 55) return 'text-soleil-ink';
+  if (score >= 72) return 'text-sauge';
+  if (score >= 50) return 'text-soleil-ink';
   return 'text-terre-ink';
 }
 
 function scoreBadgeClass(score: number): string {
-  if (score >= 78) return 'bg-sauge-wash text-sauge border-sauge';
-  if (score >= 55) return 'bg-soleil-wash text-soleil-ink border-soleil';
+  if (score >= 72) return 'bg-sauge-wash text-sauge border-sauge';
+  if (score >= 50) return 'bg-soleil-wash text-soleil-ink border-soleil';
   return 'bg-terre-wash text-terre-ink border-terre';
 }
 
@@ -446,13 +446,13 @@ export const ShadowingView: React.FC = () => {
       form.append('target_ipa', target.ipa);
       form.append('language', target.language);
 
-      // Si on dispose déjà du WAV Gemini HD pour cette phrase et que le total reste < 900 Ko,
+      // Si on dispose déjà du WAV Gemini HD pour cette phrase et que le total reste < 3 Mo,
       // l'envoyer comme référence audio réelle pour le DTW Praat (sinon espeak-ng prend le relais serveur).
       const expectedRefKey = `${target.language}:${target.sentence.trim()}`;
       if (
         referenceWavRef.current &&
         referenceWavRef.current.key === expectedRefKey &&
-        recorded.wav.size + referenceWavRef.current.blob.size <= 900_000
+        recorded.wav.size + referenceWavRef.current.blob.size <= 3_000_000
       ) {
         form.append('reference_audio', referenceWavRef.current.blob, 'reference-gemini.wav');
       }
@@ -1047,7 +1047,7 @@ export const ShadowingView: React.FC = () => {
                   <span>
                     Rythme :{' '}
                     <strong className="text-prune">
-                      {Math.round(analysis.reference.dtwSimilarity)} %
+                      {Math.round(analysis.reference.dtwSimilarity * 100)} %
                     </strong>
                   </span>
                 )}
@@ -1128,25 +1128,86 @@ export const ShadowingView: React.FC = () => {
       )}
 
       {/* ======================================================================
-          DIAGNOSTIC ARTICULATOIRE PRAAT EN 3 AXES + TRAPÈZE VOCALIQUE F1/F2
+          RETOUR PERSONNALISÉ DU COACH (PRAAT + IA) + 3 AXES DÉTAILLÉS
          ====================================================================== */}
       {analysis && (
         <div className="space-y-5 animate-in fade-in">
-          <div className="flex items-center justify-between gap-4 flex-wrap">
-            <div className="flex items-center gap-3 flex-1">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-3 flex-1 min-w-[200px]">
               <span className="text-[10px] uppercase tracking-[0.22em] font-extrabold text-ink-3">
-                Analyse détaillée de votre prononciation
+                Bilan de votre prononciation
               </span>
               <span className="flex-1 h-px bg-rule" />
             </div>
-            <span
-              className={`text-xs font-extrabold px-4 py-1.5 rounded-full border ${scoreBadgeClass(
-                analysis.overall
-              )}`}
-            >
-              Score global : {Math.round(analysis.overall)} / 100
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              {analysis.audioQuality && (
+                <span
+                  title={`Rapport signal/bruit estimé : ${analysis.audioQuality.snrDb} dB${
+                    analysis.audioQuality.denoised ? ' · Débruitage doux Praat appliqué' : ''
+                  }`}
+                  className={`text-[11px] font-bold px-3 py-1 rounded-full border ${
+                    analysis.audioQuality.status === 'good' || analysis.audioQuality.status === 'fair'
+                      ? 'bg-paper-warm text-ink-2 border-rule'
+                      : 'bg-soleil-wash text-soleil-ink border-soleil'
+                  }`}
+                >
+                  {analysis.audioQuality.label}
+                </span>
+              )}
+              <span
+                className={`text-xs font-extrabold px-4 py-1.5 rounded-full border ${scoreBadgeClass(
+                  analysis.overall
+                )}`}
+              >
+                Score global : {Math.round(analysis.overall)} / 100
+              </span>
+            </div>
           </div>
+
+          {/* CARTE COACH : RETOUR CLAIR ET PERSONNALISÉ (PRAAT + GEMINI) */}
+          {analysis.coach && analysis.coach.summary && (
+            <div className="bg-paper border border-prune/30 rounded-3xl p-6 md:p-7 shadow-sm space-y-4">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-full bg-prune-wash text-prune flex items-center justify-center">
+                    <Sparkles size={15} />
+                  </span>
+                  <span className="text-[11px] font-extrabold uppercase tracking-widest text-prune">
+                    Retour du coach vocal
+                  </span>
+                </div>
+                <span className="text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-paper-warm border border-rule text-ink-3">
+                  {analysis.coach.provider === 'gemini'
+                    ? 'Mesures Praat + synthèse IA'
+                    : 'Synthèse acoustique Praat'}
+                </span>
+              </div>
+
+              <p className="text-[15px] leading-relaxed text-ink m-0 font-normal">
+                {analysis.coach.summary}
+              </p>
+
+              {analysis.coach.tips && analysis.coach.tips.length > 0 && (
+                <ul className="space-y-1.5 m-0 pl-5 text-[13px] text-ink-2 leading-relaxed">
+                  {analysis.coach.tips.map((tip, idx) => (
+                    <li key={idx}>{tip}</li>
+                  ))}
+                </ul>
+              )}
+
+              {analysis.coach.exercise && (
+                <div className="bg-sauge-wash/70 border border-sauge/30 rounded-2xl px-4 py-3 flex items-start gap-2.5 text-xs text-ink">
+                  <CheckCircle2 size={15} className="text-sauge flex-shrink-0 mt-0.5" />
+                  <div>
+                    <strong className="text-sauge uppercase tracking-wider text-[10px] block mb-0.5">
+                      Prochain essai (10 secondes)
+                    </strong>
+                    <span>{analysis.coach.exercise}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {/* AXE 1 : PAROLE & RECONNAISSANCE LEXICALE */}
@@ -1171,7 +1232,41 @@ export const ShadowingView: React.FC = () => {
                   )}
                 </div>
 
-                {analysis.axes.lexical.available && analysis.axes.lexical.text ? (
+                {analysis.axes.lexical.available &&
+                analysis.axes.lexical.words &&
+                analysis.axes.lexical.words.length > 0 ? (
+                  <div className="bg-paper-warm rounded-xl p-3 border border-rule-soft space-y-2">
+                    <span className="text-[9.5px] uppercase tracking-wider font-extrabold text-ink-3 block">
+                      Suivi mot à mot
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {analysis.axes.lexical.words.map((item, idx) => (
+                        <span
+                          key={idx}
+                          title={
+                            item.status === 'matched'
+                              ? 'Mot reconnu clairement'
+                              : item.heard
+                              ? `Entendu : « ${item.heard} »`
+                              : 'Mot non entendu'
+                          }
+                          className={`text-xs px-2 py-0.5 rounded-md font-medium ${
+                            item.status === 'matched'
+                              ? 'bg-sauge-wash text-sauge'
+                              : 'bg-terre-wash text-terre-ink underline decoration-dotted'
+                          }`}
+                        >
+                          {item.word}
+                        </span>
+                      ))}
+                    </div>
+                    {analysis.axes.lexical.text && (
+                      <p className="font-serif italic text-[12px] text-ink-2 m-0 pt-1 border-t border-rule-soft">
+                        Entendu : « {analysis.axes.lexical.text} »
+                      </p>
+                    )}
+                  </div>
+                ) : analysis.axes.lexical.available && analysis.axes.lexical.text ? (
                   <div className="bg-paper-warm rounded-xl p-3 border border-rule-soft space-y-1">
                     <span className="text-[9.5px] uppercase tracking-wider font-extrabold text-ink-3 block">
                       Transcription détectée
@@ -1403,8 +1498,8 @@ export const ShadowingView: React.FC = () => {
             </div>
           </div>
 
-          {/* CONSEILS PÉDAGOGIQUES PRAAT */}
-          {analysis.advice && analysis.advice.length > 0 && (
+          {/* CONSEILS TECHNIQUES PRAAT (affiché en secours uniquement si le bloc Coach n'est pas présent) */}
+          {!analysis.coach?.summary && analysis.advice && analysis.advice.length > 0 && (
             <div className="bg-paper border border-rule rounded-2xl p-6 shadow-sm space-y-3">
               <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-widest font-extrabold text-prune">
                 <CheckCircle2 size={14} />

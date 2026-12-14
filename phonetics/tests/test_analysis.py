@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.analysis import (  # noqa: E402
     _count_ipa_syllables,
     analyze_shadowing,
+    compute_word_alignment,
     describe_nasality,
     dtw_cosine,
     extract_frames,
@@ -263,6 +264,43 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(result["axes"]["articulation"]["score"], 0.0)
         self.assertEqual(result["overall"], 0.0)
         self.assertEqual(result["consonant"]["r"]["verdict"], "insufficient")
+        self.assertEqual(result["audioQuality"]["status"], "silent")
+
+    def test_audio_conditioning_strips_50hz_hum_and_preserves_vowel(self) -> None:
+        clean = vowel(290, 1900)
+        t = np.arange(clean.size) / SAMPLE_RATE
+        hummed = 0.75 * clean + 0.22 * np.sin(2 * math.pi * 50.0 * t)
+        result = analyze_shadowing(
+            wav_bytes(hummed),
+            "hummed.wav",
+            target_text="tu",
+            target_word="tu",
+            target_ipa="ty",
+            language="fr",
+        )
+        self.assertTrue(result["audioQuality"]["filtered"])
+        self.assertEqual(result["vowel"]["detected"], "y")
+        self.assertTrue(result["vowel"]["match"])
+
+    def test_word_alignment_marks_matched_missed_and_substituted(self) -> None:
+        aligned = compute_word_alignment("Les hommes de la mer", "les dames de mer")
+        statuses = [item["status"] for item in aligned]
+        self.assertEqual(statuses, ["matched", "substituted", "matched", "missed", "matched"])
+        self.assertEqual(aligned[1]["heard"], "dames")
+
+    def test_coach_feedback_returns_readable_summary_offline(self) -> None:
+        result = analyze_shadowing(
+            wav_bytes(vowel(290, 1900)),
+            "test.wav",
+            target_text="tu",
+            target_word="tu",
+            target_ipa="ty",
+            language="fr",
+        )
+        coach = result["coach"]
+        self.assertTrue(coach["available"])
+        self.assertTrue(len(coach["summary"]) > 20)
+        self.assertTrue(len(coach["exercise"]) > 10)
 
 
 if __name__ == "__main__":

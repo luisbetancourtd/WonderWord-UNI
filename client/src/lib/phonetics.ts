@@ -61,6 +61,29 @@ export interface PhoneticsReference {
   track: PhoneticsTrack | null;
 }
 
+export interface PhoneticsAudioQuality {
+  snrDb: number;
+  clippingRatio: number;
+  denoised: boolean;
+  filtered: boolean;
+  status: 'good' | 'fair' | 'noisy' | 'clipped' | 'silent';
+  label: string;
+}
+
+export interface PhoneticsWordMatch {
+  word: string;
+  status: 'matched' | 'missed' | 'substituted';
+  heard: string | null;
+}
+
+export interface PhoneticsCoach {
+  available: boolean;
+  provider: 'gemini' | 'praat';
+  summary: string;
+  tips: string[];
+  exercise: string;
+}
+
 export interface PhoneticsAnalysis {
   ok: boolean;
   service: string;
@@ -68,6 +91,7 @@ export interface PhoneticsAnalysis {
   language: string;
   target: { text: string; word: string; ipa: string; vowels: string[] };
   duration: number;
+  audioQuality?: PhoneticsAudioQuality;
   speech: {
     start: number;
     end: number;
@@ -96,12 +120,14 @@ export interface PhoneticsAnalysis {
       score: number | null;
       text: string | null;
       detail: string;
+      words?: PhoneticsWordMatch[];
     };
     articulation: { score: number; detail: string };
     rhythm: { score: number; reliable?: boolean; detail: string };
   };
   overall: number;
   advice: string[];
+  coach?: PhoneticsCoach;
   tracks: PhoneticsTrack;
 }
 
@@ -153,7 +179,9 @@ export async function startRecording(options?: {
         channelCount: 1,
         echoCancellation: true,
         noiseSuppression: true,
-        autoGainControl: true,
+        // Désactiver l'AGC évite que le navigateur n'amplifie le bruit de fond pendant les pauses
+        // (la normalisation douce est appliquée proprement après la capture).
+        autoGainControl: false,
       },
     });
   } catch {

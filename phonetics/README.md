@@ -53,7 +53,7 @@ python -m venv .venv-phonetics
 
 Le serveur Node utilise `PHONETICS_SERVICE_URL` (défaut : `http://localhost:8001`). Dans l’image Docker (`phonetics/Dockerfile`), `espeak-ng` et `ffmpeg` sont préinstallés.
 
-## Tests unitaires (15/15)
+## Tests unitaires (18/18)
 
 ```bash
 # Windows
@@ -63,7 +63,7 @@ Le serveur Node utilise `PHONETICS_SERVICE_URL` (défaut : `http://localhost:800
 .venv-phonetics/bin/python -m unittest discover -s phonetics/tests -v
 ```
 
-La suite vérifie 15 scénarios : classification vocalique FR/DE, normalisation des voix féminines aiguës, exclusion des voyelles hors inventaire, nasalité (orale vs nasale), alignement et classement DTW, axe de rythme, garde-fou sur clips courts et silences, comptage syllabique IPA, WER et rejet d’audio invalide.
+La suite vérifie 18 scénarios : filtrage passe-bande (`75–7800 Hz`) face au bruit 50 Hz, classification vocalique FR/DE, normalisation des voix féminines aiguës, exclusion des voyelles hors inventaire, nasalité, DTW, rythme, garde-fous sur clips courts et silences, alignement lexical mot à mot, synthèse coach hors ligne, comptage syllabique IPA, WER et rejet d’audio invalide.
 
 ## Variables d’environnement
 

@@ -123,7 +123,7 @@ Ouvrez ensuite [http://localhost:5173](http://localhost:5173) dans votre navigat
 Avant d’envoyer une modification, vous pouvez vérifier que tout fonctionne avec ces trois commandes :
 
 ```bash
-# 1. Lancer les 15 tests automatiques du moteur vocal Python / Praat
+# 1. Lancer les 18 tests automatiques du moteur vocal Python / Praat
 # (sur Windows, utilisez .\.venv-phonetics\Scripts\python.exe)
 python -m unittest discover -s phonetics/tests -v
 

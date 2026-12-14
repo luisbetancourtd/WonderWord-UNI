@@ -29,7 +29,7 @@
   <img src="https://img.shields.io/badge/PostgreSQL_17-7_Tables_·_2_810_Lemmes-282031?style=flat-square&logo=postgresql&logoColor=7b9bd1" alt="PostgreSQL 17" />
   <img src="https://img.shields.io/badge/Python_3.12-FastAPI_·_Praat_DTW-282031?style=flat-square&logo=python&logoColor=ffcd11" alt="Python 3.12" />
   <img src="https://img.shields.io/badge/Docker_Compose-4_Conteneurs_·_CI%2FCD_Azure-282031?style=flat-square&logo=docker&logoColor=2496ed" alt="Docker" />
-  <img src="https://img.shields.io/badge/Tests_Praat-15%2F15_Pass-006a64?style=flat-square" alt="Tests Praat 15/15" />
+  <img src="https://img.shields.io/badge/Tests_Praat-18%2F18_Pass-006a64?style=flat-square" alt="Tests Praat 18/18" />
 </p>
 
 <p>
@@ -160,11 +160,11 @@ L’interface s’appuie sur **3 ambiances de lecture** (*Papier clair*, *Sépia
 - **Graduation automatique** : au bout de `4` bonnes réponses et `21 jours` de stabilité, la carte passe en **Maîtrisé ✓** et disparaît des soulignements dans tous les livres.
 
 ### 5. 🎙️ Studio de Prononciation et Shadowing (`ShadowingView` + `wonderword-phonetics`)
-- **Prise de son** : WebRTC avec réduction de bruit, **VU-mètre en direct**, conversion WAV PCM mono 16 kHz normalisée en pic et blocage immédiat si le micro reste muet.
+- **Prise de son et nettoyage DSP** : WebRTC (`autoGainControl: false`), **VU-mètre en direct**, WAV PCM mono 16 kHz, puis filtre passe-bande Praat (`75–7800 Hz`), mesure SNR/saturation et débruitage doux conditionnel avant analyse.
 - **Mesures Praat (`parselmouth`)** :
-  - **Normalisation du conduit vocal** (`estimate_vocal_tract_scale` par $F_3$ et $F_0$) pour comparer voix féminines et masculines sur l’inventaire vocalique français (12 voyelles orales + nasales) et allemand (15 voyelles dont `/ʏ, ɪ, ʊ, ø, y/`).
-  - **Découpage syllabique** par creux d’intensité, calcul des pauses ($\ge 250\text{ ms}$) et **DTW sur MFCC** contre l’audio HD Gemini (`reference_audio`, repli `espeak-ng`).
-  - **Axe lexical (ASR)** : transcription mot à mot via **Gemini 2.5 Flash** (ou Vosk local si monté) et calcul du WER.
+  - **Normalisation du conduit vocal** (`estimate_vocal_tract_scale` par $F_3$ et $F_0$) et mesure au cœur stable des voyelles (60 % centraux) sur l’inventaire français (12 voyelles orales + nasales) et allemand (15 voyelles dont `/ʏ, ɪ, ʊ, ø, y/`).
+  - **Découpage syllabique** par creux d’intensité, calcul des pauses ($\ge 250\text{ ms}$) et **DTW sur MFCC** calibré contre l’audio HD Gemini (`reference_audio`, repli `espeak-ng`).
+  - **Suivi mot à mot (ASR) et Coach vocal** : transcription **Gemini 2.5 Flash** (ou Vosk local) avec mise en couleur mot par mot, puis synthèse pédagogique en langage clair (**Coach vocal Praat + IA**, avec repli local Praat hors ligne).
 - **Entraînement de l’oreille (HVPT)** : paires minimales (*tu/tout*, *rue/roue*, *pu/pou*, *bon/banc*, *fée/fait*, *schön/schon*).
 
 ---
@@ -305,7 +305,7 @@ docker compose up -d --build
 ### Vérification qualité et tests automatiques
 
 ```bash
-# 1. 15 tests unitaires Python / Praat (voyelles FR/DE, voix aiguës, DTW, silences, WER)
+# 1. 18 tests unitaires Python / Praat (DSP 50 Hz, voyelles FR/DE, voix aiguës, DTW, silences, diff lexical, coach)
 python -m unittest discover -s phonetics/tests -v
 
 # 2. Compilation TypeScript stricte et bundle Vite
@@ -340,7 +340,7 @@ WonderWord-UNI/
 │       └── services/                # catalog.ts, corpusLexicon.ts, fsrs.ts, linguistics.ts, tts.ts, email.ts
 ├── phonetics/                       # Microservice Python 3.12 + FastAPI + Praat (parselmouth)
 │   ├── app/                         # main.py, analysis.py (F0, formants normalisés, DTW, Gemini/Vosk ASR)
-│   ├── tests/test_analysis.py       # 15 tests unitaires acoustiques (15/15 OK)
+│   ├── tests/test_analysis.py       # 18 tests unitaires acoustiques (18/18 OK)
 │   └── README.md / ROADMAP.md       # Documentation du labo vocal et feuille de route acoustique
 ├── .github/workflows/deploy.yml     # CI/CD automatique sur VM Azure à chaque push sur main
 ├── .env.example                     # Modèle de configuration prêt à copier (clés optionnelles)
@@ -359,7 +359,7 @@ WonderWord-UNI/
 - [x] **Bibliothèque connectée** (Gutenberg/Waterloo et DraCor) : recherche live `320 ms`, filtres `FR/DE` et `B1–C1`, puces d’auteurs, tri, 4e de couverture avec extrait audio et chapitrage automatique.
 - [x] **Atelier de Lecture complet** : Studio (brouillon en session, onglets mobiles) et Lecteur (swipe tactile, `305` formes *h aspiré*, liaisons tactiles `‿`, mots-clés A1–C2, voix HD Gemini en cache disque).
 - [x] **Révisions FSRS-4.5 en contexte** : texte à trous, audio auto, annulation `Ctrl+Z` (`/restore`), *Réviser en avance* et masquage global des mots maîtrisés.
-- [x] **Studio de Shadowing Praat + DTW + Gemini ASR** : normalisation conduit vocal ($F_3/F_0$), découpage syllabique, VU-mètre, HVPT et **15/15 tests unitaires**.
+- [x] **Studio de Shadowing Praat + DTW + Gemini ASR & Coach** : filtre DSP (`75–7800 Hz`), mesure SNR micro, normalisation conduit vocal ($F_3/F_0$), suivi mot à mot, retour coach en langage clair, HVPT et **18/18 tests unitaires**.
 
 ### 8.2 Limites actuelles assumées
 

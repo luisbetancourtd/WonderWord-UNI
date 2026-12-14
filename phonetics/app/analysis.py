@@ -150,6 +150,125 @@ def _decode_with_ffmpeg(source: str, destination: str) -> None:
         ) from error
 
 
+def condition_audio(
+    sound: parselmouth.Sound,
+    *,
+    apply_denoise: bool = True,
+) -> tuple[parselmouth.Sound, dict[str, Any]]:
+    """Apply transparent acoustic conditioning before Praat measurements.
+
+    1. Measure raw peak & clipping ratio.
+    2. Remove DC offset and apply a clean Hann band-pass (75–7800 Hz) to strip
+       laptop fan hum, AC 50/60 Hz rumble, and desk bumps without altering
+       human F0 (>= 80 Hz) or formants F1–F3.
+    3. Estimate SNR (dB) from intensity percentiles (p90 - p15).
+    4. Only when voice is present and room noise is noticeable (8 <= SNR < 18 dB),
+       apply Praat's native gentle spectral subtraction.
+    5. Apply gentle peak leveling for quiet laptop mics without boosting silence.
+    """
+
+    raw_values = sound.values[0] if sound.values.ndim > 1 else sound.values
+    raw_peak = float(np.max(np.abs(raw_values))) if raw_values.size > 0 else 0.0
+    clipping_ratio = (
+        float(np.mean(np.abs(raw_values) >= 0.985)) if raw_values.size > 0 else 0.0
+    )
+
+    if raw_peak < 0.004 or sound.duration < 0.08:
+        return sound, {
+            "snrDb": 0.0,
+            "clippingRatio": round(clipping_ratio, 4),
+            "denoised": False,
+            "filtered": False,
+            "status": "silent",
+            "label": "Signal trop faible",
+        }
+
+    conditioned = sound.copy()
+    filtered_applied = False
+    try:
+        parselmouth.praat.call(conditioned, "Subtract mean")
+        conditioned = parselmouth.praat.call(
+            conditioned, "Filter (pass Hann band)", 75.0, 7800.0, 15.0
+        )
+        filtered_applied = True
+    except Exception as error:
+        logger.debug("Band-pass conditioning skipped: %s", error)
+        conditioned = sound.copy()
+
+    # Estimate SNR from frame intensities (p90 = speech peaks, p15 = noise floor)
+    snr_db = 25.0
+    try:
+        inten = conditioned.to_intensity(minimum_pitch=75, time_step=0.01)
+        ilevels = np.array(
+            [
+                float(inten.get_value(t))
+                for t in inten.xs()
+                if inten.get_value(t) is not None and not math.isnan(float(inten.get_value(t)))
+            ],
+            dtype=float,
+        )
+        ilevels = ilevels[ilevels > 0]
+        if ilevels.size >= 10:
+            snr_db = max(0.0, float(np.percentile(ilevels, 90) - np.percentile(ilevels, 15)))
+    except Exception:
+        snr_db = 22.0
+
+    # Conditional gentle spectral subtraction only when background noise is real
+    denoised = False
+    if apply_denoise and 4.5 <= snr_db < 18.0 and conditioned.duration >= 0.35:
+        try:
+            cleaned = parselmouth.praat.call(
+                conditioned,
+                "Reduce noise",
+                0.0,
+                0.0,
+                0.025,
+                80.0,
+                7800.0,
+                40.0,
+                -14.0,
+                "spectral-subtraction",
+            )
+            cleaned_vals = cleaned.values[0] if cleaned.values.ndim > 1 else cleaned.values
+            if cleaned_vals.size > 0 and float(np.max(np.abs(cleaned_vals))) >= 0.005:
+                conditioned = cleaned
+                denoised = True
+        except Exception as error:
+            logger.debug("Praat Reduce noise skipped: %s", error)
+
+    # Gentle peak leveling for quiet microphones (never amplify pure silence)
+    values = conditioned.values[0] if conditioned.values.ndim > 1 else conditioned.values
+    peak = float(np.max(np.abs(values))) if values.size > 0 else 0.0
+    if 0.008 <= peak < 0.78:
+        conditioned.scale_peak(0.85)
+
+    if clipping_ratio >= 0.015:
+        status = "clipped"
+        label = "Micro un peu saturé (éloignez-le légèrement)"
+    elif snr_db < 13.0:
+        status = "noisy"
+        label = (
+            "Bruit ambiant nettoyé automatiquement"
+            if denoised
+            else "Bruit de fond détecté"
+        )
+    elif snr_db < 20.0:
+        status = "fair"
+        label = "Audio nettoyé et prêt" if denoised else "Signal micro correct"
+    else:
+        status = "good"
+        label = "Micro clair"
+
+    return conditioned, {
+        "snrDb": round(snr_db, 1),
+        "clippingRatio": round(clipping_ratio, 4),
+        "denoised": denoised,
+        "filtered": filtered_applied,
+        "status": status,
+        "label": label,
+    }
+
+
 def load_sound(raw: bytes, filename: str = "upload.wav") -> parselmouth.Sound:
     """Decode uploaded bytes into a mono 16 kHz Praat Sound."""
 
@@ -202,14 +321,14 @@ def _frame_spectral(values: np.ndarray, sample_rate: float, time: float) -> tupl
 
 
 def extract_frames(sound: parselmouth.Sound) -> list[Frame]:
+    pitch = sound.to_pitch(time_step=0.01, pitch_floor=75, pitch_ceiling=500)
+    intensity = sound.to_intensity(minimum_pitch=75, time_step=0.01)
     formant = sound.to_formant_burg(
         time_step=0.01,
         max_number_of_formants=5,
         maximum_formant=5500,
         window_length=0.025,
     )
-    pitch = sound.to_pitch(time_step=0.01, pitch_floor=75, pitch_ceiling=500)
-    intensity = sound.to_intensity(minimum_pitch=75, time_step=0.01)
 
     values = sound.values[0] if sound.values.ndim > 1 else sound.values
     sample_rate = sound.sampling_frequency
@@ -364,15 +483,21 @@ def vowel_nuclei(frames: list[Frame], threshold: float) -> list[Nucleus]:
         start, end = group[0].t, group[-1].t
         if end - start < 0.035:
             continue
+        # Mesurer au cœur stable du noyau vocalique (60 % centraux) pour éviter la coarticulation
+        if len(group) >= 5:
+            margin = max(1, int(len(group) * 0.2))
+            core = group[margin : len(group) - margin] or group
+        else:
+            core = group
         nuclei.append(
             Nucleus(
                 start=start,
                 end=end,
-                f1=float(np.median([frame.f1 for frame in group])),
-                f2=float(np.median([frame.f2 for frame in group])),
-                f3=float(np.median([frame.f3 for frame in group if frame.f3 > 0]) or 0.0),
-                b1=float(np.median([frame.b1 for frame in group if frame.b1 > 0]) or 0.0),
-                f0=float(np.median([frame.f0 for frame in group])),
+                f1=float(np.median([frame.f1 for frame in core])),
+                f2=float(np.median([frame.f2 for frame in core])),
+                f3=float(np.median([frame.f3 for frame in core if frame.f3 > 0]) or 0.0),
+                b1=float(np.median([frame.b1 for frame in core if frame.b1 > 0]) or 0.0),
+                f0=float(np.median([frame.f0 for frame in core])),
                 intensity=float(np.mean([frame.intensity for frame in group])),
                 frames=len(group),
             )
@@ -842,6 +967,62 @@ def word_error_rate(reference: str, hypothesis: str) -> float:
     return previous[-1] / len(expected)
 
 
+def compute_word_alignment(reference: str, hypothesis: str) -> list[dict[str, Any]]:
+    """Align expected words against ASR hypothesis for clear word-by-word UI feedback."""
+
+    raw_tokens = [tok for tok in (reference or "").strip().split() if tok]
+    expected: list[tuple[str, str]] = []
+    for tok in raw_tokens:
+        norm = _normalise_words(tok)
+        expected.append((tok, norm[0] if norm else ""))
+
+    observed = _normalise_words(hypothesis)
+    n, m = len(expected), len(observed)
+    if n == 0:
+        return []
+
+    dp = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n + 1):
+        dp[i][0] = i
+    for j in range(m + 1):
+        dp[0][j] = j
+
+    for i in range(1, n + 1):
+        exp_norm = expected[i - 1][1]
+        for j in range(1, m + 1):
+            cost = 0 if (not exp_norm or exp_norm == observed[j - 1]) else 1
+            dp[i][j] = min(
+                dp[i - 1][j] + 1,
+                dp[i][j - 1] + 1,
+                dp[i - 1][j - 1] + cost,
+            )
+
+    aligned: list[dict[str, Any]] = []
+    i, j = n, m
+    while i > 0:
+        orig_tok, exp_norm = expected[i - 1]
+        if not exp_norm:
+            aligned.append({"word": orig_tok, "status": "matched", "heard": None})
+            i -= 1
+            continue
+        if j > 0 and exp_norm == observed[j - 1] and dp[i][j] == dp[i - 1][j - 1]:
+            aligned.append({"word": orig_tok, "status": "matched", "heard": observed[j - 1]})
+            i -= 1
+            j -= 1
+        elif j > 0 and dp[i][j] == dp[i - 1][j - 1] + 1:
+            aligned.append({"word": orig_tok, "status": "substituted", "heard": observed[j - 1]})
+            i -= 1
+            j -= 1
+        elif dp[i][j] == dp[i - 1][j] + 1:
+            aligned.append({"word": orig_tok, "status": "missed", "heard": None})
+            i -= 1
+        else:
+            j -= 1
+
+    aligned.reverse()
+    return aligned
+
+
 _GEMINI_LANG_NAMES = {
     "fr": "français",
     "de": "allemand",
@@ -1135,7 +1316,8 @@ def analyze_shadowing(
     language = language if language in SUPPORTED_LANGUAGES else "fr"
     requested_targets = target_vowels(target_ipa)
 
-    sound = load_sound(audio, filename)
+    raw_sound = load_sound(audio, filename)
+    sound, audio_quality = condition_audio(raw_sound, apply_denoise=True)
     frames = extract_frames(sound)
     threshold = speech_threshold(frames)
     segments = speech_segments(frames, threshold)
@@ -1264,27 +1446,35 @@ def analyze_shadowing(
             alignment = dtw_cosine(user_features, ref_features)
             if alignment is not None:
                 average_cost, path = alignment
-                reference["dtwSimilarity"] = round(max(0.0, min(1.0, 1.0 - average_cost)), 3)
+                # Courbe douce cross-locuteur : 0 -> 0, 1 -> 1, juste quand les timbres diffèrent
+                raw_sim = max(0.0, min(1.0, 1.0 - average_cost))
+                reference["dtwSimilarity"] = round(raw_sim ** 0.72, 3)
                 reference["tempoProfile"] = tempo_profile(path)
 
     lexical = transcribe_with_vosk(sound, language, target_text)
+    word_diff = (
+        compute_word_alignment(target_text, str(lexical.get("text") or ""))
+        if lexical.get("available") and lexical.get("text") is not None and target_text.strip()
+        else []
+    )
+    lexical["words"] = word_diff
 
-    # Scores --------------------------------------------------------------
+    # Scores (justes et pédagogiques, sans pénaliser excessivement un apprenant) ----
     no_voice_detected = described_primary is None
-    articulation = 0.0 if no_voice_detected else 55.0
+    articulation = 0.0 if no_voice_detected else 58.0
     if described_primary:
         distance = described_primary.get("distance")
         confidence = float(described_primary.get("confidence") or 0.0)
         if distance is None:
-            articulation = 55.0 + 25.0 * confidence
+            articulation = 58.0 + 24.0 * confidence
         elif described_primary.get("match"):
-            articulation = 72.0 + 26.0 * confidence
+            articulation = 76.0 + 22.0 * confidence
         else:
-            articulation = _clamp(95.0 - float(distance) * 24.0, 20.0, 90.0)
+            articulation = _clamp(95.0 - float(distance) * 22.0, 28.0, 88.0)
 
         if r_analysis:
             if r_analysis["verdict"] == "alveolar_like":
-                articulation -= 12.0
+                articulation -= 10.0
             elif r_analysis["verdict"] == "uvular_like":
                 articulation += 5.0
 
@@ -1292,11 +1482,23 @@ def analyze_shadowing(
             if nasality["verdict"] == "nasal_like":
                 articulation += 4.0
             elif nasality["verdict"] == "oral_like":
-                articulation -= 6.0
+                articulation -= 5.0
+
+        # Sur une phrase complète (>= 4 mots), si l'ASR comprend très bien la phrase,
+        # un décalage ordinal de focal_nucleus ne doit pas écraser la note d'articulation.
+        if (
+            lexical.get("available")
+            and lexical.get("score") is not None
+            and len(_normalise_words(target_text)) >= 4
+            and float(lexical["score"]) >= 80.0
+        ):
+            articulation = max(
+                articulation, 0.55 * articulation + 0.45 * float(lexical["score"])
+            )
 
     articulation = _clamp(articulation)
 
-    pause_penalty = min(15.0, sum(1 for pause in pauses if pause >= 0.18) * 4.0)
+    pause_penalty = min(12.0, sum(1 for pause in pauses if pause >= 0.30) * 3.0)
     rhythm_reliable = True
     short_clip = False
     if no_voice_detected:
@@ -1307,12 +1509,14 @@ def analyze_shadowing(
         reference["durationRatio"] = None
         reference["dtwSimilarity"] = None
     elif reference["dtwSimilarity"] is not None and reference["durationRatio"]:
-        duration_score = math.exp(-abs(math.log(max(0.2, reference["durationRatio"]))) * 1.5)
+        # Tolérance pédagogique de ±10 % sur la vitesse globale par rapport au natif
+        ratio_gap = max(0.0, abs(math.log(max(0.2, reference["durationRatio"]))) - 0.10)
+        duration_score = math.exp(-ratio_gap * 1.15)
         rhythm = (0.55 * duration_score + 0.45 * reference["dtwSimilarity"]) * 100.0
         rhythm -= pause_penalty
     else:
         baseline = SYLLABLE_RATE_BASELINE.get(language, 4.5)
-        rhythm = math.exp(-abs(articulation_rate - baseline) / baseline * 1.8) * 100.0
+        rhythm = math.exp(-abs(articulation_rate - baseline) / baseline * 1.5) * 100.0
         rhythm -= pause_penalty
         # A single word or a very short clip cannot yield a meaningful
         # articulation rate: finishing a vowel early must not look like a
@@ -1333,9 +1537,9 @@ def analyze_shadowing(
     elif lexical.get("available") and lexical.get("score") is not None:
         lexical_score = float(lexical["score"])
         if rhythm_reliable:
-            overall = articulation * 0.45 + rhythm * 0.30 + lexical_score * 0.25
+            overall = lexical_score * 0.40 + articulation * 0.30 + rhythm * 0.30
         else:
-            overall = articulation * 0.60 + lexical_score * 0.40
+            overall = articulation * 0.55 + lexical_score * 0.45
     else:
         if rhythm_reliable:
             overall = articulation * 0.55 + rhythm * 0.45
@@ -1356,6 +1560,26 @@ def analyze_shadowing(
         pauses=pauses,
     )
 
+    coach = _build_coach_feedback(
+        language=language,
+        target_text=target_text,
+        target_word=target_word,
+        target_ipa=target_ipa,
+        overall=round(_clamp(overall), 1),
+        articulation_score=round(articulation, 1),
+        rhythm_score=round(rhythm, 1),
+        rhythm_reliable=rhythm_reliable,
+        no_voice_detected=no_voice_detected,
+        described_primary=described_primary,
+        nasality=nasality,
+        r_analysis=r_analysis,
+        reference=reference,
+        lexical=lexical,
+        pauses=pauses,
+        audio_quality=audio_quality,
+        advice=advice,
+    )
+
     return {
         "ok": True,
         "service": "wonderword-phonetics",
@@ -1368,6 +1592,7 @@ def analyze_shadowing(
             "vowels": requested_targets,
         },
         "duration": round(sound.duration, 2),
+        "audioQuality": audio_quality,
         "speech": {
             "start": round(speech_start, 3),
             "end": round(speech_end, 3),
@@ -1405,6 +1630,7 @@ def analyze_shadowing(
         },
         "overall": round(_clamp(overall), 1),
         "advice": advice,
+        "coach": coach,
         "tracks": _frames_track(frames, speech_start, speech_end),
     }
 
@@ -1587,3 +1813,257 @@ def _build_advice(
         advice.append("Production stable : continuez à comparer votre courbe avec la référence.")
 
     return advice[:5]
+
+
+def _build_deterministic_coach(
+    *,
+    language: str,
+    target_word: str,
+    target_ipa: str,
+    overall: float,
+    articulation_score: float,
+    rhythm_score: float,
+    rhythm_reliable: bool,
+    no_voice_detected: bool,
+    described_primary: dict[str, Any] | None,
+    reference: dict[str, Any],
+    lexical: dict[str, Any],
+    pauses: list[float],
+    audio_quality: dict[str, Any],
+    advice: list[str],
+) -> dict[str, Any]:
+    """Warm, plain-language summary paragraph built directly from Praat measurements."""
+
+    if no_voice_detected:
+        return {
+            "available": True,
+            "provider": "praat",
+            "summary": (
+                "Votre microphone n'a pas capté de voix exploitable sur cet essai. "
+                "Vérifiez que le bon micro est sélectionné dans votre navigateur, rapprochez-vous "
+                "légèrement (15 à 25 cm) et relancez l'enregistrement sur un ton naturel."
+            ),
+            "tips": advice[:3],
+            "exercise": "Faites un essai court sur les 3 premiers mots de la phrase en vérifiant que la jauge verte bouge.",
+        }
+
+    parts: list[str] = []
+    lex_score = lexical.get("score")
+    words_diff = lexical.get("words") or []
+    missed = [w["word"] for w in words_diff if w.get("status") != "matched"]
+
+    if overall >= 80:
+        parts.append("Très belle prise : votre prononciation est déjà fluide et facilement compréhensible.")
+    elif overall >= 65:
+        parts.append("Bon essai : la phrase passe bien et les bases sont là.")
+    else:
+        parts.append("C'est un premier repère utile pour caler la phrase sans pression.")
+
+    if lexical.get("available") and lex_score is not None:
+        if float(lex_score) >= 90:
+            parts.append("Presque tous les mots ont été reconnus nettement.")
+        elif missed:
+            sample = ", ".join(f"« {w} »" for w in missed[:3])
+            parts.append(
+                f"Les mots à réarticuler en priorité au prochain essai sont {sample}."
+            )
+
+    if described_primary and described_primary.get("target"):
+        if described_primary.get("match"):
+            parts.append(
+                f"La voyelle travaillée /{described_primary['target']}/ est bien placée."
+            )
+        else:
+            parts.append(
+                f"Sur le son /{described_primary['target']}/, votre timbre se rapproche plutôt de "
+                f"/{described_primary['detected']}/ : ajustez légèrement la position de la langue et des lèvres."
+            )
+
+    if rhythm_reliable and reference.get("durationRatio"):
+        ratio = float(reference["durationRatio"])
+        if ratio > 1.22:
+            parts.append("Votre débit est un peu plus posé que le modèle, essayez d'enchaîner légèrement plus vite.")
+        elif ratio < 0.80:
+            parts.append("Vous parlez un peu vite par rapport au modèle : prenez le temps de poser chaque voyelle.")
+        elif not pauses:
+            parts.append("Votre cadence suit bien celle de la voix de référence.")
+
+    if audio_quality.get("status") in {"noisy", "clipped"}:
+        parts.append(f"Note micro : {audio_quality['label'].lower()}.")
+
+    lang_label = "en allemand" if language == "de" else "en français"
+    if missed:
+        exercise = f"Répétez lentement 2 fois la séquence autour de « {missed[0]} », puis relancez toute la phrase."
+    elif target_word and target_ipa:
+        exercise = f"Prononcez 3 fois « {target_word} » ({target_ipa}) en exagérant l'articulation, puis enchaînez la phrase {lang_label}."
+    else:
+        exercise = "Réécoutez le modèle une fois à 0.75x puis répétez la phrase dans un seul souffle."
+
+    return {
+        "available": True,
+        "provider": "praat",
+        "summary": " ".join(parts),
+        "tips": advice[:3],
+        "exercise": exercise,
+    }
+
+
+def _build_coach_feedback(
+    *,
+    language: str,
+    target_text: str,
+    target_word: str,
+    target_ipa: str,
+    overall: float,
+    articulation_score: float,
+    rhythm_score: float,
+    rhythm_reliable: bool,
+    no_voice_detected: bool,
+    described_primary: dict[str, Any] | None,
+    nasality: dict[str, Any] | None,
+    r_analysis: dict[str, Any] | None,
+    reference: dict[str, Any],
+    lexical: dict[str, Any],
+    pauses: list[float],
+    audio_quality: dict[str, Any],
+    advice: list[str],
+) -> dict[str, Any]:
+    """Translate Praat & ASR measurements into encouraging coaching via Gemini 2.5 Flash."""
+
+    fallback = _build_deterministic_coach(
+        language=language,
+        target_word=target_word,
+        target_ipa=target_ipa,
+        overall=overall,
+        articulation_score=articulation_score,
+        rhythm_score=rhythm_score,
+        rhythm_reliable=rhythm_reliable,
+        no_voice_detected=no_voice_detected,
+        described_primary=described_primary,
+        reference=reference,
+        lexical=lexical,
+        pauses=pauses,
+        audio_quality=audio_quality,
+        advice=advice,
+    )
+
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if no_voice_detected or not api_key:
+        return fallback
+
+    words_diff = lexical.get("words") or []
+    missed_words = [
+        f"{w['word']} (entendu: {w['heard']})" if w.get("heard") else w["word"]
+        for w in words_diff
+        if w.get("status") != "matched"
+    ][:6]
+
+    facts = {
+        "langue_etudiee": _GEMINI_LANG_NAMES.get(language, "français"),
+        "phrase_cible": target_text,
+        "mot_focal": target_word,
+        "ipa_cible": target_ipa,
+        "transcription_reconnue": lexical.get("text"),
+        "score_lexical_sur_100": lexical.get("score"),
+        "mots_manques_ou_differents": missed_words,
+        "score_global_sur_100": overall,
+        "score_articulation_sur_100": articulation_score,
+        "score_rythme_sur_100": rhythm_score if rhythm_reliable else None,
+        "voyelle_mesuree": (
+            {
+                "detectee": described_primary.get("detected"),
+                "cible": described_primary.get("target"),
+                "conforme": described_primary.get("match"),
+            }
+            if described_primary
+            else None
+        ),
+        "r_francais": r_analysis.get("verdict") if r_analysis else None,
+        "nasalite": (
+            nasality.get("verdict")
+            if nasality and nasality.get("targetNasal")
+            else None
+        ),
+        "ratio_duree_vs_modele": reference.get("durationRatio"),
+        "profil_tempo_3_tiers": reference.get("tempoProfile"),
+        "nb_pauses_longues": len(pauses),
+        "qualite_micro": audio_quality.get("label"),
+    }
+
+    prompt = (
+        "Tu es un professeur de phonétique bienveillant et concret pour un apprenant de langue. "
+        "À partir UNIQUEMENT des mesures réelles Praat + ASR ci-dessous, rédige un retour en français "
+        "simple, encourageant et directement utile (sans jargon comme MFCC, DTW, Hz, formant ou bandwidth).\n"
+        "Règles strictes :\n"
+        "1. Ne jamais inventer d'erreur absente des données et ne jamais décourager l'apprenant.\n"
+        "2. Commence toujours par valoriser ce qui fonctionne bien, puis donne 1 ou 2 priorités concrètes.\n"
+        "3. Si des mots ont été manqués ou modifiés, cite-les explicitement.\n"
+        "4. Réponds uniquement en JSON valide avec exactement ces 3 clés :\n"
+        '{"summary": "Un paragraphe fluide de 3 phrases max qui résume tout simplement.", '
+        '"tips": ["Conseil physique concret 1 (langue, lèvres, souffle)", "Conseil concret 2"], '
+        '"exercise": "Un micro-exercice de 10 secondes pour le prochain essai."}\n\n'
+        f"Données Praat/ASR :\n{json.dumps(facts, ensure_ascii=False)}"
+    )
+
+    model = (
+        os.environ.get("GEMINI_ASR_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    )
+    gen_config: dict[str, Any] = {
+        "temperature": 0.25,
+        "maxOutputTokens": 450,
+        "responseMimeType": "application/json",
+    }
+    if "2.5" in model:
+        gen_config["thinkingConfig"] = {"thinkingBudget": 0}
+
+    body = json.dumps(
+        {
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": gen_config,
+        }
+    ).encode("utf-8")
+
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{urllib.parse.quote(model, safe='')}:generateContent"
+        f"?key={urllib.parse.quote(api_key, safe='')}"
+    )
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=9) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        parts = (
+            payload.get("candidates", [{}])[0]
+            .get("content", {})
+            .get("parts", [])
+        )
+        raw_text = " ".join(
+            str(p.get("text", "")).strip()
+            for p in parts
+            if p.get("text") and not p.get("thought")
+        ).strip()
+        if raw_text.startswith("```"):
+            raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.DOTALL).strip()
+        parsed = json.loads(raw_text)
+        summary = str(parsed.get("summary") or "").strip()
+        tips_raw = parsed.get("tips")
+        tips = [str(t).strip() for t in tips_raw if str(t).strip()][:3] if isinstance(tips_raw, list) else []
+        exercise = str(parsed.get("exercise") or "").strip()
+        if summary:
+            return {
+                "available": True,
+                "provider": "gemini",
+                "summary": summary,
+                "tips": tips or fallback["tips"],
+                "exercise": exercise or fallback["exercise"],
+            }
+    except Exception as error:
+        logger.warning("Gemini coach feedback failed (using Praat fallback): %s", error)
+
+    return fallback
