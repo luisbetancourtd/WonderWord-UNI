@@ -123,7 +123,7 @@ Ouvrez ensuite [http://localhost:5173](http://localhost:5173) dans votre navigat
 Avant d’envoyer une modification, vous pouvez vérifier que tout fonctionne avec ces trois commandes :
 
 ```bash
-# 1. Lancer les 18 tests automatiques du moteur vocal Python / Praat
+# 1. Lancer les 25 tests automatiques du moteur vocal Python / Praat
 # (sur Windows, utilisez .\.venv-phonetics\Scripts\python.exe)
 python -m unittest discover -s phonetics/tests -v
 
@@ -172,3 +172,6 @@ Le fichier [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) met
 2. Récupération du dernier code (`git pull` avec 3 essais automatiques en cas de micro-coupure réseau).
 3. Mise à jour des variables `.env` (`RESEND_API_KEY`, `GEMINI_API_KEY`) et génération automatique d’un `JWT_SECRET` unique propre à la VM (`~/.wonderword_jwt_secret`, droits `600`, jamais versionné).
 4. Reconstruction et redémarrage des 4 conteneurs (`docker compose up -d --build`). Vos données PostgreSQL (`pgdata`) et le cache des voix HD (`ttscache`) sont conservés dans des volumes dédiés et ne sont jamais effacés lors d’une mise à jour.
+5. Au redémarrage, le serveur exécute ses nettoyages idempotents (mentions Gutenberg, pages de titre et sommaires en tête de livre) avant de rouvrir l’API. Comptez 15 à 30 secondes pendant lesquelles l’API peut répondre `502` ; l’interface affiche alors un message clair au lieu d’une erreur technique.
+
+> **Accès évaluateur en production :** aucune configuration n’est nécessaire. Les comptes temporaires portent une adresse interne en `@temp.wonderword.local`, impossible à utiliser pour s’inscrire ou pour demander un nouveau mot de passe, et sont supprimés au-delà de 48 heures.

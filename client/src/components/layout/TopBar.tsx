@@ -32,6 +32,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   const displayUserName =
     user?.displayName?.trim() || user?.email?.split('@')[0] || 'Lecteur';
+  const isTempAccount = Boolean(user?.email?.endsWith('@temp.wonderword.local'));
   const userInitial = displayUserName.charAt(0).toUpperCase();
   const shortBreadcrumb = breadcrumb.split('/')[0]?.trim() || breadcrumb;
   const activeThemeLabel = UI_THEME_LABELS[uiTheme];
@@ -129,7 +130,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           onClick={() => onNavigate && onNavigate('settings')}
-          title={`Profil de ${displayUserName} (${user?.email || ''}) — Cliquer pour modifier`}
+          title={`Profil de ${displayUserName} (${isTempAccount ? 'session évaluateur temporaire 48 h' : user?.email || ''}) — Cliquer pour modifier`}
           className="flex items-center gap-2 px-1.5 sm:px-2.5 py-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer"
         >
           {user?.avatarUrl ? (

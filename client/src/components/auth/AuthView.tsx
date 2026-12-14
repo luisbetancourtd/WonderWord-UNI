@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Mail, Lock, User as UserIcon, MailCheck, KeySquare } from 'lucide-react';
+import { Mail, Lock, User as UserIcon, MailCheck, KeySquare, GraduationCap, ArrowRight } from 'lucide-react';
 import { BookOpenTextIcon } from '../common/BrandLogo';
 import { apiFetch, ApiError } from '../../lib/api';
 import type { User, AuthResponse } from '../../types';
@@ -16,6 +16,9 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [evaluatorName, setEvaluatorName] = useState('');
+  const [evaluatorLoading, setEvaluatorLoading] = useState(false);
+  const [evaluatorError, setEvaluatorError] = useState<string | null>(null);
   const [pendingSession, setPendingSession] = useState<{ token: string; user: User } | null>(null);
   
   const [verificationNotice, setVerificationNotice] = useState<{ email: string; emailSent?: boolean; verifyUrl?: string } | null>(null);
@@ -211,6 +214,35 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
       }
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleEvaluatorAccess = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setEvaluatorError(null);
+    setError(null);
+
+    const cleanName = evaluatorName.replace(/\s+/g, ' ').trim();
+    if (cleanName.length < 2) {
+      setEvaluatorError('Indiquez votre prénom ou nom (au moins 2 caractères).');
+      return;
+    }
+
+    setEvaluatorLoading(true);
+    try {
+      const response = await apiFetch<AuthResponse>('/auth/evaluator', {
+        method: 'POST',
+        body: JSON.stringify({ displayName: cleanName }),
+      });
+      onAuthSuccess(response.token, response.user);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setEvaluatorError(err.message);
+      } else {
+        setEvaluatorError("Impossible d'ouvrir la session évaluateur.");
+      }
+    } finally {
+      setEvaluatorLoading(false);
     }
   };
 
@@ -545,6 +577,54 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
                 </div>
               )}
             </form>
+
+            {/* Accès évaluateur rapide : nom uniquement, sans mot de passe, session temporaire 48 h */}
+            {mode === 'login' && (
+              <form
+                onSubmit={handleEvaluatorAccess}
+                className="mt-6 pt-5 border-t border-rule space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-sauge flex items-center gap-1.5">
+                    <GraduationCap size={15} />
+                    Accès évaluateur · Sans mot de passe
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sauge-wash text-sauge whitespace-nowrap flex-shrink-0">
+                    Temporaire 48 h
+                  </span>
+                </div>
+                <p className="text-[11.5px] text-ink-2 leading-snug m-0">
+                  Indiquez simplement votre nom pour ouvrir un espace isolé (0 livre, 0 carte), sans
+                  inscription ni mot de passe.
+                </p>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    maxLength={60}
+                    placeholder="Votre nom (ex. Prof. Martin)"
+                    value={evaluatorName}
+                    onChange={(e) => {
+                      setEvaluatorName(e.target.value);
+                      if (evaluatorError) setEvaluatorError(null);
+                    }}
+                    className="flex-1 min-w-0 bg-paper-warm border border-rule rounded-xl px-3.5 py-2.5 text-sm text-ink outline-none focus:border-sauge transition-colors"
+                  />
+                  <button
+                    type="submit"
+                    disabled={evaluatorLoading || isLoading}
+                    className="bg-sauge hover:bg-sauge-2 text-white text-xs font-bold px-4 py-2.5 rounded-xl inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 flex-shrink-0"
+                  >
+                    <span>{evaluatorLoading ? 'Ouverture…' : 'Entrer'}</span>
+                    {!evaluatorLoading && <ArrowRight size={14} />}
+                  </button>
+                </div>
+                {evaluatorError && (
+                  <p role="alert" className="text-xs font-semibold text-terre-ink m-0">
+                    {evaluatorError}
+                  </p>
+                )}
+              </form>
+            )}
           </>
         )}
       </div>

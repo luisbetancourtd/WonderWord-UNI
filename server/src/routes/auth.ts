@@ -16,7 +16,7 @@ export default async function authRoutes(server: FastifyInstance) {
       return reply.status(400).send({ message: 'Données manquantes' });
     }
 
-    if (!/^\S+@\S+\.\S+$/.test(email)) {
+    if (!/^\S+@\S+\.\S+$/.test(email) || email.endsWith('@temp.wonderword.local')) {
       return reply.status(400).send({ message: 'Format email invalide' });
     }
 
@@ -244,8 +244,8 @@ export default async function authRoutes(server: FastifyInstance) {
     const cleanEmail = String(email).toLowerCase().trim();
     const user = await server.prisma.user.findUnique({ where: { email: cleanEmail } });
 
-    // Pour la sécurité, on retourne un succès même si l'email n'existe pas
-    if (!user) {
+    // Pour la sécurité, on retourne un succès même si l'email n'existe pas (ou s'il s'agit d'un compte temporaire)
+    if (!user || user.email.endsWith('@temp.wonderword.local')) {
       return {
         success: true,
         message: 'Si cette adresse email est enregistrée, un lien de réinitialisation a été envoyé.',
@@ -446,6 +446,104 @@ export default async function authRoutes(server: FastifyInstance) {
       server.log.error(err);
       return reply.status(500).send({ message: 'Erreur lors de la validation Google' });
     }
+  });
+
+  // Accès évaluateur : crée une session temporaire isolée (48 h) sans mot de passe ni e-mail.
+  // Garde-fous : la route est publique, un script pourrait sinon créer des comptes sans fin.
+  // Plafonds globaux (l'adresse IP n'est pas fiable derrière les deux proxys nginx) :
+  // une classe entière peut entrer en même temps, une boucle automatique est arrêtée.
+  const EVALUATOR_WINDOW_MS = 15 * 60 * 1000;
+  const EVALUATOR_MAX_PER_WINDOW = 40;
+  const EVALUATOR_MAX_ACTIVE = 300;
+  let evaluatorCreations: number[] = [];
+
+  server.post('/evaluator', async (request, reply) => {
+    const now = Date.now();
+    evaluatorCreations = evaluatorCreations.filter((t) => now - t < EVALUATOR_WINDOW_MS);
+    if (evaluatorCreations.length >= EVALUATOR_MAX_PER_WINDOW) {
+      const retryAfter = Math.ceil((EVALUATOR_WINDOW_MS - (now - evaluatorCreations[0])) / 1000);
+      reply.header('Retry-After', String(retryAfter));
+      return reply.status(429).send({
+        message: `Trop d'ouvertures de sessions évaluateur en peu de temps. Réessayez dans ${Math.ceil(retryAfter / 60)} min.`,
+      });
+    }
+
+    const { displayName: rawDisplayName } = (request.body as { displayName?: unknown }) || {};
+    const displayName =
+      typeof rawDisplayName === 'string'
+        ? rawDisplayName.replace(/\s+/g, ' ').trim().slice(0, 60)
+        : '';
+
+    if (displayName.length < 2) {
+      return reply.status(400).send({
+        message: 'Veuillez indiquer votre prénom ou nom (au moins 2 caractères).',
+      });
+    }
+
+    // Nettoyage opportuniste des sessions temporaires expirées (> 48 h)
+    const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000);
+    await server.prisma.user
+      .deleteMany({
+        where: {
+          email: { endsWith: '@temp.wonderword.local' },
+          createdAt: { lt: cutoff },
+        },
+      })
+      .catch(() => {});
+    // Textes personnels du Studio devenus orphelins (leur seul lecteur a été purgé)
+    await server.prisma.book
+      .deleteMany({
+        where: {
+          publisher: 'Atelier de Lecture & Studio Phonétique',
+          createdAt: { lt: cutoff },
+          userBooks: { none: {} },
+        },
+      })
+      .catch(() => {});
+
+    const activeTemp = await server.prisma.user.count({
+      where: { email: { endsWith: '@temp.wonderword.local' } },
+    });
+    if (activeTemp >= EVALUATOR_MAX_ACTIVE) {
+      return reply.status(503).send({
+        message:
+          "Le nombre maximal de sessions évaluateur est atteint. Réessayez plus tard ou créez un compte avec votre e-mail.",
+      });
+    }
+    evaluatorCreations.push(now);
+
+    const tempEmail = `eval-${crypto.randomBytes(6).toString('hex')}@temp.wonderword.local`;
+
+    const user = await server.prisma.user.create({
+      data: {
+        email: tempEmail,
+        passwordHash: null,
+        displayName,
+        nativeLang: 'fr',
+        targetLang: 'de',
+        isVerified: true,
+      },
+    });
+
+    const token = server.jwt.sign(
+      { id: user.id, email: user.email },
+      { expiresIn: '48h' }
+    );
+
+    return {
+      token,
+      isTemporary: true,
+      message: `Session évaluateur ouverte pour ${user.displayName} (valable 48 h).`,
+      user: {
+        id: user.id,
+        email: user.email,
+        displayName: user.displayName,
+        nativeLang: user.nativeLang,
+        targetLang: user.targetLang,
+        avatarUrl: user.avatarUrl,
+        isVerified: user.isVerified,
+      },
+    };
   });
 
   // Réinitialiser uniquement les données d'apprentissage de l'utilisateur connecté (Mes Livres, annotations, cartes FSRS)

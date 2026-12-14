@@ -9,7 +9,13 @@ Bienvenue sur **WonderWord-UNI** ! Ce guide vous explique simplement comment uti
 
 ## 1. Premiers pas : un compte qui démarre vraiment à zéro
 
-Lorsque vous créez votre compte (avec votre **adresse e-mail** ou en un clic avec **Google**), votre espace personnel est **entièrement vide** :
+Trois portes d’entrée sont disponibles dès l’écran de connexion :
+- **Accès évaluateur (sans mot de passe) :** écrivez simplement votre prénom ou votre nom, puis cliquez sur **Entrer**. Vous obtenez un espace temporaire, isolé des autres et doté de toutes les fonctions, valable 48 heures ; il est ensuite supprimé automatiquement avec ses données. Attention : chaque entrée crée un nouvel espace, et après une déconnexion vous ne retrouverez pas le précédent. Cette porte est prévue pour l’enseignant et les camarades qui évaluent le projet.
+- **Compte Google** ou **adresse e-mail** : pour conserver vos lectures et vos révisions dans la durée.
+
+Si votre session expire pendant que l’application est ouverte, vous revenez à l’écran de connexion avec un message qui l’explique. Il suffit de vous reconnecter pour reprendre.
+
+Dans tous les cas, votre espace personnel démarre **entièrement vide** :
 - **0 livre** dans votre bibliothèque personnelle.
 - **0 carte** dans votre liste de vocabulaire.
 - **0 mot lu** et **0 jour de série** sur vos compteurs.
@@ -35,7 +41,8 @@ La Bibliothèque est divisée en deux onglets très simples :
 1. **Mes Livres :** vos livres personnels, triables par **Récents**, **Progression** ou **Titre**. Cliquez sur un livre pour reprendre votre lecture ou ouvrir sa **4e de couverture** (résumé, liste des chapitres, progression, **écoute d’un extrait audio** et retrait sécurisé).
 2. **Découvrir :** un grand catalogue gratuit de classiques en français et en allemand (issus de **Project Gutenberg** et **DraCor** : *Saint-Exupéry, Baudelaire, Voltaire, Proust, Verne, Goethe, Kafka, Schiller, Grimm…*).
    - Utilisez la **recherche en direct** (mise à jour automatique au fil de la saisie), les filtres de langue (**🇫🇷 Français** / **🇩🇪 Deutsch**), les filtres de niveau (**B1**, **B2**, **C1**) ou les **puces d’auteurs rapides**.
-   - Ouvrez la **4e de couverture** pour écouter un extrait audio avant de choisir, ou cliquez sur **Importer** : l’application récupère le texte intégral, le découpe proprement en chapitres et l’ajoute à *Mes Livres*.
+   - Ouvrez la **4e de couverture** pour écouter un extrait audio avant de choisir, ou cliquez sur **Importer** : l’application récupère le texte intégral, le découpe proprement en chapitres et l’ajoute à *Mes Livres*. Les pages d’éditeur (crédits de numérisation, page de titre, table des matières) sont retirées : la lecture commence directement au texte.
+   - Si vous retirez de *Mes Livres* le livre que vous étiez en train de lire, l’Atelier ouvre automatiquement un autre de vos livres.
 
 ---
 
@@ -56,7 +63,7 @@ Pensé pour lire longtemps et confortablement, sur grand écran comme sur télé
 - **Lecture par pages aérées :** chaque chapitre est découpé en pages courtes (3 paragraphes par page) pour ne jamais surcharger l’écran. Tournez les pages avec les boutons, avec les flèches `←` et `→` du clavier, ou d’un **geste de balayage latéral (swipe)** sur écran tactile (`Échap` referme les panneaux ouverts).
 - **Mots clés par niveau (A1 à C2) :** la barre située au-dessus de la page souligne jusqu’à 5 mots utiles par niveau de difficulté (`A1 · Base` jusqu’à `C2 · Érudit`). Cliquez sur un niveau pour n’afficher que celui-ci, ou passez en **Mode libre (tout cliquable)** pour pouvoir cliquer sur tous les mots du texte.
 - **Aides API :** choisissez la quantité de prononciations affichées au-dessus des lignes (*Légères*, *Standard*, *Fréquentes*, *Maximales* ou *Masquées*).
-- **Liaisons françaises (`‿`) :** survolez ou **touchez/cliquez** sur le petit arc `‿` entre deux mots pour voir quel son prononcer (`/z/`, `/n/`, `/t/`, `/v/` ou `/ʁ/`). L’application évite automatiquement les fausses liaisons devant plus de 150 familles de mots à *h aspiré* (comme *les harpies* ou *des huées*).
+- **Liaisons françaises (`‿`) :** survolez ou **touchez/cliquez** sur le petit arc `‿` entre deux mots pour voir quel son prononcer (`/z/`, `/n/`, `/t/`, `/v/` ou `/ʁ/`). L’application évite automatiquement les fausses liaisons devant 305 formes de mots à *h aspiré* (comme *les harpies* ou *des huées*).
 - **Audio V.O. :** cliquez sur **Audio V.O.** pour écouter la page lue à voix haute par une voix naturelle HD (avec choix de la voix et de la vitesse `0.8x`, `1.0x` ou `1.2x`).
 - **Signets et surlignage :** cliquez sur **Surligner**, choisissez une couleur et sélectionnez une phrase pour la garder en mémoire. Tous vos passages et marque-pages se retrouvent dans **Signets** (un clic vous ramène exactement au bon chapitre et à la bonne page).
 - **Que se passe-t-il quand vous cliquez sur un mot ?** Une fiche s’ouvre avec :
@@ -94,19 +101,21 @@ Plutôt que de vous faire réviser toutes vos cartes tous les jours, l’applica
 Le *shadowing* consiste à écouter une phrase prononcée naturellement, puis à la répéter à voix haute pour travailler son accent, ses voyelles et son rythme.
 
 1. **Choisir une phrase :** envoyez une phrase depuis votre lecture, votre Tableau de bord ou vos cartes, cliquez sur l’une des **Phrases d’exemple (FR / DE)** en haut de la page, ou écrivez votre propre texte via **Phrase libre**.
-2. **1. Écouter le modèle (HD) :** écoutez la voix haute définition. Vous pouvez ralentir le débit à `0.75x` en haut à droite pour bien entendre chaque syllabe.
-3. **2. Enregistrer & Analyser :** cliquez pour lancer le micro, vérifiez que la barre **Niveau micro** bouge bien pendant que vous parlez, puis cliquez sur **Arrêter**.
+2. **1. Écouter le modèle (HD) :** écoutez la voix haute définition. Le débit se règle sur `0.75x`, `1.0x` ou `1.25x` ; l’analyse du rythme tient compte de la vitesse choisie.
+3. **2. Enregistrer & Analyser :** cliquez pour lancer le micro, vérifiez que la barre **Niveau micro** bouge bien pendant que vous parlez, puis cliquez sur **Arrêter**. Si le navigateur refuse le micro, un message en français indique la marche à suivre. Une phrase compte au plus 600 caractères et un enregistrement 45 secondes ; au-delà de 12 analyses par minute, l’application demande d’attendre un peu.
 4. **Comprendre vos résultats simplement :**
    - **Mélodie et rythme de votre voix :** compare visuellement l’intonation de votre voix (en pointillés terracotta) avec celle du modèle (en vert sauge) et indique votre pourcentage de proximité rythmique.
    - **1. Mots reconnus & débit :** affiche les mots que le système a compris en vous écoutant, votre vitesse de parole et vos pauses.
    - **2. Clarté des voyelles :** situe vos voyelles sur un schéma simple (ouverture de la bouche, position de la langue vers l’avant ou vers l’arrière, très utile pour distinguer *u* `/y/` et *ou* `/u/`, ou `ü` et `u` en allemand) et donne un retour sur les voyelles nasales et le *r* français.
-   - **3. Rythme & fluidité :** compare votre vitesse au début, au milieu et à la fin de la phrase, suivi de **conseils pratiques** faciles à appliquer au prochain essai.
-5. **Entraînement de l’oreille (en bas de page) :** un exercice interactif sur des mots très proches en français et en allemand (*tu / tout*, *rue / roue*, *pu / pou*, *bon / banc*, *fée / fait*, *schön / schon*). Écoutez l’enregistrement, cliquez sur le mot entendu, puis réécoutez les deux mots côte à côte pour habituer votre oreille.
+   - **3. Rythme & fluidité :** compare votre vitesse au début, au milieu et à la fin de la phrase, suivi de **conseils pratiques** faciles à appliquer au prochain essai. Sur un enregistrement trop court pour juger le rythme, cet axe affiche **Non noté** plutôt qu’un score trompeur.
+5. **Entraînement de l’oreille (en bas de page) :** un exercice interactif sur des mots très proches en français et en allemand (*tu / tout*, *rue / roue*, *pu / pou*, *bon / banc*, *fée / fait*, *schön / schon*). Écoutez d’abord le mot (les réponses restent verrouillées tant qu’il n’a pas été entendu), cliquez sur le mot reconnu, puis réécoutez les deux mots côte à côte pour habituer votre oreille.
 
 ---
 
 ## 7. Confort visuel, Mobile & Paramètres
 
 - **Interface adaptative (ordinateur, tablette et smartphone dès 375 px) :** sur petit écran, le menu latéral se replie dans un tiroir accessible depuis la barre supérieure aux côtés de l’emblème **WonderWord**.
-- **3 ambiances de lecture (en haut à droite) :** *Papier clair* pour la journée, *Sépia doux* pour reposer les yeux pendant les longues lectures, et *Mode Nuit* pour lire dans l’obscurité.
-- **Profil & Paramètres :** modifiez votre prénom affiché, vos langues d’apprentissage (`Français` / `Deutsch`), ou utilisez le bouton **Réinitialiser ma progression** si vous souhaitez repartir de zéro sans supprimer votre compte.
+- **Deux réglages d’apparence, conservés au rechargement :**
+  - le **thème d’interface**, choisi dans *Profil & Paramètres*, change les polices, les formes et le relief : *Éditorial* (style par défaut, papier et aquarelles), *Kindle · Liseuse* (police de livre, angles nets, aucune ombre) ou *Rosée* (polices rondes, bordures pastel, boutons en relief) ;
+  - le **filtre de lecture**, accessible en un clic dans la barre supérieure (soleil, livre, lune), se pose sur le thème : *Jour* (sans filtre), *Sépia doux* ou *Mode Nuit*.
+- **Profil & Paramètres :** modifiez votre nom affiché, votre langue maternelle (français, allemand, espagnol ou anglais) et votre langue cible (français ou allemand), le thème et le filtre, la taille du texte en lecture, votre voix HD et sa vitesse (reprises par l’Atelier, le Vocabulaire et le Shadowing), l’affichage des liaisons et des aides API, les options FSRS (*Texte à trous* et *Audio auto*). Le bouton **Réinitialiser ma progression** efface uniquement vos livres, annotations et cartes, sans supprimer votre compte.

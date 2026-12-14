@@ -24,7 +24,7 @@ Le navigateur de l’utilisateur (ordinateur, tablette ou mobile dès 375 px) di
 ```mermaid
 flowchart TB
     subgraph ClientBrowser["Navigateur de l'utilisateur (Desktop et Mobile)"]
-        UI["Interface React 19 (Papier, Sepia, Nuit · Responsive)"]
+        UI["Interface React 19 (3 themes x 3 filtres · Responsive)"]
         WebAudio["Capture micro, VU-metre et conversion WAV 16 kHz"]
         WebSpeech["Voix locale du navigateur (mots rapides et secours)"]
     end
@@ -81,6 +81,7 @@ flowchart LR
     WordPanel -->|"Ajouter a mes cartes"| FSRS
     WordPanel -->|"Repeter a l'oral"| Shadow["5. Studio de Shadowing (Praat + DTW)"]
     FSRS -->|"Repeter a l'oral"| Shadow
+    Dash -->|"Mot du jour : Repeter a l'oral"| Shadow
 
     WordPanel -->|"Deja connu"| Mastered["Mot maitrise"]
     Dash -->|"Deja connu"| Mastered
@@ -177,7 +178,7 @@ erDiagram
 ## 4. Fonctionnement détaillé de chaque section
 
 ### 4.1 Inscription, connexion et sécurité (`AuthView`)
-Que l’utilisateur s’inscrive par e-mail ou via Google, le serveur vérifie les identifiants (y compris `email_verified` côté Google OAuth), signe un jeton JWT valable 7 jours avec un secret propre au serveur et ouvre un espace personnel vierge.
+Que l’utilisateur s’inscrive par e-mail ou via Google, le serveur vérifie les identifiants (y compris `email_verified` côté Google OAuth), signe un jeton JWT valable 7 jours avec un secret propre au serveur et ouvre un espace personnel vierge. L’accès évaluateur suit un chemin plus court : un nom suffit, le compte est temporaire et son jeton dure 48 heures. Quand un jeton expire alors que l’application est ouverte, la première requête refusée (`401`) ramène l’utilisateur à l’écran de connexion avec un message.
 
 ```mermaid
 flowchart TD
@@ -186,12 +187,17 @@ flowchart TD
     Choice -->|"Se connecter"| Login["Verification e-mail et mot de passe"]
     Choice -->|"Continuer avec Google"| Google["Verification du jeton Google OAuth et email_verified"]
     Choice -->|"Mot de passe oublie"| Forgot["Envoi d'un lien de reinitialisation valable 1 heure"]
+    Choice -->|"Acces evaluateur (nom seul)"| Eval["Compte temporaire isole (plafond global, purge apres 48 h)"]
 
     Reg --> Token["Signature du jeton JWT 7 jours (espace vierge a 0)"]
     Login --> Token
     Google --> Token
+    Eval --> TokenEval["Signature du jeton JWT 48 h (espace vierge a 0)"]
     Forgot -->|"Nouveau mot de passe"| Login
     Token --> AppInit["Chargement du profil et ouverture du Tableau de bord"]
+    TokenEval --> AppInit
+    AppInit -.->|"Jeton expire (401)"| Expired["Deconnexion propre et message sur l'ecran de connexion"]
+    Expired -.-> Choice
 ```
 
 ### 4.2 Tableau de bord (`DashboardView`)
@@ -228,8 +234,10 @@ flowchart TD
     Discover --> PreviewOrImport{"Action lecteur"}
     PreviewOrImport -->|"Consulter la fiche"| CoverModal
     PreviewOrImport -->|"Importer"| ServerImport["Telechargement integral, encodage UTF-8/Win-1252 et chapitrage"]
-    ServerImport --> SaveUserBook["Ajout dans Mes Livres"]
-    SaveUserBook --> OpenReader["Ouverture directe dans le Lecteur d'Ouvrage"]
+    ServerImport --> CleanStart["Retrait des credits, page de titre et sommaire au chapitre 1"]
+    CleanStart --> SaveUserBook["Ajout dans Mes Livres (compteurs de la barre laterale mis a jour)"]
+    SaveUserBook -->|"Importer et Lire"| OpenReader["Ouverture directe dans le Lecteur d'Ouvrage"]
+    SaveUserBook -->|"Ajouter pour plus tard"| Toast["Confirmation, le livre attend dans Mes Livres"]
 ```
 
 ### 4.4 Atelier de Lecture : Studio et Lecteur d’Ouvrage (`ReaderView`)
@@ -289,7 +297,7 @@ flowchart TD
 ```
 
 ### 4.6 Prononciation et Studio de Shadowing (`ShadowingView` + Praat)
-L’utilisateur écoute d’abord la phrase modèle en voix HD, enregistre sa voix avec contrôle du niveau micro en direct, puis reçoit un diagnostic sur trois axes calculé par Python/Praat, DTW et la reconnaissance vocale Gemini 2.5 Flash.
+L’utilisateur écoute d’abord la phrase modèle en voix HD, enregistre sa voix avec contrôle du niveau micro en direct, puis reçoit un diagnostic sur trois axes calculé par Python/Praat, DTW et la reconnaissance vocale Gemini 2.5 Flash. Le serveur Node refuse les textes de plus de 600 caractères et limite chaque compte à 12 analyses par minute ; le service Python refuse tout enregistrement de plus de 45 secondes avec un message explicite.
 
 ```mermaid
 sequenceDiagram
@@ -312,22 +320,59 @@ sequenceDiagram
     Mic-->>UI: Normalise le fichier WAV 16 kHz et verifie le signal
 
     UI->>API: Envoie la voix de l'utilisateur et l'audio de reference
-    API->>Praat: Transmet les fichiers apres verification JWT (max 15 Mo)
-    Praat->>Praat: Mesure F0, voyelles normalisees (F3/F0), syllabes et rythme DTW
+    API->>Praat: Transmet les fichiers apres verification JWT (15 Mo, 600 caracteres, 12 analyses/min)
+    Praat->>Praat: Mesure F0, voyelle focale normalisee (F3/F0), /R/, syllabes et rythme DTW (vitesse d'ecoute)
     Praat->>Gemini: Transcrit les mots prononces (Gemini 2.5 Flash ASR)
+    Praat->>Gemini: Redige le retour du Coach vocal (repli local Praat hors ligne)
     Praat-->>API: Renvoie les 3 axes, courbes F0, carte vocalique et conseils
     API-->>UI: Affiche les graphiques comparatifs et les conseils pratiques
 ```
 
 ### 4.7 Navigation responsive, thèmes visuels et profil (`TopBar`, `RailSidebar` & `SettingsView`)
-Depuis n’importe quel écran, sur bureau comme sur mobile (dès 375 px), l’utilisateur accède au tiroir de navigation, aux 5 ambiances visuelles persistées et aux réglages complets de lecture, voix HD et révisions.
+Depuis n’importe quel écran, sur bureau comme sur mobile (dès 375 px), l’utilisateur accède au tiroir de navigation, au filtre de lecture et aux réglages complets de lecture, voix HD et révisions. L’apparence se règle en deux couches : un thème d’interface (polices, formes, relief) choisi dans *Profil & Paramètres*, et un filtre de lecture posé dessus depuis la barre supérieure.
 
 ```mermaid
 flowchart LR
-    Shell["Interface Responsive (Desktop et Mobile iPhone SE)"] --> Topbar["Barre superieure : menu mobile, logo BookOpenText et 5 themes"]
-    Topbar --> Theme["5 ambiances persistees : Papier, Sepia, Kindle, Rosee, Nuit"]
-    Shell --> Sidebar["Rail lateral / Tiroir mobile : 5 espaces et anneau d'activite"]
-    Sidebar --> Settings["Profil et Parametres : nom, langues FR/DE, theme, voix HD, taille texte, FSRS"]
+    Shell["Interface Responsive (Desktop et Mobile iPhone SE)"] --> Topbar["Barre superieure : menu mobile, logo BookOpenText et 3 filtres rapides"]
+    Topbar --> Filter["Filtre de lecture (data-filter) : Jour, Sepia doux, Nuit"]
+    Shell --> Sidebar["Rail lateral / Tiroir mobile : 6 espaces et anneau d'activite"]
+    Sidebar --> Settings["Profil et Parametres : nom, langues, theme, filtre, voix HD, taille texte, FSRS"]
+    Settings --> Theme["Theme d'interface (data-theme) : Editorial, Kindle, Rosee"]
+    Theme --> Combo["9 combinaisons appliquees avant le premier rendu"]
+    Filter --> Combo
     Settings --> ResetOwn["Bouton Reinitialiser ma progression"]
     ResetOwn --> DeleteScope["Suppression uniquement des livres, notes et cartes du compte connecte"]
+```
+
+### 4.8 Connexions entre les modules (`App.tsx`)
+Les écrans échangent un petit nombre d’informations. Si l’une de ces liaisons casse, l’application paraît vide ou incohérente : c’est pourquoi elles ont été vérifiées de bout en bout dans un navigateur réel (import, lecture, carte, révision, Shadowing, retrait d’un livre, expiration de session, remise à zéro).
+
+```mermaid
+flowchart TB
+    subgraph Sources["Ecrans qui modifient l'etat"]
+        Dash["Tableau de bord"]
+        Lib["Bibliotheque"]
+        Settings["Profil et Parametres"]
+        Api["apiFetch (lib/api.ts)"]
+    end
+    App["App.tsx (etat partage)"]
+    subgraph Usage["Ecrans qui l'utilisent"]
+        Reader["Atelier de Lecture"]
+        Vocab["Vocabulaire FSRS"]
+        Shadow["Studio de Shadowing"]
+        Rail["Barre laterale (livres, cartes, activite)"]
+    end
+
+    Dash -->|"Livre + chapitre a reprendre"| App
+    Lib -->|"Import / retrait"| App
+    Settings -->|"Reinitialisation"| App
+    Api -.->|"401 : session expiree"| App
+    App -->|"activeBookId, chapitre, mode"| Reader
+    App -->|"refreshSidebarStats"| Rail
+    Reader -->|"Carte avec phrase du livre"| Vocab
+    Dash -->|"wonderword_shadowing_target"| Shadow
+    Reader -->|"wonderword_shadowing_target"| Shadow
+    Vocab -->|"wonderword_shadowing_target"| Shadow
+    Settings -.->|"Voix, vitesse, liaisons, FSRS (localStorage)"| Reader
+    Settings -.->|"Voix et vitesse"| Shadow
 ```

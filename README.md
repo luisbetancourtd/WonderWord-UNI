@@ -29,7 +29,7 @@
   <img src="https://img.shields.io/badge/PostgreSQL_17-7_Tables_·_2_810_Lemmes-282031?style=flat-square&logo=postgresql&logoColor=7b9bd1" alt="PostgreSQL 17" />
   <img src="https://img.shields.io/badge/Python_3.12-FastAPI_·_Praat_DTW-282031?style=flat-square&logo=python&logoColor=ffcd11" alt="Python 3.12" />
   <img src="https://img.shields.io/badge/Docker_Compose-4_Conteneurs_·_CI%2FCD_Azure-282031?style=flat-square&logo=docker&logoColor=2496ed" alt="Docker" />
-  <img src="https://img.shields.io/badge/Tests_Praat-18%2F18_Pass-006a64?style=flat-square" alt="Tests Praat 18/18" />
+  <img src="https://img.shields.io/badge/Tests_Praat-25%2F25_Pass-006a64?style=flat-square" alt="Tests Praat 25/25" />
 </p>
 
 <p>
@@ -50,12 +50,12 @@
 
 | Ressource | Contenu | Lien |
 | :--- | :--- | :--- |
-| **🌐 Application en production** | VM Linux Azure, HTTPS, comptes vierges à `0`, connexion Google OAuth ou e-mail | [**wonderword.luisbetancourt.fr**](https://wonderword.luisbetancourt.fr) |
+| **🌐 Application en production** | VM Linux Azure, HTTPS, comptes vierges à `0`, **Accès évaluateur sans mot de passe (48 h)**, Google OAuth ou e-mail | [**wonderword.luisbetancourt.fr**](https://wonderword.luisbetancourt.fr) |
 | **📖 Livraison 01** | Genèse, direction artistique « Cinq Pigments », maquettes HTML et choix Praat | [Carnet 01 (`index.html`)](https://luisbetancourtd.github.io/WonderWord-UNI/index.html) |
 | **☁️ Livraison 02** | VM Azure, Docker Compose, Nginx SSL, CI/CD, comptes et Bibliothèque | [Carnet 02 (`index0.html`)](https://luisbetancourtd.github.io/WonderWord-UNI/index0.html) |
 | **📚 Livraison 03** | Atelier de Lecture dual, EPUB/PDF, transcription API `<ruby>` et corpus A1–C2 | [Carnet 03 (`index2.html`)](https://luisbetancourtd.github.io/WonderWord-UNI/index2.html) |
 | **🔬 Livraison 04 (Finale)** | FSRS-4.5, liaisons FR, voix HD Gemini, Studio Praat/DTW, mobile et bilan final | [**Carnet 04 (`index3.html`)**](https://luisbetancourtd.github.io/WonderWord-UNI/index3.html) |
-| **📘 Guides `docs/`** | [Guide Utilisateur](docs/GUIDE_UTILISATEUR.md) · [Guide d’Installation](docs/GUIDE_INSTALLATION.md) · [Documentation Technique](docs/DOCUMENTATION_TECHNIQUE.md) · [**11 Schémas Mermaid**](docs/ARCHITECTURE_ET_FLUX.md) | Dossier [`docs/`](docs/ARCHITECTURE_ET_FLUX.md) |
+| **📘 Guides `docs/`** | [Guide Utilisateur](docs/GUIDE_UTILISATEUR.md) · [Guide d’Installation](docs/GUIDE_INSTALLATION.md) · [Documentation Technique](docs/DOCUMENTATION_TECHNIQUE.md) · [**12 Schémas Mermaid**](docs/ARCHITECTURE_ET_FLUX.md) | Dossier [`docs/`](docs/ARCHITECTURE_ET_FLUX.md) |
 
 ---
 
@@ -76,6 +76,9 @@ Lire Baudelaire, Voltaire, Goethe ou Kafka en version originale bute vite sur qu
 > [!IMPORTANT]
 > **Aucun chiffre fictif au démarrage.** Chaque nouvel inscrit ouvre un compte vide : `0 livre`, `0 carte`, `0 mot lu`, `0 jour de série`. Chaque compteur reflète uniquement les lectures et révisions enregistrées dans PostgreSQL.
 
+> [!NOTE]
+> **Accès évaluateur.** Pour l’enseignant et les camarades de promotion, l’écran de connexion propose une entrée *Accès évaluateur · Sans mot de passe* : il suffit d’écrire son nom. Le serveur crée alors un compte temporaire isolé, vide, avec toutes les fonctions de l’application, valable 48 heures. Passé ce délai, le compte et ses données sont supprimés automatiquement. Chaque entrée ouvre un nouvel espace : une personne qui se déconnecte ne retrouve donc pas le précédent. Un plafond global (40 ouvertures par quart d’heure, 300 comptes actifs au maximum) empêche la création de comptes en boucle par un script.
+
 ---
 
 <a id="processus-de-creation"></a>
@@ -92,7 +95,7 @@ flowchart LR
 
 ### Identité visuelle : les Cinq Pigments Littéraires
 
-L’interface s’appuie sur **3 ambiances de lecture** (*Papier clair*, *Sépia doux*, *Mode Nuit*), l’emblème SVG **`BookOpenText`** et cinq pigments à fonction fixe :
+L’apparence repose sur deux réglages indépendants, mémorisés sur l’appareil. Le **thème d’interface** change les polices, les arrondis, les bordures et le relief : *Éditorial* (par défaut, Libre Caslon et aquarelles), *Kindle · Liseuse* (Newsreader, angles nets, aucune ombre) ou *Rosée* (Fredoka et Nunito, bordures pastel, boutons en relief). Le **filtre de lecture** (*Jour*, *Sépia doux*, *Mode Nuit*) se pose ensuite sur le thème choisi, en un clic depuis la barre supérieure. Les neuf combinaisons ont été vérifiées pour le contraste du texte. L’ensemble garde l’emblème SVG **`BookOpenText`** et cinq pigments à fonction fixe :
 
 | Pigment | Code | Usage dans l’application |
 | :--- | :--- | :--- |
@@ -132,7 +135,7 @@ L’interface s’appuie sur **3 ambiances de lecture** (*Papier clair*, *Sépia
 ---
 
 <a id="fonctionnalites"></a>
-## ✨ 3. Les 5 espaces de l’application
+## ✨ 3. Les 6 espaces de l’application
 
 ### 1. 📊 Tableau de bord (`DashboardView`)
 - **Compteurs réels** : mots lus calculés d’après l’avancement des chapitres, livres actifs, série de jours consécutifs (`lastReadAt`, `createdAt`, `lastReview`) et progression par langue.
@@ -143,6 +146,7 @@ L’interface s’appuie sur **3 ambiances de lecture** (*Papier clair*, *Sépia
 - **Sources connectées** : **Project Gutenberg** (via Gutendex et le miroir rapide de Waterloo `mirror.csclub.uwaterloo.ca`) et **DraCor** (théâtre classique FR/DE).
 - **Recherche et tri** : requête en direct (debounce `320 ms`), filtres `FR`/`DE` et `B1–C1`, puces d’auteurs rapides, tri de *Mes Livres* (*Récents*, *Progression*, *Titre*).
 - **Modale 4e de couverture** : résumé, **écoute d’un extrait audio**, accès direct par chapitre, détection d’encodage UTF-8/Windows-1252, découpage en chapitres et auto-réparation (`healBookChaptersIfTruncated`).
+- **Texte propre dès la première page** : les mentions Gutenberg, les crédits de numérisation, les notes de transcription, la page de titre et la table des matières sont retirés à l’import (`stripLeadingFrontMatter`). Un nettoyage idempotent au démarrage du serveur corrige aussi les livres importés avant ce traitement. Les textes personnels du Studio ne sont jamais modifiés.
 
 ### 3. 📖 Atelier de Lecture dual (`ReaderView`)
 - **Mode 1, Studio & Atelier** : collage libre ou import `.TXT`, `.MD`, `.HTML`, `.EPUB` (et `.PDF` à texte sélectionnable), **brouillon sauvegardé en session** (`sessionStorage`), bascule mobile *Éditeur / Aperçu*, enregistrement direct dans *Mes Livres*.
@@ -165,7 +169,14 @@ L’interface s’appuie sur **3 ambiances de lecture** (*Papier clair*, *Sépia
   - **Normalisation du conduit vocal** (`estimate_vocal_tract_scale` par $F_3$ et $F_0$) et mesure au cœur stable des voyelles (60 % centraux) sur l’inventaire français (12 voyelles orales + nasales) et allemand (15 voyelles dont `/ʏ, ɪ, ʊ, ø, y/`).
   - **Découpage syllabique** par creux d’intensité, calcul des pauses ($\ge 250\text{ ms}$) et **DTW sur MFCC** calibré contre l’audio HD Gemini (`reference_audio`, repli `espeak-ng`).
   - **Suivi mot à mot (ASR) et Coach vocal** : transcription **Gemini 2.5 Flash** (ou Vosk local) avec mise en couleur mot par mot, puis synthèse pédagogique en langage clair (**Coach vocal Praat + IA**, avec repli local Praat hors ligne).
-- **Entraînement de l’oreille (HVPT)** : paires minimales (*tu/tout*, *rue/roue*, *pu/pou*, *bon/banc*, *fée/fait*, *schön/schon*).
+- **Mesures prudentes** : la voyelle focale est cherchée là où le mot cible la place, le `/ʁ/` dévoisé après une consonne sourde (*craie*, *quatre*) reste reconnu comme uvulaire, et le rythme tient compte du débit de la voix modèle. Sur un enregistrement trop court, l’axe rythmique affiche *Non noté* au lieu d’un score peu fiable.
+- **Entraînement de l’oreille (HVPT)** : paires minimales (*tu/tout*, *rue/roue*, *pu/pou*, *bon/banc*, *fée/fait*, *schön/schon*). Les réponses restent verrouillées tant que le mot n’a pas été écouté.
+
+### 6. ⚙️ Profil & Paramètres (`SettingsView`)
+- **Profil** : nom affiché (1 à 60 caractères), langue maternelle (`fr`, `de`, `es`, `en`) et langue cible (`fr`, `de`), contrôlés côté serveur. Le bouton d’enregistrement reste inactif tant que rien n’a changé.
+- **Apparence** : thème d’interface et filtre de lecture, avec un aperçu fidèle de chaque combinaison.
+- **Lecture et révisions** : taille du texte, voix HD et vitesse (réutilisées par le Lecteur, le Vocabulaire et le Shadowing), affichage des liaisons, seuil d’annotation API, texte à trous et audio automatique par défaut.
+- **Données** : remise à zéro de la progression (livres, annotations, cartes), qui vide aussi le brouillon du Studio et le mot en attente dans le Shadowing.
 
 ---
 
@@ -174,12 +185,14 @@ L’interface s’appuie sur **3 ambiances de lecture** (*Papier clair*, *Sépia
 
 ### 4.1 Les 4 conteneurs Docker et l’isolation réseau
 
-Seuls `wonderword-client` (`:3000`) et `wonderword-server` (`:5000`) sont publiés derrière Nginx HTTPS. PostgreSQL (`:5432`) et Python/Praat (`:8001`) restent confinés sur le réseau privé Docker. Fastify vérifie le JWT sur les routes privées (y compris `POST /api/tts/speak` et `POST /api/phonetics/analyze`), contrôle `email_verified` côté Google OAuth, utilise un `JWT_SECRET` généré localement sur la VM et limite chaque fichier audio à `15 Mo`.
+Seuls `wonderword-client` (`:3000`) et `wonderword-server` (`:5000`) sont publiés derrière Nginx HTTPS. PostgreSQL (`:5432`) et Python/Praat (`:8001`) restent confinés sur le réseau privé Docker. Fastify vérifie le JWT sur les routes privées (y compris `POST /api/tts/speak` et `POST /api/phonetics/analyze`), contrôle `email_verified` côté Google OAuth, utilise un `JWT_SECRET` généré localement sur la VM et limite chaque fichier audio à `15 Mo`. L’analyse vocale accepte au plus 600 caractères de texte et 45 secondes d’audio, avec 12 analyses par minute et par compte (réponse `429` et en-tête `Retry-After` au-delà).
+
+Les modules restent liés entre eux par un état partagé : livre actif, chapitre, compteurs de la barre latérale, préférences et mot envoyé au Shadowing. Quand une session expire en cours d’utilisation, l’application déconnecte proprement et affiche un message, au lieu de laisser des écrans vides. Une coupure réseau ou un redémarrage du serveur produit un message clair en français. Le fichier `index.html` est servi sans cache, si bien qu’un navigateur ne garde jamais une version périmée après un déploiement.
 
 ```mermaid
 flowchart TB
     subgraph Browser["Navigateur de l'utilisateur (Desktop et Mobile)"]
-        SPA["Interface React 19 (Papier, Sepia, Nuit · Responsive)"]
+        SPA["Interface React 19 (3 themes x 3 filtres · Responsive)"]
         Mic["Capture micro WAV 16 kHz et VU-metre"]
     end
 
@@ -223,13 +236,14 @@ flowchart LR
     Inspect -->|"Ajouter a mes cartes"| Deck
     Inspect -->|"Repeter a l'oral"| Lab["Studio de Shadowing (Praat + DTW + ASR)"]
     Deck -->|"Repeter a l'oral"| Lab
+    Dash -->|"Mot du jour : Repeter a l'oral"| Lab
     Deck -->|"21 jours d'ancrage et 4 bonnes reponses"| Master["Mot maitrise"]
     Inspect -->|"Deja connu"| Master
     Master -->|"Masque automatiquement dans tous les livres et le Mot du jour"| Read
 ```
 
 > [!TIP]
-> Les **11 diagrammes Mermaid** (chronologie, vue globale, schéma relationnel PostgreSQL complet à 7 tables et flux de chaque écran) sont regroupés dans [`docs/ARCHITECTURE_ET_FLUX.md`](docs/ARCHITECTURE_ET_FLUX.md).
+> Les **12 diagrammes Mermaid** (chronologie, vue globale, schéma relationnel PostgreSQL complet à 7 tables et flux de chaque écran) sont regroupés dans [`docs/ARCHITECTURE_ET_FLUX.md`](docs/ARCHITECTURE_ET_FLUX.md).
 
 ### 4.3 Répartition exacte du corpus fréquentiel A1–C2
 
@@ -270,7 +284,7 @@ Le cadre initial du cours visait un déploiement statique sur **GitHub Pages**. 
 <details>
 <summary><strong>▶️ Scénario pas à pas pour une présentation en direct</strong></summary>
 
-1. **Compte vierge (`0:30`)** : ouvrir [wonderword.luisbetancourt.fr](https://wonderword.luisbetancourt.fr), se connecter avec Google ou créer un compte. Vérifier `0 livre`, `0 carte`, `0 mot lu`, changer de thème (*Papier / Sépia / Nuit*) et montrer le *Mot du jour* A1–C2.
+1. **Compte vierge (`0:30`)** : ouvrir [wonderword.luisbetancourt.fr](https://wonderword.luisbetancourt.fr) et utiliser **Accès évaluateur · Sans mot de passe** (un simple nom ouvre une session temporaire isolée de 48 h, sans inscription), Google OAuth ou e-mail. Vérifier `0 livre`, `0 carte`, `0 mot lu`, tester un thème d’interface (*Éditorial / Kindle / Rosée*) avec les 3 filtres rapides (*Jour / Sépia doux / Mode Nuit*) et montrer le *Mot du jour* A1–C2.
 2. **Bibliothèque (`1:00`)** : dans *Bibliothèque → Découvrir*, filtrer sur `FR` ou `DE` et `B1–C1`, ouvrir une 4e de couverture pour écouter l’extrait audio, puis cliquer sur **Importer** (*Candide*, *Les Fleurs du Mal*, *Faust* ou *Kafka*).
 3. **Atelier de Lecture (`1:30`)** : isoler un niveau (`B2` ou `C1`), toucher un arc de liaison `‿` (et pointer un mot à *h aspiré* non lié), cliquer sur un mot pour écouter **la phrase entière en voix HD**, l’ajouter aux cartes, puis montrer brièvement le *Mode Studio*.
 4. **Vocabulaire FSRS-4.5 (`1:00`)** : activer **Texte à trous**, écouter la phrase HD, noter une carte (`1–4`), annuler avec **`Ctrl+Z`**, puis marquer un mot *Maîtrisé* et vérifier sa disparition immédiate dans le livre.
@@ -305,7 +319,7 @@ docker compose up -d --build
 ### Vérification qualité et tests automatiques
 
 ```bash
-# 1. 18 tests unitaires Python / Praat (DSP 50 Hz, voyelles FR/DE, voix aiguës, DTW, silences, diff lexical, coach)
+# 1. 25 tests unitaires Python / Praat (DSP 50 Hz, voyelles FR/DE, voix aiguës, /ʁ/ dévoisé, DTW, clips courts, diff lexical, coach)
 python -m unittest discover -s phonetics/tests -v
 
 # 2. Compilation TypeScript stricte et bundle Vite
@@ -327,7 +341,7 @@ WonderWord-UNI/
 │   ├── GUIDE_UTILISATEUR.md         # Mode d'emploi de chaque écran
 │   ├── GUIDE_INSTALLATION.md        # Docker, mode dev, tests et déploiement Azure
 │   ├── DOCUMENTATION_TECHNIQUE.md   # Architecture, 7 tables Prisma, moteurs et routes API
-│   └── ARCHITECTURE_ET_FLUX.md      # 11 diagrammes Mermaid (genèse, architecture, BDD et vues)
+│   └── ARCHITECTURE_ET_FLUX.md      # 12 diagrammes Mermaid (genèse, architecture, BDD, vues et connexions)
 ├── client/                          # Frontend React 19 + TypeScript + Vite 8 + Tailwind + Nginx
 │   ├── public/favicon.svg           # Emblème SVG officiel BookOpenText
 │   └── src/
@@ -340,7 +354,7 @@ WonderWord-UNI/
 │       └── services/                # catalog.ts, corpusLexicon.ts, fsrs.ts, linguistics.ts, tts.ts, email.ts
 ├── phonetics/                       # Microservice Python 3.12 + FastAPI + Praat (parselmouth)
 │   ├── app/                         # main.py, analysis.py (F0, formants normalisés, DTW, Gemini/Vosk ASR)
-│   ├── tests/test_analysis.py       # 18 tests unitaires acoustiques (18/18 OK)
+│   ├── tests/test_analysis.py       # 25 tests unitaires acoustiques (25/25 OK)
 │   └── README.md / ROADMAP.md       # Documentation du labo vocal et feuille de route acoustique
 ├── .github/workflows/deploy.yml     # CI/CD automatique sur VM Azure à chaque push sur main
 ├── .env.example                     # Modèle de configuration prêt à copier (clés optionnelles)
@@ -355,11 +369,11 @@ WonderWord-UNI/
 ### 8.1 Livré et vérifié en production
 - [x] **4 conteneurs Docker orchestrés**, déployés par GitHub Actions, avec volumes persistants (`pgdata`, `ttscache`) et sécurité renforcée (`JWT` par VM, `POST /api/tts/speak` authentifié, `email_verified` Google OAuth).
 - [x] **Parcours FR / DE partant réellement de zéro** (`0 livre`, `0 carte`, `0 mot lu`).
-- [x] **Interface responsive jusqu’à iPhone SE (`375 px`)** avec emblème `BookOpenText`, carrousel *Lecture en cours*, *Mot du jour* A1–C2 et 3 thèmes de lecture.
+- [x] **Interface responsive jusqu’à iPhone SE (`375 px`)** avec emblème `BookOpenText`, carrousel *Lecture en cours*, *Mot du jour* A1–C2, **3 thèmes d’interface complets** (*Éditorial, Kindle, Rosée*) combinables avec **3 filtres de lecture rapides** (*Jour, Sépia doux, Mode Nuit*), **Accès évaluateur temporaire (48 h)** et page *Profil & Paramètres* complète.
 - [x] **Bibliothèque connectée** (Gutenberg/Waterloo et DraCor) : recherche live `320 ms`, filtres `FR/DE` et `B1–C1`, puces d’auteurs, tri, 4e de couverture avec extrait audio et chapitrage automatique.
 - [x] **Atelier de Lecture complet** : Studio (brouillon en session, onglets mobiles) et Lecteur (swipe tactile, `305` formes *h aspiré*, liaisons tactiles `‿`, mots-clés A1–C2, voix HD Gemini en cache disque).
 - [x] **Révisions FSRS-4.5 en contexte** : texte à trous, audio auto, annulation `Ctrl+Z` (`/restore`), *Réviser en avance* et masquage global des mots maîtrisés.
-- [x] **Studio de Shadowing Praat + DTW + Gemini ASR & Coach** : filtre DSP (`75–7800 Hz`), mesure SNR micro, normalisation conduit vocal ($F_3/F_0$), suivi mot à mot, retour coach en langage clair, HVPT et **18/18 tests unitaires**.
+- [x] **Studio de Shadowing Praat + DTW + Gemini ASR & Coach** : filtre DSP (`75–7800 Hz`), mesure SNR micro, normalisation conduit vocal ($F_3/F_0$), suivi mot à mot, retour coach en langage clair, HVPT et **25/25 tests unitaires**.
 
 ### 8.2 Limites actuelles assumées
 

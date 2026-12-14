@@ -14,12 +14,14 @@ L’application est découpée en **4 conteneurs Docker** reliés par un réseau
 
 | Conteneur | Technologies utilisées | Port | Son rôle concret |
 | :--- | :--- | :--- | :--- |
-| `wonderword-client` | React 19, TypeScript, Vite 8, Tailwind CSS, Nginx | `3000` | L’interface web responsive (desktop jusqu’à iPhone SE 375 px) : affichage des livres en 3 thèmes, emblème SVG `BookOpenText`, prononciation au-dessus des mots (`<ruby>`), gestes tactiles, capture du micro en WAV 16 kHz et tracé des courbes vocales en SVG. |
+| `wonderword-client` | React 19, TypeScript, Vite 8, Tailwind CSS, Nginx | `3000` | L’interface web responsive (desktop jusqu’à iPhone SE 375 px) : 3 thèmes d’interface combinables avec 3 filtres de lecture, emblème SVG `BookOpenText`, prononciation au-dessus des mots (`<ruby>`), gestes tactiles, capture du micro en WAV 16 kHz et tracé des courbes vocales en SVG. |
 | `wonderword-server` | Node.js 24, Fastify 5, Prisma ORM 6, JWT, Bcrypt | `5000` | Le cœur du système : comptes utilisateurs (e-mail + Google OAuth), téléchargement et découpage des livres, calcul des révisions FSRS-4.5 (avec restauration/annulation), cache des voix HD et relais sécurisé vers le moteur vocal. |
 | `wonderword-postgres` | PostgreSQL 17 Alpine | `5432` (interne) | La base de données relationnelle qui stocke les 7 tables du projet : comptes, livres, chapitres, lectures, annotations, cartes de vocabulaire et lexique français/allemand. |
 | `wonderword-phonetics` | Python 3.12, FastAPI, `praat-parselmouth`, `espeak-ng`, `ffmpeg` | `8001` (interne) | L’atelier d’analyse acoustique : il reçoit un enregistrement vocal et mesure la mélodie, les voyelles normalisées, le rythme DTW et les mots prononcés. |
 
 > **Isolation réseau & sécurité :** Seuls le site web (`client`) et l’API Node (`server`) sont publiés par Nginx. PostgreSQL (`127.0.0.1:5432`) et Python/Praat (`127.0.0.1:8001`) ne sont jamais exposés publiquement : toutes les requêtes transitent par Fastify, qui vérifie le jeton JWT (signé par un secret généré localement par serveur), contrôle `email_verified` sur Google OAuth, n’expose jamais les liens de réinitialisation en production (`exposeAuthLinks`) et plafonne les enregistrements audio à 15 Mo.
+>
+> **Validation et limites :** les champs libres sont bornés côté serveur (nom affiché de 1 à 60 caractères, mot d’une carte limité à 120 caractères, langues contrôlées par liste fermée). L’analyse vocale refuse plus de 600 caractères de texte ou 45 secondes d’audio et accepte 12 analyses par minute et par compte (`429` + `Retry-After`). La route publique `POST /api/auth/evaluator` est plafonnée globalement à 40 créations par quart d’heure et 300 comptes temporaires actifs.
 
 ### Pourquoi cette architecture plutôt qu’un site statique (GitHub Pages) ou un BaaS propriétaire ?
 
@@ -52,6 +54,7 @@ Le fichier [`server/prisma/schema.prisma`](../server/prisma/schema.prisma) défi
 ### 3.1 Importation et réparation automatique des livres (`server/src/services/catalog.ts`)
 - **Catalogue fédéré :** l’onglet *Découvrir* interroge à la fois **Project Gutenberg** (via Gutendex et le miroir universitaire rapide de Waterloo `mirror.csclub.uwaterloo.ca`) et **DraCor** (théâtre classique français et allemand), avec filtrage par langue (`fr`/`de`) et niveau (`B1–C1`).
 - **Nettoyage et chapitrage :** lors de l’importation, le serveur détecte l’encodage du texte (UTF-8 ou Windows-1252), retire les mentions légales Gutenberg et découpe l’œuvre en chapitres équilibrés (`splitTextIntoChapters`).
+- **Début de lecture propre (`stripLeadingFrontMatter`) :** beaucoup de numérisations ouvrent le chapitre 1 sur des crédits (*Produced by…*), des notes de transcription, une page de titre ou une table des matières. Le serveur retire ces paragraphes au début du premier chapitre, de façon prudente : il s’arrête au premier vrai paragraphe de prose et ne supprime jamais plus de 70 % du chapitre. Le même traitement s’exécute au démarrage sur les livres déjà en base (idempotent) et laisse intacts les textes personnels du Studio.
 - **Réparation automatique (`healBookChaptersIfTruncated`) :** si un livre en base ne contenait qu’un court extrait, son ouverture déclenche automatiquement le téléchargement du texte intégral en arrière-plan.
 
 ### 3.2 Détection des liaisons françaises (`client/src/lib/frenchLiaison.ts`)
@@ -85,7 +88,17 @@ Lorsqu’un utilisateur s’enregistre dans le Studio de Shadowing :
 1. **Capture navigateur (`client/src/lib/phonetics.ts`) :** le micro est capturé via WebRTC (réduction de bruit + VU-mètre temps réel), converti en **WAV mono 16 kHz** normalisé en pic, avec alerte immédiate si le signal est muet.
 2. **Mesures Praat & normalisation du conduit vocal :** Python extrait $F_0$, l’intensité et les formants ($F_1, F_2, F_3$). La fonction `estimate_vocal_tract_scale` utilise $F_3$ et $F_0$ pour normaliser les formants entre voix féminines et masculines avant classification sur l’inventaire vocalique français (`/i, y, u, e, ø, o, ə, ɛ, œ, ɔ, a, ɑ/`) ou allemand (`/i, ɪ, y, ʏ, u, ʊ, e, ø, o, ə, ɛ, œ, ɔ, a, ɑ/`).
 3. **Rythme et alignement DTW :** le découpage syllabique détecte les creux locaux d’intensité dans la parole continue pour estimer le débit (`syll./s`) et les pauses ($\ge 250\text{ ms}$). Le **DTW bandé** sur coefficients MFCC compare l’essai de l’utilisateur à l’audio HD du modèle (`reference_audio`, ou repli `espeak-ng`).
-4. **Axe lexical (ASR) :** l’enregistrement est transcrit par `gemini-2.5-flash` (ou un modèle Vosk local si `VOSK_MODEL_PATH` est monté) et confronté mot à mot au texte cible (WER / taux de reconnaissance).
+4. **Axe lexical (ASR) :** l’enregistrement est transcrit par `gemini-2.5-flash` (ou un modèle Vosk local si `VOSK_MODEL_PATH` est monté) et confronté mot à mot au texte cible (WER / taux de reconnaissance). La clé Gemini part dans l’en-tête `x-goog-api-key`, jamais dans l’URL.
+5. **Garde-fous de mesure :** la voyelle focale est cherchée à la position attendue dans le mot cible (`_expected_nucleus_index`). Un `/ʁ/` dévoisé après consonne sourde ([χ], *craie*, *quatre*) reste classé uvulaire. Le débit de la voix modèle (`reference_rate`) sert de référence pour le rythme, et un clip trop court (`short_clip`) désactive cet axe : l’interface affiche alors *Non noté*. Le texte transmis à `espeak-ng` passe par l’entrée standard, pas par la ligne de commande.
+
+### 3.7 État partagé entre les modules (`client/src/App.tsx`, `client/src/lib/api.ts`)
+Les six espaces ne sont pas des pages isolées. `App.tsx` tient l’état commun et le transmet à chaque vue :
+- **Livre et chapitre actifs** (`activeBookId`, `activeChapterNumber`) : ouverts depuis le Tableau de bord ou la Bibliothèque, repris par l’Atelier. Si le livre actif disparaît de *Mes Livres*, l’Atelier bascule sur un livre restant ; sans livre, il revient au mode Studio.
+- **Compteurs de la barre latérale** (`refreshSidebarStats`) : recalculés après chaque import, retrait, révision ou remise à zéro.
+- **Mot envoyé au Shadowing** (`localStorage.wonderword_shadowing_target`) : produit par le Tableau de bord, l’Atelier et le Vocabulaire au même format `{word, ipa, sentence, translation?, language, bookTitle}`, consommé par `ShadowingView`.
+- **Préférences** (`client/src/lib/preferences.ts`) : thème d’interface (`wonderword_ui_theme`), filtre de lecture (`wonderword_reading_filter`), taille du texte, voix et vitesse HD, liaisons, seuil API, options FSRS. Un script dans `index.html` applique thème et filtre avant le premier rendu ; l’ancienne clé `wonderword_theme` est convertie automatiquement.
+- **Session** : `apiFetch` émet l’évènement `wonderword:session-expired` quand une route protégée répond `401`. `App.tsx` déconnecte alors l’utilisateur et affiche un message sur l’écran de connexion. Les coupures réseau et les erreurs `502/503/504` donnent un message en français.
+- **Remise à zéro** (`DELETE /api/auth/me/data`) : vide aussi le brouillon du Studio et le mot en attente dans le Shadowing, puis remet les compteurs à zéro.
 
 ---
 
@@ -96,11 +109,13 @@ Lorsqu’un utilisateur s’enregistre dans le Studio de Shadowing :
 | `GET /api/health` | Public | Vérifie que le serveur Fastify répond. |
 | `POST /api/auth/register` · `login` · `google` | Public | Crée un compte vierge ou connecte l’utilisateur (e-mail/Bcrypt ou Google OAuth avec `email_verified`). |
 | `GET /api/auth/verify-email` · `POST .../forgot-password` · `reset-password` | Public | Valide une adresse e-mail ou réinitialise le mot de passe via jeton temporaire (1 h). |
-| `GET /api/auth/me` · `PUT /api/auth/me` | Connecté | Lit ou met à jour le profil et les langues choisies (`fr` / `de`). |
+| `POST /api/auth/evaluator` | Public (plafonné) | Ouvre un compte temporaire isolé à partir d’un simple nom (JWT de 48 h). Les comptes de plus de 48 h et les textes du Studio devenus orphelins sont purgés à chaque nouvelle ouverture. |
+| `GET /api/auth/me` · `PUT /api/auth/me` | Connecté | Lit ou met à jour le profil : nom de 1 à 60 caractères, langue maternelle `fr`/`de`/`es`/`en`, langue cible `fr`/`de` (sinon `400`). |
 | `DELETE /api/auth/me/data` | Connecté | Efface uniquement les livres, annotations et cartes du compte connecté pour repartir à zéro. |
 | `GET /api/books/discover` | Public | Recherche paginée dans le catalogue public franco-allemand (Gutenberg, Waterloo & DraCor) avec filtres langue et `B1–C1`. |
 | `POST /api/books/import` · `POST /api/books/custom` | Connecté | Importe une œuvre complète en chapitres ou enregistre un texte personnel depuis le Studio. |
-| `GET /api/books/my-library` · `DELETE .../remove-from-library` | Connecté | Liste les livres personnels de l’utilisateur ou retire un livre de sa bibliothèque. |
+| `POST /api/books/:id/add-to-library` | Connecté | Ajoute un livre du catalogue à *Mes Livres* (texte intégral chargé si nécessaire). |
+| `GET /api/books/my-library` · `DELETE /api/books/:id/remove-from-library` · `DELETE /api/books/my-library/clear` | Connecté | Liste les livres personnels, retire un livre ou vide la bibliothèque. |
 | `GET /api/books/:id` · `GET /api/books/:id/chapters/:num` | Public/Conn. | Charge la fiche d’un livre ou un chapitre (avec réparation automatique s’il était tronqué). |
 | `PUT /api/books/:id/progress` | Connecté | Enregistre le chapitre courant, le pourcentage d’avancement et `lastReadAt`. |
 | `GET / POST / DELETE /api/books/:id/annotations` | Connecté | Gère les marque-pages et surlignages en couleur persistés en base. |

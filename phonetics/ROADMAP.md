@@ -1,7 +1,7 @@
 # Feuille de route acoustique : Laboratoire phonétique (`wonderword-phonetics`)
 
 > Document de suivi scientifique du microservice Praat/Parselmouth après la **Livraison 04 Finale** de WonderWord-UNI.  
-> Il distingue clairement ce qui est **déjà livré et testé (`18/18` tests unitaires)** des **perspectives de recherche** envisagées pour la suite du projet.
+> Il distingue clairement ce qui est **déjà livré et testé (`25/25` tests unitaires)** des **perspectives de recherche** envisagées pour la suite du projet.
 
 ---
 
@@ -15,7 +15,8 @@ Les chantiers critiques d’intégration, de robustesse vocale et d’axe lexica
 - [x] **Axe lexical actif (ASR)** : transcription mot à mot via **Gemini 2.5 Flash** (`GEMINI_API_KEY`, avec garde-fou sur le budget de raisonnement) ou modèle **Vosk** hors ligne si monté, avec calcul du WER et abstention propre si non configuré.
 - [x] **Inventaires vocaliques FR et DE étendus** : 12 voyelles orales + nasales en français ; 15 voyelles en allemand incluant `/ʏ/`, `/ɪ/`, `/ʊ/`, `/ø/`, `/y/`.
 - [x] **Garde-fous qualité & non-hallucination** : rejet des fichiers invalides, neutralisation des silences (zéro fausse syllabe ni faux verdict `/ʁ/`), exclusion du score rythmique sur les clips courts (`< 0,9 s` ou monosyllabiques).
-- [x] **Suite de 18 tests unitaires automatiques** (`phonetics/tests/test_analysis.py`) tous au vert.
+- [x] **Mesures fiables en phrase complète** : voyelle focale choisie par ordre syllabique, fenêtre `/ʁ/` centrée sur le mot cible (avec reconnaissance du [χ] dévoisé), rythme calé sur la vitesse d’écoute du modèle (`reference_rate`), plafonds de 600 caractères et 45 secondes, limite de 12 analyses par minute côté Node.
+- [x] **Suite de 25 tests unitaires automatiques** (`phonetics/tests/test_analysis.py`) tous au vert.
 
 ---
 

@@ -96,6 +96,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setTargetLang(safeTargetLang(user.targetLang));
   }, [user]);
 
+  const isTempAccount = Boolean(user.email?.endsWith('@temp.wonderword.local'));
   const trimmedName = displayName.replace(/\s+/g, ' ').trim();
   const profileDirty =
     trimmedName !== (user.displayName || '') ||
@@ -212,10 +213,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
           <div className="min-w-0">
             <h2 className="font-serif text-xl text-ink m-0 truncate">{user.displayName}</h2>
-            <p className="text-xs text-ink-2 m-0 truncate">{user.email}</p>
+            <p className="text-xs text-ink-2 m-0 truncate">
+              {isTempAccount ? 'Session évaluateur temporaire (purgée après 48 h)' : user.email}
+            </p>
             <span className="inline-flex items-center gap-1 mt-1.5 text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full bg-sauge-wash text-sauge">
               <ShieldCheck size={11} />
-              {user.isVerified ? 'Compte vérifié' : 'Session active'}
+              {isTempAccount
+                ? 'Accès évaluateur · 48 h'
+                : user.isVerified
+                  ? 'Compte vérifié'
+                  : 'Session active'}
             </span>
           </div>
         </div>

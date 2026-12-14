@@ -603,7 +603,7 @@
             <tr>
               <td><strong>Livraison 04</strong></td>
               <td><strong>Bilan Final (actuel)</strong></td>
-              <td>Espace vierge à 0, liaisons FR phonologiques (+150 familles <em>h aspiré</em>), voix HD Gemini en cache disque, FSRS-4.5 avec annulation <code>Ctrl+Z</code>, Studio Praat/DTW + ASR, refonte responsive iPhone SE, emblème <code>BookOpenText</code> et documentation complète.</td>
+              <td>Espace vierge à 0, accès évaluateur temporaire, liaisons FR phonologiques (305 formes à <em>h aspiré</em>), voix HD Gemini en cache disque, FSRS-4.5 avec annulation <code>Ctrl+Z</code>, Studio Praat/DTW + ASR, page <em>Profil &amp; Paramètres</em>, 3 thèmes × 3 filtres, refonte responsive iPhone SE et documentation complète.</td>
             </tr>
           </tbody>
         </table>
@@ -611,6 +611,12 @@
         <h3>1.2 Espace personnel vierge, sécurité &amp; 4 conteneurs coordonnés</h3>
         <p>
           Pour rendre l’application utilisable dès la première connexion, toutes les données d’exemple ont été retirées : <strong>à la création d’un compte, l’utilisateur commence avec <code>0 livre</code>, <code>0 carte</code> et <code>0 mot lu</code></strong>. L’interface s’adapte du grand écran jusqu’à l’iPhone SE (<strong>375 px</strong>) avec l’emblème SVG <code>BookOpenText</code>, un tiroir de navigation mobile, un carrousel <em>Lecture en cours</em> et un <strong>Mot du jour</strong> tiré uniquement des mots non appris du corpus. Côté sécurité, PostgreSQL et Python restent isolés sur le réseau interne Docker, Google OAuth vérifie <code>email_verified</code>, les liens de réinitialisation ne sont jamais exposés en production et le secret JWT est généré localement sur le serveur.
+        </p>
+        <p>
+          Pour l’évaluation, l’écran de connexion propose un <strong>Accès évaluateur · Sans mot de passe</strong>. L’enseignant ou un camarade écrit son nom, et le serveur crée un compte temporaire, vide et isolé des autres, avec toutes les fonctions de l’application. Le jeton dure 48 heures ; au-delà, le compte et ses données sont supprimés. Cette porte d’entrée publique est plafonnée (40 ouvertures par quart d’heure, 300 comptes actifs au plus), ce qui suffit pour une classe entière mais arrête un script qui créerait des comptes en boucle. Elle remplace le compte de démonstration partagé des livraisons précédentes, aujourd’hui supprimé.
+        </p>
+        <p>
+          Les six espaces partagent un petit état commun : livre et chapitre actifs, compteurs de la barre latérale, préférences, mot envoyé au Shadowing. Ces liaisons ont été vérifiées de bout en bout dans un navigateur réel, sur écran de 375 px : import de deux livres, ouverture dans l’Atelier, création d’une carte, passage au Vocabulaire puis au Shadowing, reprise de la voix choisie dans les Paramètres, retrait du livre en cours, session expirée et remise à zéro. Deux défauts sont apparus pendant ce contrôle et ont été corrigés : une session expirée laissait des écrans vides sans explication, et un livre retiré pouvait rester ouvert dans l’Atelier. Le contrôle a aussi révélé que six classiques ouvraient sur une page de titre ou une table des matières ; le serveur retire maintenant ces pages à l’import et au démarrage.
         </p>
 
         <div class="kpi-grid">
@@ -648,7 +654,7 @@
             <tr>
               <td><code>wonderword-client</code></td>
               <td>React 19, TypeScript, Vite 8, Tailwind CSS, Nginx</td>
-              <td>Interface 100 % responsive (desktop jusqu’à iPhone SE), 5 thèmes persistés (Papier, Sépia, Kindle, Rosée, Nuit), emblème <code>BookOpenText</code>, prononciation <code>&lt;ruby&gt;</code>, gestes swipe tactiles, capture micro WAV 16 kHz et courbes SVG.</td>
+              <td>Interface 100 % responsive (desktop jusqu’à iPhone SE), 3 thèmes d’interface (Éditorial, Kindle, Rosée) combinables avec 3 filtres de lecture (Jour, Sépia doux, Nuit), emblème <code>BookOpenText</code>, prononciation <code>&lt;ruby&gt;</code>, gestes swipe tactiles, capture micro WAV 16 kHz et courbes SVG.</td>
             </tr>
             <tr>
               <td><code>wonderword-server</code></td>
@@ -729,14 +735,16 @@
           Dans le <strong>Studio de Shadowing</strong>, l’utilisateur écoute une phrase en français ou en allemand, la répète à voix haute, puis obtient en quelques secondes un retour acoustique lisible calculé par le service Python <code>wonderword-phonetics</code> :
         </p>
         <ul class="clean-list">
-          <li><strong>Prise de son claire sur ordinateur portable :</strong> Le navigateur active la réduction de bruit et le réglage automatique du volume, affiche une jauge <strong>Niveau micro</strong> en direct pendant qu’on parle, convertit l’enregistrement en WAV 16 kHz et prévient tout de suite si le micro est coupé.</li>
+          <li><strong>Prise de son claire sur ordinateur portable :</strong> Le navigateur active la réduction de bruit et l’annulation d’écho mais laisse le volume tel quel (le réglage automatique déformerait les mesures d’intensité), affiche une jauge <strong>Niveau micro</strong> en direct pendant qu’on parle, convertit l’enregistrement en WAV 16 kHz et prévient tout de suite si le micro est coupé.</li>
           <li><strong>Adaptation automatique aux voix féminines et masculines :</strong> Les fréquences brutes d’une voyelle changent selon la taille des cordes vocales et du conduit vocal. Le moteur Praat normalise donc automatiquement les mesures (<span class="ipa">F1 / F2</span> ajustés via <span class="ipa">F3</span> et <span class="ipa">F0</span>) avant de placer les voyelles sur le schéma visuel du français ou de l’allemand (très parlant pour distinguer <em>u</em> <span class="ipa">/y/</span> et <em>ou</em> <span class="ipa">/u/</span>, ou <em>ü</em> et <em>u</em>).</li>
           <li><strong>Comparaison du rythme et des mots prononcés :</strong> L’enregistrement de l’utilisateur est comparé directement au fichier WAV haute définition qu’il vient d’écouter (alignement temporel <strong>DTW</strong>), tandis que la reconnaissance vocale vérifie que chaque mot de la phrase a bien été compris.</li>
-          <li><strong>Entraînement de l’oreille :</strong> En bas du Studio, un exercice interactif fait écouter au hasard un mot parmi deux sons proches (<em>tu / tout, rue / roue, pu / pou, bon / banc, fée / fait, schön / schon</em>), avec réécoute directe des deux mots juste après la réponse.</li>
+          <li><strong>Mesurer le bon son dans une phrase entière :</strong> Dans une phrase, le moteur cherche la voyelle du mot cible à sa place dans l’ordre des syllabes, et non la voyelle la plus forte de l’enregistrement. Le <em>r</em> français est mesuré autour de ce mot seulement ; après une consonne sourde (<em>craie</em>, <em>quatre</em>), sa forme dévoisée <span class="ipa">[χ]</span> reste reconnue comme uvulaire. Le rythme tient compte de la vitesse à laquelle le modèle a été écouté (<code>0.75x</code>, <code>1.0x</code> ou <code>1.25x</code>). Sur un enregistrement trop court, l’axe rythmique affiche <em>Non noté</em> au lieu d’un chiffre trompeur.</li>
+          <li><strong>Entraînement de l’oreille :</strong> En bas du Studio, un exercice interactif fait écouter au hasard un mot parmi deux sons proches (<em>tu / tout, rue / roue, pu / pou, bon / banc, fée / fait, schön / schon</em>), avec réécoute directe des deux mots juste après la réponse. Les réponses restent verrouillées tant que le mot n’a pas été entendu.</li>
+          <li><strong>Usage raisonnable du service :</strong> une phrase compte au plus 600 caractères et un enregistrement 45 secondes ; chaque compte peut lancer 12 analyses par minute.</li>
         </ul>
 
         <div class="callout-box">
-          <strong>Fiabilité vérifiée par tests automatiques :</strong> 18 tests unitaires Python (<code>phonetics/tests/test_analysis.py</code>) contrôlent le filtrage DSP (<code>75–7800 Hz</code>), la reconnaissance des voyelles françaises et allemandes, l’adaptation aux voix aiguës et graves, le rythme DTW, l’alignement mot à mot, le retour coach et la gestion des silences.
+          <strong>Fiabilité vérifiée par tests automatiques :</strong> 25 tests unitaires Python (<code>phonetics/tests/test_analysis.py</code>) contrôlent le filtrage DSP (<code>75–7800 Hz</code>), la reconnaissance des voyelles françaises et allemandes, l’adaptation aux voix aiguës et graves, le rythme DTW, l’alignement mot à mot, le retour coach, la gestion des silences et les cas propres à la phrase complète (voyelle focale, <em>r</em> dévoisé, clips courts, vitesse d’écoute, enregistrements trop longs).
         </div>
       </div>
     </section>
@@ -751,7 +759,7 @@
 
       <div class="editorial-card">
         <p>
-          Voici les cinq schémas principaux qui résument le processus de création du projet, l’organisation technique et le parcours d’un utilisateur dans l’application (la collection complète des <strong>11 diagrammes par section</strong> est disponible dans le dossier <code>docs/</code>).
+          Voici les cinq schémas principaux qui résument le processus de création du projet, l’organisation technique et le parcours d’un utilisateur dans l’application (la collection complète des <strong>12 diagrammes par section</strong>, dont celui des connexions entre modules, est disponible dans le dossier <code>docs/</code>).
         </p>
 
         <div class="mermaid-box">
@@ -777,7 +785,7 @@ flowchart LR
           <pre class="mermaid">
 flowchart TB
     subgraph ClientBrowser["Navigateur de l'utilisateur (Desktop et Mobile)"]
-        UI["Interface React 19 (Papier, Sepia, Nuit · Responsive)"]
+        UI["Interface React 19 (3 themes x 3 filtres · Responsive)"]
         WebAudio["Capture micro WAV 16 kHz et VU-metre"]
     end
 
@@ -827,6 +835,7 @@ flowchart LR
     WordPanel -->|"Ajouter a mes cartes"| FSRS
     WordPanel -->|"Repeter a l'oral"| Shadow["5. Studio de Shadowing"]
     FSRS -->|"Repeter a l'oral"| Shadow
+    Dash -->|"Mot du jour : Repeter a l'oral"| Shadow
 
     WordPanel -->|"Deja connu"| Mastered["Mot maitrise"]
     FSRS -->|"4 bonnes reponses et 21 jours min."| Mastered
@@ -880,7 +889,7 @@ sequenceDiagram
     S->>N: Envoie la voix WAV 16 kHz et l'audio de reference
     N->>P: Transmet les fichiers apres verification du compte
     P->>P: Mesure melodie, voyelles normalisees, syllabes et rythme DTW
-    P->>G: Verifie les mots prononces
+    P->>G: Verifie les mots prononces et redige le retour du Coach vocal
     P-->>N: Renvoie les scores sur 3 axes et les conseils
     N-->>S: Affiche les courbes comparatives et le schema des voyelles
           </pre>
@@ -937,7 +946,7 @@ docker compose up -d --build</pre></div>
           <a href="https://github.com/luisbetancourtd/WonderWord-UNI/blob/main/docs/ARCHITECTURE_ET_FLUX.md" target="_blank" class="doc-link-card">
             <div>
               <em>Schémas visuels</em>
-              <strong>11 Diagrammes Mermaid</strong>
+              <strong>12 Diagrammes Mermaid</strong>
             </div>
             <span>Tous les diagrammes du processus de création, de l’application globale, de la BDD (7 tables) et de chaque écran.</span>
           </a>
