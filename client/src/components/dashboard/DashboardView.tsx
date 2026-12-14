@@ -36,7 +36,31 @@ interface VocabularyCardSummary {
   isDue?: boolean;
   retrievability?: number;
   lastReview?: string | null;
+  nextReview?: string | null;
   createdAt: string;
+}
+
+const MAX_CAROUSEL_BOOKS = 6;
+
+// Temps relatif en français réel (« il y a 2 jours », « dans 3 heures »)
+function formatRelativeFr(dateInput?: string | null, now: number = Date.now()): string {
+  if (!dateInput) return '';
+  const t = new Date(dateInput).getTime();
+  if (Number.isNaN(t)) return '';
+  const diffMin = Math.round((t - now) / 60000);
+  const rtf = new Intl.RelativeTimeFormat('fr', { numeric: 'auto' });
+  const abs = Math.abs(diffMin);
+  if (abs < 1) return 'à l’instant';
+  if (abs < 60) return rtf.format(diffMin, 'minute');
+  const diffH = Math.round(diffMin / 60);
+  if (Math.abs(diffH) < 24) return rtf.format(diffH, 'hour');
+  const diffD = Math.round(diffH / 24);
+  if (Math.abs(diffD) < 30) return rtf.format(diffD, 'day');
+  return rtf.format(Math.round(diffD / 30), 'month');
+}
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
 interface WordAnalysisResponse {
@@ -130,6 +154,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [motOffset, setMotOffset] = useState(0);
   const [corpusItems, setCorpusItems] = useState<CorpusEntryItem[]>([]);
   const [corpusLoading, setCorpusLoading] = useState(false);
+  const [corpusError, setCorpusError] = useState(false);
+  const [corpusReloadKey, setCorpusReloadKey] = useState(0);
   const [motAnalysis, setMotAnalysis] = useState<WordAnalysisResponse | null>(null);
   const [motAnalysisLoading, setMotAnalysisLoading] = useState(false);
   const [motActionBusy, setMotActionBusy] = useState(false);
@@ -201,10 +227,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         setMyLibrary(safeBooks);
         setVocabCards(safeVocab);
 
-        // Si aucune préférence manuelle de langue du Mot du jour n'a été enregistrée, s'aligner sur le dernier livre actif
+        // Si aucune préférence manuelle de langue du Mot du jour n'a été enregistrée, s'aligner sur la langue
+        // du livre réellement en cours de lecture (et non du dernier livre simplement ajouté)
         if (!localStorage.getItem('wonderword_mot_lang') && safeBooks.length > 0) {
-          const firstBookLang = safeBooks[0].language === 'de' ? 'de' : 'fr';
-          setMotLang(firstBookLang);
+          const reading = safeBooks
+            .filter((b) => (b.progressPercent || 0) > 0)
+            .sort(
+              (a, b) =>
+                new Date(b.lastReadAt || 0).getTime() - new Date(a.lastReadAt || 0).getTime()
+            )[0];
+          const refBook = reading || safeBooks[0];
+          setMotLang(refBook.language === 'de' ? 'de' : 'fr');
         }
 
         syncSidebarStats(safeBooks, safeVocab);
@@ -228,13 +261,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   useEffect(() => {
     let active = true;
     setCorpusLoading(true);
+    setCorpusError(false);
     apiFetch<{ items?: CorpusEntryItem[] }>(`/books/corpus?language=${motLang}`)
       .then((res) => {
         if (!active) return;
         setCorpusItems(Array.isArray(res?.items) ? res.items : []);
       })
       .catch(() => {
-        if (active) setCorpusItems([]);
+        if (!active) return;
+        setCorpusItems([]);
+        setCorpusError(true);
       })
       .finally(() => {
         if (active) setCorpusLoading(false);
@@ -242,11 +278,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return () => {
       active = false;
     };
-  }, [motLang]);
+  }, [motLang, corpusReloadKey]);
+
+  // Livres du carrousel : d'abord les lectures réellement entamées (les plus récentes),
+  // puis les livres jamais ouverts, enfin les livres terminés — limités pour rester lisibles sur mobile.
+  const carouselBooks = useMemo(() => {
+    const rank = (b: BookSummary) => {
+      const pct = b.progressPercent || 0;
+      if (pct > 0 && pct < 100) return 0;
+      if (pct <= 0) return 1;
+      return 2;
+    };
+    const lastRead = (b: BookSummary) => (b.lastReadAt ? new Date(b.lastReadAt).getTime() : 0);
+    return [...myLibrary]
+      .sort((a, b) => rank(a) - rank(b) || lastRead(b) - lastRead(a))
+      .slice(0, MAX_CAROUSEL_BOOKS);
+  }, [myLibrary]);
 
   // Maintenir l'index du carrousel dans les bornes
   const safeSlideIndex =
-    myLibrary.length > 0 ? Math.min(activeSlideIndex, myLibrary.length - 1) : 0;
+    carouselBooks.length > 0 ? Math.min(activeSlideIndex, carouselBooks.length - 1) : 0;
 
   useEffect(() => {
     if (activeSlideIndex !== safeSlideIndex) {
@@ -255,22 +306,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [activeSlideIndex, safeSlideIndex]);
 
   // Défilement automatique fluide toutes les 6,5 s lorsqu'il y a plusieurs livres en cours
+  // (désactivé si l'utilisateur a demandé à réduire les animations)
   useEffect(() => {
-    if (myLibrary.length <= 1 || isCarouselPaused) return;
+    if (carouselBooks.length <= 1 || isCarouselPaused || prefersReducedMotion()) return;
     const timer = window.setInterval(() => {
-      setActiveSlideIndex((prev) => (prev + 1) % myLibrary.length);
+      setActiveSlideIndex((prev) => (prev + 1) % carouselBooks.length);
     }, 6500);
     return () => window.clearInterval(timer);
-  }, [myLibrary.length, isCarouselPaused]);
+  }, [carouselBooks.length, isCarouselPaused]);
 
   const handlePrevSlide = () => {
-    if (myLibrary.length <= 1) return;
-    setActiveSlideIndex((prev) => (prev - 1 + myLibrary.length) % myLibrary.length);
+    if (carouselBooks.length <= 1) return;
+    setActiveSlideIndex((prev) => (prev - 1 + carouselBooks.length) % carouselBooks.length);
   };
 
   const handleNextSlide = () => {
-    if (myLibrary.length <= 1) return;
-    setActiveSlideIndex((prev) => (prev + 1) % myLibrary.length);
+    if (carouselBooks.length <= 1) return;
+    setActiveSlideIndex((prev) => (prev + 1) % carouselBooks.length);
   };
 
   const handleSlideTouchStart = (e: React.TouchEvent) => {
@@ -286,7 +338,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     touchStartYRef.current = null;
     setTimeout(() => setIsCarouselPaused(false), 1200);
 
-    if (startX === null || startY === null || myLibrary.length <= 1) return;
+    if (startX === null || startY === null || carouselBooks.length <= 1) return;
     const endX = e.changedTouches[0]?.clientX ?? startX;
     const endY = e.changedTouches[0]?.clientY ?? startY;
     const dx = endX - startX;
@@ -362,7 +414,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const review = vocabCards.filter((c) => c.status === 'review').length;
     const mastered = vocabCards.filter((c) => c.status === 'mastered').length;
     const masteredPct = total > 0 ? Math.round((mastered / total) * 100) : 0;
-    return { total, due, learning, review, mastered, masteredPct };
+
+    // Prochaine échéance réelle parmi les cartes non maîtrisées et pas encore dues
+    let nextReviewAt: string | null = null;
+    for (const c of vocabCards) {
+      if (c.status === 'mastered' || c.isDue || !c.nextReview) continue;
+      if (!nextReviewAt || new Date(c.nextReview) < new Date(nextReviewAt)) {
+        nextReviewAt = c.nextReview;
+      }
+    }
+    return { total, due, learning, review, mastered, masteredPct, nextReviewAt };
+  }, [vocabCards]);
+
+  // Mots déjà maîtrisés (toutes langues) : on n'affiche plus leur prononciation dans les extraits
+  const masteredWordSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of vocabCards) {
+      if (c.status === 'mastered') set.add(c.word.toLowerCase().trim());
+    }
+    return set;
   }, [vocabCards]);
 
   // ── 4. PARCOURS LINGUISTIQUE RÉEL (FRANÇAIS, ALLEMAND & VOCABULAIRE MAÎTRISÉ) ──
@@ -666,10 +736,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const extractBookExcerptTokens = (book: BookSummary) => {
     const raw = book.excerpt || book.description || '';
-    const firstSentence = raw.split(/(?<=[.!?…])\s+/)[0] || raw;
+    const firstSentence = (raw.split(/(?<=[.!?…])\s+/)[0] || raw).trim();
     const words = firstSentence.slice(0, 120).split(/\s+/).filter(Boolean);
     const lang: SupportedLang = book.language === 'de' ? 'de' : 'fr';
-    return { words, lang, text: firstSentence.slice(0, 150) };
+    const truncated = firstSentence.length > 120 || !/[.!?…»"]$/.test(firstSentence);
+    return { words, lang, text: firstSentence.slice(0, 150), truncated };
   };
 
   const displayedMotIpa =
@@ -697,7 +768,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <p className="font-serif text-[22px] sm:text-[28px] font-normal text-ink m-0 tabular-nums leading-tight">
               {totalWordsRead.toLocaleString('fr-FR')}
             </p>
-            <p className="text-[8.5px] sm:text-[9px] uppercase tracking-widest text-ink-3 font-semibold mt-1">
+            <p className="text-[10px] sm:text-[9px] uppercase tracking-wider sm:tracking-widest text-ink-3 font-semibold mt-1">
               Mots lus
             </p>
           </div>
@@ -706,7 +777,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <p className="font-serif text-[22px] sm:text-[28px] font-normal text-ink m-0 tabular-nums leading-tight">
               {totalBooks}
             </p>
-            <p className="text-[8.5px] sm:text-[9px] uppercase tracking-widest text-ink-3 font-semibold mt-1">
+            <p className="text-[10px] sm:text-[9px] uppercase tracking-wider sm:tracking-widest text-ink-3 font-semibold mt-1">
               Livres
             </p>
           </div>
@@ -715,12 +786,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <p className="font-serif text-[22px] sm:text-[28px] font-normal text-terre-ink m-0 tabular-nums leading-tight">
               {streakDays}
             </p>
-            <p className="text-[8.5px] sm:text-[9px] uppercase tracking-widest text-ink-3 font-semibold mt-1">
+            <p className="text-[10px] sm:text-[9px] uppercase tracking-wider sm:tracking-widest text-ink-3 font-semibold mt-1">
               Série (jours)
             </p>
           </div>
         </div>
       </div>
+
+      {/* Mobile/tablette : l'action prioritaire (révisions dues) remonte en tête au lieu d'être en bas de page */}
+      {!loading && fsrsStats.due > 0 && (
+        <button
+          type="button"
+          onClick={() => onNavigate('vocabulary')}
+          className="lg:hidden w-full flex items-center justify-between gap-3 bg-sauge hover:bg-sauge-2 text-white rounded-2xl px-4 py-3.5 shadow-sm transition-colors cursor-pointer -mt-3 sm:-mt-5"
+        >
+          <span className="flex items-center gap-3 min-w-0">
+            <span className="font-serif text-[26px] leading-none tabular-nums">{fsrsStats.due}</span>
+            <span className="text-left text-[13px] font-semibold leading-snug">
+              {fsrsStats.due === 1 ? 'carte à réviser' : 'cartes à réviser'}
+              <span className="block text-[11px] font-normal opacity-85">
+                Environ {Math.max(1, Math.round(fsrsStats.due * 0.25))} min · révision espacée
+              </span>
+            </span>
+          </span>
+          <span className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider flex-shrink-0">
+            Réviser <ArrowRight size={15} />
+          </span>
+        </button>
+      )}
 
       {/* ======================================================================
           2. CONTENU PRINCIPAL (2 COLONNES SUR DESKTOP, EMPILÉ SUR MOBILE/TABLETTE)
@@ -740,16 +833,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
 
               {/* Contrôles du carrousel visibles dès qu'il y a au moins 2 livres actifs */}
-              {myLibrary.length > 1 && (
+              {carouselBooks.length > 1 && (
                 <div className="flex items-center gap-1.5 flex-shrink-0">
                   <span className="text-[11px] font-mono font-semibold text-ink-3 mr-1 tabular-nums">
-                    {safeSlideIndex + 1} / {myLibrary.length}
+                    {safeSlideIndex + 1} / {carouselBooks.length}
                   </span>
                   <button
                     type="button"
                     onClick={handlePrevSlide}
                     aria-label="Livre précédent"
-                    className="w-8 h-8 rounded-full bg-paper hover:bg-paper-warm border border-rule flex items-center justify-center text-ink-2 hover:text-ink transition-colors shadow-sm cursor-pointer"
+                    className="w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-paper hover:bg-paper-warm border border-rule flex items-center justify-center text-ink-2 hover:text-ink transition-colors shadow-sm cursor-pointer"
                   >
                     <ChevronLeft size={15} />
                   </button>
@@ -757,7 +850,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     type="button"
                     onClick={handleNextSlide}
                     aria-label="Livre suivant"
-                    className="w-8 h-8 rounded-full bg-paper hover:bg-paper-warm border border-rule flex items-center justify-center text-ink-2 hover:text-ink transition-colors shadow-sm cursor-pointer"
+                    className="w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-paper hover:bg-paper-warm border border-rule flex items-center justify-center text-ink-2 hover:text-ink transition-colors shadow-sm cursor-pointer"
                   >
                     <ChevronRight size={15} />
                   </button>
@@ -783,10 +876,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     className="flex transition-transform duration-500 ease-out will-change-transform"
                     style={{ transform: `translateX(-${safeSlideIndex * 100}%)` }}
                   >
-                    {myLibrary.map((book) => {
+                    {carouselBooks.map((book) => {
                       const colorStyles = getColorClasses(book.coverColor);
                       const excerptTokens = extractBookExcerptTokens(book);
                       const pct = Math.max(0, Math.min(100, Math.round(book.progressPercent || 0)));
+                      const lastReadLabel =
+                        pct > 0 && book.lastReadAt ? formatRelativeFr(book.lastReadAt) : '';
 
                       return (
                         <div
@@ -887,6 +982,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                     Chapitre {book.currentChapter || 1}
                                     <br />
                                     sur {book.totalChapters || 1}
+                                    {lastReadLabel && (
+                                      <span className="block text-ink-3 mt-0.5">
+                                        Lu {lastReadLabel}
+                                      </span>
+                                    )}
                                   </span>
                                 </div>
                               </div>
@@ -900,7 +1000,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 </h2>
                                 <p className="text-[13px] text-ink-2 mb-5 truncate">
                                   {book.author} · Chapitre {book.currentChapter || 1}
-                                  {book.currentChapterTitle
+                                  {book.currentChapterTitle &&
+                                  !/^chapitre\s+\d+$/i.test(book.currentChapterTitle.trim())
                                     ? ` (${book.currentChapterTitle})`
                                     : ''}
                                 </p>
@@ -915,15 +1016,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 </p>
                                 <p className="font-serif text-[16.5px] sm:text-[18.5px] leading-[2.15] text-ink m-0 break-words">
                                   {excerptTokens.words.map((w, idx) => {
-                                    const clean = w.replace(/[.,;!?«»"()—–]/g, '');
-                                    const showRuby = clean.length >= 4 && idx % 2 === 0;
+                                    const clean = w.replace(/[.,;:!?«»"()—–’']/g, '');
+                                    // Prononciation affichée sur les mots longs pas encore maîtrisés par l'utilisateur
+                                    const showRuby =
+                                      clean.length >= 5 && !masteredWordSet.has(clean.toLowerCase());
                                     const ipa = showRuby
                                       ? quickClientIpa(clean, excerptTokens.lang)
                                       : '';
                                     return (
                                       <React.Fragment key={idx}>
                                         {showRuby && ipa ? (
-                                          <ruby className="px-0.5">
+                                          <ruby className="px-0.5 whitespace-nowrap">
                                             {w}
                                             <rt className="font-ipa text-sauge text-[10px] sm:text-[10.5px] font-bold">
                                               {ipa}
@@ -935,7 +1038,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                       </React.Fragment>
                                     );
                                   })}
-                                  …
+                                  {excerptTokens.truncated ? '…' : ''}
                                 </p>
                               </div>
 
@@ -983,9 +1086,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
 
                 {/* Indicateurs de pagination cliquables du carrousel */}
-                {myLibrary.length > 1 && (
-                  <div className="flex items-center justify-center sm:justify-start gap-2 pt-1">
-                    {myLibrary.map((b, idx) => {
+                {carouselBooks.length > 1 && (
+                  <div className="flex items-center justify-center sm:justify-start gap-0.5">
+                    {carouselBooks.map((b, idx) => {
                       const isActive = idx === safeSlideIndex;
                       return (
                         <button
@@ -993,16 +1096,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           type="button"
                           onClick={() => setActiveSlideIndex(idx)}
                           aria-label={`Afficher ${b.title}`}
+                          aria-current={isActive}
                           title={b.title}
-                          className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                            isActive
-                              ? 'w-7 bg-sauge'
-                              : 'w-2 bg-rule hover:bg-ink-3'
-                          }`}
-                        />
+                          className="h-8 px-1.5 flex items-center cursor-pointer group"
+                        >
+                          <span
+                            className={`block h-2 rounded-full transition-all duration-300 ${
+                              isActive ? 'w-7 bg-sauge' : 'w-2 bg-ink-3 opacity-40 group-hover:opacity-80'
+                            }`}
+                          />
+                        </button>
                       );
                     })}
                   </div>
+                )}
+                {myLibrary.length > carouselBooks.length && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('library')}
+                    className="block mx-auto sm:mx-0 text-[11px] font-bold uppercase tracking-wider text-ink-3 hover:text-prune cursor-pointer py-2"
+                  >
+                    Voir mes {myLibrary.length} livres →
+                  </button>
                 )}
               </div>
             ) : (
@@ -1057,7 +1172,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleChangeMotLang('fr')}
-                    className={`px-2.5 py-0.5 rounded-full transition-colors cursor-pointer ${
+                    className={`px-3.5 py-2 sm:px-2.5 sm:py-0.5 rounded-full transition-colors cursor-pointer ${
                       motLang === 'fr' ? 'bg-sauge text-white' : 'text-ink-2 hover:text-ink'
                     }`}
                   >
@@ -1066,7 +1181,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleChangeMotLang('de')}
-                    className={`px-2.5 py-0.5 rounded-full transition-colors cursor-pointer ${
+                    className={`px-3.5 py-2 sm:px-2.5 sm:py-0.5 rounded-full transition-colors cursor-pointer ${
                       motLang === 'de' ? 'bg-sauge text-white' : 'text-ink-2 hover:text-ink'
                     }`}
                   >
@@ -1079,7 +1194,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   value={motLevelGroup}
                   onChange={(e) => handleChangeMotLevelGroup(e.target.value as CorpusLevelGroup)}
                   aria-label="Niveau du corpus pour le mot du jour"
-                  className="bg-paper-warm border border-rule rounded-full px-2.5 py-1 text-[10.5px] font-bold text-ink outline-none cursor-pointer"
+                  className="bg-paper-warm border border-rule rounded-full px-3 py-2 sm:px-2.5 sm:py-1 text-[11px] sm:text-[10.5px] font-bold text-ink outline-none cursor-pointer"
                 >
                   <option value="ALL">Corpus A1–C2</option>
                   <option value="A1_A2">Base A1–A2</option>
@@ -1092,16 +1207,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   type="button"
                   onClick={() => setMotOffset((n) => n + 1)}
                   title="Proposer un autre mot non appris de ce corpus"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-paper-warm hover:bg-paper-2 border border-rule text-[10.5px] font-bold text-ink-2 hover:text-ink transition-colors cursor-pointer"
+                  aria-label="Autre mot"
+                  className="inline-flex items-center gap-1 px-3 py-2 sm:px-2.5 sm:py-1 rounded-full bg-paper-warm hover:bg-paper-2 border border-rule text-[11px] sm:text-[10.5px] font-bold text-ink-2 hover:text-ink transition-colors cursor-pointer"
                 >
-                  <RefreshCw size={11} />
-                  <span>Autre mot</span>
+                  <RefreshCw size={13} className="sm:w-[11px] sm:h-[11px]" />
+                  <span className="hidden sm:inline">Autre mot</span>
                 </button>
               </div>
             </div>
 
             {corpusLoading ? (
               <p className="text-xs text-ink-3 py-4">Sélection d’un mot à découvrir…</p>
+            ) : corpusError || corpusItems.length === 0 ? (
+              <div className="py-4 text-xs text-ink-2 space-y-2">
+                <p className="m-0">Le corpus de mots n’a pas pu être chargé.</p>
+                <button
+                  type="button"
+                  onClick={() => setCorpusReloadKey((k) => k + 1)}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-prune underline cursor-pointer py-2"
+                >
+                  <RefreshCw size={12} /> Réessayer
+                </button>
+              </div>
             ) : !currentMotCandidate ? (
               <div className="py-4 text-xs text-ink-2 space-y-2">
                 <p className="m-0 font-semibold text-sauge">
@@ -1200,7 +1327,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => speakExcerpt(currentMotDisplayWord, motLang)}
-                    className="bg-paper-warm hover:bg-paper-2 border border-rule text-ink text-[11px] font-semibold px-3.5 py-2 rounded-full transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="bg-paper-warm hover:bg-paper-2 border border-rule text-ink text-[11px] font-semibold px-3.5 py-3 sm:py-2 rounded-full transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Volume2 size={13} className="text-sauge flex-shrink-0" />
                     <span>Écouter</span>
@@ -1210,7 +1337,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     type="button"
                     disabled={isCurrentMotSavedInCards || motActionBusy}
                     onClick={handleSaveMotDuJourToCards}
-                    className={`text-[11px] font-semibold px-3.5 py-2 rounded-full transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-75 ${
+                    className={`text-[11px] font-semibold px-3.5 py-3 sm:py-2 rounded-full transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-75 ${
                       isCurrentMotSavedInCards
                         ? 'bg-sauge-wash text-sauge border border-sauge'
                         : 'bg-sauge hover:bg-sauge-2 text-white shadow-sm'
@@ -1231,7 +1358,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     disabled={motActionBusy}
                     onClick={handleMarkMotDuJourMastered}
                     title="Marquer ce mot comme déjà connu et passer au mot suivant"
-                    className="bg-paper hover:bg-sauge-wash border border-rule hover:border-sauge text-ink-2 hover:text-sauge text-[11px] font-semibold px-3.5 py-2 rounded-full transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    className="bg-paper hover:bg-sauge-wash border border-rule hover:border-sauge text-ink-2 hover:text-sauge text-[11px] font-semibold px-3.5 py-3 sm:py-2 rounded-full transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                   >
                     <Check size={13} className="flex-shrink-0" />
                     <span>Déjà connu</span>
@@ -1240,7 +1367,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={handlePracticeMotDuJourInShadowing}
-                    className="bg-paper hover:bg-paper-warm border border-rule text-ink-2 hover:text-ink text-[11px] font-semibold px-3.5 py-2 rounded-full transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="bg-paper hover:bg-paper-warm border border-rule text-ink-2 hover:text-ink text-[11px] font-semibold px-3.5 py-3 sm:py-2 rounded-full transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Mic size={12} className="text-terre flex-shrink-0" />
                     <span>Répéter à l’oral</span>
@@ -1274,7 +1401,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {fsrsStats.due > 0
                 ? `Lancez votre révision du jour (${fsrsStats.total} cartes enregistrées) pour ancrer vos mots durablement.`
                 : fsrsStats.total > 0
-                ? `Toutes vos révisions du jour sont terminées (${fsrsStats.total} cartes enregistrées).`
+                ? `Toutes vos révisions du jour sont terminées (${fsrsStats.total} cartes enregistrées).${
+                    fsrsStats.nextReviewAt
+                      ? ` Prochaine révision ${formatRelativeFr(fsrsStats.nextReviewAt)}.`
+                      : ''
+                  }`
                 : 'Cliquez sur n’importe quel mot pendant votre lecture (ou dans le Mot du jour) pour l’enregistrer en un clic.'}
             </p>
 
