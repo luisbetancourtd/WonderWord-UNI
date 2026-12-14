@@ -143,7 +143,7 @@ export const BookBackCoverModal: React.FC<BookBackCoverModalProps> = ({
       case 'terre':
         return { bg: 'bg-terre', text: 'text-white' };
       case 'bleuet':
-        return { bg: 'bg-bleuet', text: 'text-bleuet-ink' };
+        return { bg: 'bg-bleuet', text: 'text-[#14223f]' };
       default:
         return { bg: 'bg-soleil', text: 'text-soleil-ink' };
     }
@@ -352,7 +352,7 @@ export const BookBackCoverModal: React.FC<BookBackCoverModalProps> = ({
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <h3 className="text-[11px] uppercase tracking-widest font-bold text-ink-3 flex items-center gap-1.5 m-0">
                       <Quote size={13} className="text-sauge" />
-                      <span>Premières lignes</span>
+                      <span>Extrait du texte</span>
                     </h3>
                     <button
                       type="button"

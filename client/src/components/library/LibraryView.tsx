@@ -794,12 +794,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     </div>
 
                     {/* Corps de la carte */}
-                    <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-4">
+                    <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">
                       <p className="hidden sm:line-clamp-3 text-xs text-ink-2 leading-relaxed m-0">
                         {book.description || 'Ouvrage classique annoté pour la lecture immersive.'}
                       </p>
 
-                      <div className="space-y-3 pt-2 border-t border-rule-soft">
+                      <div className="space-y-3 sm:pt-2 sm:border-t border-rule-soft">
                         <div className="flex items-center justify-between gap-2 text-[11px] text-ink-3">
                           <span className="truncate">{book.genre}</span>
                           <span className="text-prune font-semibold flex items-center gap-1 group-hover:underline flex-shrink-0">
@@ -1000,11 +1000,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       </div>
 
                       {/* Description */}
-                      <div className="p-4 sm:p-5 space-y-3">
+                      <div className="p-4 sm:p-5 flex flex-col gap-3">
                         <p className="hidden sm:line-clamp-3 text-xs text-ink-2 leading-relaxed m-0">
                           {item.description}
                         </p>
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-ink-3 pt-2 border-t border-rule-soft">
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-ink-3 sm:pt-2 sm:border-t border-rule-soft">
                           <span className="truncate">
                             {item.totalChapters && item.totalChapters > 0
                               ? `${item.totalChapters} chapitres`

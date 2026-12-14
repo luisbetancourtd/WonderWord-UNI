@@ -98,8 +98,86 @@ export function classifyMetadataCefr(meta: {
 }
 
 // Nettoyeur d'en-têtes et pieds de page légaux du Projet Gutenberg
-const GUTENBERG_START_REGEX = /\*\*\* START OF (?:THE )?PROJECT GUTENBERG EBOOK[^*]*?\*\*\*/i;
-const GUTENBERG_END_REGEX = /\*\*\* END OF (?:THE )?PROJECT GUTENBERG EBOOK[^*]*?\*\*\*/i;
+// (les anciens fichiers utilisent « THIS PROJECT GUTENBERG EBOOK » au lieu de « THE … »)
+const GUTENBERG_START_REGEX = /\*{3}\s*START OF (?:THE |THIS )?PROJECT GUTENBERG E-?BOOK[^*]*?\*{3}/i;
+const GUTENBERG_END_REGEX = /\*{3}\s*END OF (?:THE |THIS )?PROJECT GUTENBERG E-?BOOK[^*]*?\*{3}/i;
+
+type ChapterContent = { number: number; title: string; contentHtml: string; wordCount: number };
+
+const PG_HEADER_LINE =
+  /Project Gutenberg|gutenberg\.org|START OF (?:THE |THIS )?PROJECT GUTENBERG|^\s*\[?E-?Book #|^\s*(?:Title|Author|Translator|Editor|Illustrator|Release Date|Posting Date|Last Updated|Language|Character set encoding|Produced by|Updated editions|Credits)\s*:/i;
+const PG_FOOTER_START =
+  /END OF (?:THE |THIS )?PROJECT GUTENBERG|End of (?:the )?Project Gutenberg|End of Project Gutenberg's|THE FULL PROJECT GUTENBERG LICENSE|PROJECT GUTENBERG LICENSE|Project Gutenberg-tm/i;
+
+const htmlToPlain = (html: string) =>
+  html.replace(/<[^>]*>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * Retire les mentions légales du Projet Gutenberg (en-tête anglais + licence finale) déjà
+ * découpées en chapitres HTML. Fonctionne paragraphe par paragraphe : utilisable à l'import
+ * comme pour nettoyer les livres déjà enregistrés. Renumérote et recompte les mots.
+ */
+export function stripGutenbergBoilerplateFromChapters(chapters: ChapterContent[]): {
+  chapters: ChapterContent[];
+  changed: boolean;
+} {
+  const splitParas = (html: string) =>
+    html.split(/(?<=<\/p>|<\/blockquote>)/).filter((p) => p.trim().length > 0);
+
+  let changed = false;
+  const paraLists = chapters.map((ch) => splitParas(ch.contentHtml));
+
+  // 1. En-tête : paragraphes légaux au tout début du premier chapitre
+  const first = paraLists[0] || [];
+  if (first.slice(0, 3).some((p) => /Project Gutenberg/i.test(htmlToPlain(p)))) {
+    let cut = 0;
+    while (cut < Math.min(first.length, 40)) {
+      const plain = htmlToPlain(first[cut]);
+      if (plain.length === 0 || PG_HEADER_LINE.test(plain) || /^this e-?book is for the use/i.test(plain)) {
+        cut++;
+      } else {
+        break;
+      }
+    }
+    if (cut > 0) {
+      paraLists[0] = first.slice(cut);
+      changed = true;
+    }
+  }
+
+  // 2. Pied : tout ce qui suit le premier marqueur de licence est supprimé (chapitres suivants inclus)
+  outer: for (let c = 0; c < paraLists.length; c++) {
+    for (let p = 0; p < paraLists[c].length; p++) {
+      if (PG_FOOTER_START.test(htmlToPlain(paraLists[c][p]))) {
+        paraLists[c] = paraLists[c].slice(0, p);
+        paraLists.length = c + 1;
+        changed = true;
+        break outer;
+      }
+    }
+  }
+
+  if (!changed) return { chapters, changed: false };
+
+  const rebuilt: ChapterContent[] = [];
+  paraLists.forEach((paras, idx) => {
+    const html = paras.join('');
+    const words = htmlToPlain(html).split(/\s+/).filter(Boolean).length;
+    if (words === 0) return;
+    const original = chapters[idx];
+    const number = rebuilt.length + 1;
+    rebuilt.push({
+      number,
+      title: /^Chapitre \d+$|^Kapitel \d+$/i.test(original.title)
+        ? original.title.replace(/\d+$/, String(number))
+        : original.title,
+      contentHtml: html,
+      wordCount: words,
+    });
+  });
+
+  return { chapters: rebuilt.length > 0 ? rebuilt : chapters, changed: rebuilt.length > 0 };
+}
 
 // Cache mémoire pour accélérer les requêtes récurrentes (TTL 10 min)
 export interface PaginatedCatalogResult {
@@ -759,7 +837,8 @@ export async function fetchAndSanitizeBookContent(item: {
   });
 
   return {
-    chapters: splitTextIntoChapters(rawText, item.language),
+    chapters: stripGutenbergBoilerplateFromChapters(splitTextIntoChapters(rawText, item.language))
+      .chapters,
     computedCefrLevel,
   };
 }

@@ -1,6 +1,51 @@
 import { PrismaClient } from '@prisma/client';
 import { seedCorpusLexicon } from './services/corpusLexicon.js';
-import { findCuratedCatalogEntry, fetchAndSanitizeBookContent } from './services/catalog.js';
+import {
+  findCuratedCatalogEntry,
+  fetchAndSanitizeBookContent,
+  stripGutenbergBoilerplateFromChapters,
+} from './services/catalog.js';
+
+/**
+ * Nettoyage idempotent des livres déjà enregistrés : retire l'en-tête et la licence anglaise
+ * du Projet Gutenberg restés dans les chapitres (anciens fichiers « THIS PROJECT GUTENBERG EBOOK »).
+ * Ne touche que les livres qui en contiennent encore ; recale la progression des lecteurs.
+ */
+async function cleanGutenbergBoilerplate() {
+  const affected = await prisma.chapter.findMany({
+    where: { contentHtml: { contains: 'Project Gutenberg' } },
+    select: { bookId: true },
+    distinct: ['bookId'],
+  });
+
+  for (const { bookId } of affected) {
+    const chapters = await prisma.chapter.findMany({
+      where: { bookId },
+      orderBy: { number: 'asc' },
+      select: { number: true, title: true, contentHtml: true, wordCount: true },
+    });
+    const { chapters: cleaned, changed } = stripGutenbergBoilerplateFromChapters(chapters);
+    if (!changed) continue;
+
+    const totalWords = cleaned.reduce((s, ch) => s + ch.wordCount, 0);
+    const book = await prisma.$transaction(async (tx) => {
+      await tx.chapter.deleteMany({ where: { bookId } });
+      await tx.chapter.createMany({ data: cleaned.map((ch) => ({ ...ch, bookId })) });
+      await tx.userBook.updateMany({
+        where: { bookId, currentChapter: { gt: cleaned.length } },
+        data: { currentChapter: cleaned.length },
+      });
+      return tx.book.update({
+        where: { id: bookId },
+        data: { totalChapters: cleaned.length, totalWords },
+        select: { title: true },
+      });
+    });
+    console.log(
+      `🧹 Mentions Gutenberg retirées de « ${book.title} » (${chapters.length} → ${cleaned.length} chapitres).`
+    );
+  }
+}
 
 const prisma = new PrismaClient();
 
@@ -462,6 +507,12 @@ async function main() {
     } catch (err) {
       console.warn(`⚠️ Enrichissement différé pour « ${sb.title} »:`, err);
     }
+  }
+
+  try {
+    await cleanGutenbergBoilerplate();
+  } catch (err) {
+    console.warn('⚠️ Nettoyage des mentions Gutenberg différé :', err);
   }
 
   const insertedCorpus = await seedCorpusLexicon(prisma);

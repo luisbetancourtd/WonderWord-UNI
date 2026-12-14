@@ -171,6 +171,13 @@ ruby.target-word {
   font-weight: 600;
 }
 
+/* Un mot annoté (glose IPA, surlignage CECR) ne doit jamais être coupé en fin de ligne
+   (« S|aint-Louis », « démocratiq|ue » sur mobile) : on le garde insécable. */
+ruby.target-word,
+[class*='cefr-word-'] {
+  white-space: nowrap;
+}
+
 /* ── Surlignage Aquarelle du Corpus CECR (A1 à C2, adaptatif Jour / Sépia / Nuit) ── */
 .cefr-word-A1 {
   background-color: var(--sauge-wash);
@@ -237,7 +244,7 @@ rt {
   font-size: clamp(42px, 7vw, 64px);
   line-height: 0.85;
   padding-top: 5px;
-  padding-right: 10px;
+  padding-right: 6px;
   font-family: 'Libre Caslon Text', serif;
   color: var(--prune);
   font-weight: 700;

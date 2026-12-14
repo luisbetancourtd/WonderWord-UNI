@@ -36,18 +36,43 @@ function decodeHtmlEntities(str: string): string {
  */
 function naturalExcerpt(html: string | null | undefined, max = 280): string | undefined {
   if (!html) return undefined;
-  const text = decodeHtmlEntities(html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+  const plain = (s: string) =>
+    decodeHtmlEntities(s.replace(/<[^>]*>/g, ' '))
+      .replace(/(^|[\s(«"'])_([^_\n]{1,80})_(?=[\s.,;:!?)»"']|$)/g, '$1$2') // _italique_ Gutenberg
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  // 1. Paragraphes : on retire les notes éditoriales (transcription, Gutenberg), puis on saute
+  //    les lignes courtes initiales (page de titre, éditeur, imprimeur, table des matières)
+  //    jusqu'au premier vrai paragraphe de prose.
+  const paragraphs = html
+    .split(/(?<=<\/p>)/)
+    .map(plain)
+    .filter((p) => p && !/Project Gutenberg|Transkription|Transcription|transcriber|Fraktur/i.test(p));
+  const firstProse = paragraphs.findIndex((p, i) => i < 120 && p.length >= 140);
+  const text = (firstProse > 0 ? paragraphs.slice(firstProse) : paragraphs).join(' ');
   if (!text) return undefined;
 
   const sentences = text.split(/(?<=[.!?…])\s+/);
   const isFrontMatter = (s: string) => {
     const letters = s.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, '');
     if (letters.length < 12) return true; // fragments : « TOME I. », « 1759. », « Chapitre premier. »
+    if (/Project Gutenberg|Transkription|Transcription|transcriber|Fraktur/i.test(s)) return true;
+    // Table des matières en chiffres romains : « VI À toute vapeur VII Une baleine… »
+    if ((s.match(/\b[IVXLC]{1,6}\b/g) || []).length >= 2) return true;
     const upper = letters.replace(/[^A-ZÀ-ÖØ-Þ]/g, '').length;
     return upper / letters.length > 0.45;
   };
+  // 2. Phrases : tables des matières fusionnées en un seul paragraphe (« … d’icelui. CHAPITRE II
+  //    Ce que devint… ») -> on démarre après le dernier intertitre en capitales de cette zone.
+  const HEADING = /\b(CHAPITRE|CHAPTER|KAPITEL)\s+[IVXLC\d]+\b/;
   let start = 0;
-  while (start < Math.min(sentences.length - 1, 40) && isFrontMatter(sentences[start])) start++;
+  for (let i = 0; i < Math.min(sentences.length - 1, 120); i++) {
+    if (HEADING.test(sentences[i])) start = i + 1;
+    else if (i > start + 3) break; // le texte suivi a commencé : on ne cherche plus d'intertitres
+  }
+  const maxSkip = Math.min(sentences.length - 1, start + 40);
+  while (start < maxSkip && isFrontMatter(sentences[start])) start++;
   const body = sentences.slice(start).join(' ');
 
   if (body.length <= max) return body;
