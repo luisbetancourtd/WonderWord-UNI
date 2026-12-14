@@ -89,6 +89,34 @@ function naturalExcerpt(html: string | null | undefined, max = 280): string | un
   return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).replace(/[\s,;:—–-]+$/, '')}…`;
 }
 
+// Longueurs maximales des champs d'une carte de vocabulaire (saisie libre de l'apprenant).
+const VOCAB_LIMITS = {
+  word: 120,
+  ipa: 160,
+  translation: 400,
+  definition: 2000,
+  grammatical: 120,
+  contextSentence: 1200,
+} as const;
+
+/** Texte nettoyé et borné ; toute valeur non textuelle devient une chaîne vide. */
+function capText(value: unknown, max: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+/** Nombre fini borné, ou undefined si la valeur reçue n'est pas exploitable. */
+function boundedNumber(value: unknown, min: number, max: number): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  return Math.min(max, Math.max(min, value));
+}
+
+/** Date valide (ISO) ou undefined. */
+function validDate(value: unknown): Date | undefined {
+  if (typeof value !== 'string' || !value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
 export default async function bookRoutes(server: FastifyInstance) {
   /**
    * Auto-réparation d'un ouvrage en base s'il ne contient qu'un court extrait (ex: 1 seul chapitre issu du seed initial)
@@ -1161,26 +1189,47 @@ export default async function bookRoutes(server: FastifyInstance) {
       status?: string;
     };
 
-    if (!word || !word.trim()) {
+    if (typeof word !== 'string' || !word.trim()) {
       return reply.status(400).send({ message: 'Mot requis' });
+    }
+    if (word.trim().length > VOCAB_LIMITS.word) {
+      return reply
+        .status(400)
+        .send({ message: `Mot ou expression trop long (${VOCAB_LIMITS.word} caractères max.)` });
     }
 
     const supported: SupportedLanguage[] = ['fr', 'de', 'en', 'es', 'ru'];
-    const rawLang = (language || 'fr').toLowerCase() as SupportedLanguage;
+    const rawLang = (typeof language === 'string' ? language : 'fr').toLowerCase() as SupportedLanguage;
     const lang: SupportedLanguage = supported.includes(rawLang) ? rawLang : 'fr';
     const cleanWord = word.trim();
     const validStatuses = ['new', 'learning', 'review', 'mastered'];
-    const targetStatus = status && validStatuses.includes(status) ? status : undefined;
+    const targetStatus =
+      typeof status === 'string' && validStatuses.includes(status) ? status : undefined;
+    const cleanContext =
+      contextSentence === undefined || contextSentence === null
+        ? undefined
+        : capText(contextSentence, VOCAB_LIMITS.contextSentence);
+
+    // Un identifiant de livre inconnu ne doit pas faire échouer l'ajout (clé étrangère).
+    let linkedBookId: string | null = null;
+    if (typeof bookId === 'string' && bookId) {
+      const book = await server.prisma.book.findUnique({ where: { id: bookId }, select: { id: true } });
+      linkedBookId = book ? book.id : null;
+    }
+
+    const existingCard = await server.prisma.vocabularyCard.findUnique({
+      where: { userId_word_language: { userId: decoded.id, word: cleanWord, language: lang } },
+    });
 
     // Auto-enrichissement linguistique si l'utilisateur crée une carte manuellement sans IPA/définition
-    let resolvedIpa = (ipa || '').trim();
-    let resolvedTranslation = (translation || '').trim();
-    let resolvedDefinition = (definition || '').trim();
-    let resolvedGrammatical = (grammatical || '').trim();
+    let resolvedIpa = capText(ipa, VOCAB_LIMITS.ipa);
+    let resolvedTranslation = capText(translation, VOCAB_LIMITS.translation);
+    let resolvedDefinition = capText(definition, VOCAB_LIMITS.definition);
+    let resolvedGrammatical = capText(grammatical, VOCAB_LIMITS.grammatical);
 
-    if (!resolvedIpa || !resolvedDefinition) {
+    if (!existingCard && (!resolvedIpa || !resolvedDefinition)) {
       try {
-        const analyzed = await analyzeLiteraryWord(cleanWord, lang, contextSentence);
+        const analyzed = await analyzeLiteraryWord(cleanWord, lang, cleanContext);
         if (!resolvedIpa) resolvedIpa = analyzed.ipa;
         if (!resolvedTranslation) resolvedTranslation = analyzed.translation;
         if (!resolvedDefinition) resolvedDefinition = analyzed.definition;
@@ -1193,6 +1242,10 @@ export default async function bookRoutes(server: FastifyInstance) {
     const now = new Date();
     const masteredFuture = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
+    // Carte déjà présente : ne jamais écraser ce que l'apprenant a saisi ou corrigé.
+    // On complète seulement les champs vides et la phrase de contexte manquante.
+    const isBlank = (value: string | null | undefined) =>
+      !value || !value.trim() || value.trim() === '//';
     const card = await server.prisma.vocabularyCard.upsert({
       where: {
         userId_word_language: {
@@ -1202,11 +1255,17 @@ export default async function bookRoutes(server: FastifyInstance) {
         },
       },
       update: {
-        ipa: resolvedIpa || '//',
-        translation: resolvedTranslation || cleanWord,
-        definition: resolvedDefinition || '',
-        grammatical: resolvedGrammatical || 'Terme lexical',
-        ...(contextSentence !== undefined && { contextSentence: contextSentence || null }),
+        ...(resolvedIpa && isBlank(existingCard?.ipa) && { ipa: resolvedIpa }),
+        ...(resolvedTranslation &&
+          (isBlank(existingCard?.translation) || existingCard?.translation === cleanWord) && {
+            translation: resolvedTranslation,
+          }),
+        ...(resolvedDefinition && isBlank(existingCard?.definition) && { definition: resolvedDefinition }),
+        ...(resolvedGrammatical &&
+          (isBlank(existingCard?.grammatical) || existingCard?.grammatical === 'Terme lexical') && {
+            grammatical: resolvedGrammatical,
+          }),
+        ...(cleanContext && !existingCard?.contextSentence && { contextSentence: cleanContext }),
         ...(targetStatus && {
           status: targetStatus,
           ...(targetStatus === 'mastered'
@@ -1216,13 +1275,13 @@ export default async function bookRoutes(server: FastifyInstance) {
       },
       create: {
         userId: decoded.id,
-        bookId: bookId || null,
+        bookId: linkedBookId,
         word: cleanWord,
         ipa: resolvedIpa || '//',
         translation: resolvedTranslation || cleanWord,
         definition: resolvedDefinition || '',
         grammatical: resolvedGrammatical || 'Terme lexical',
-        contextSentence: contextSentence || null,
+        contextSentence: cleanContext || null,
         language: lang,
         status: targetStatus || 'new',
         stability: targetStatus === 'mastered' ? 30 : 0,
@@ -1316,7 +1375,12 @@ export default async function bookRoutes(server: FastifyInstance) {
       return reply.status(404).send({ message: 'Carte introuvable' });
     }
 
-    const nextWord = word && word.trim() ? word.trim() : undefined;
+    const nextWord = capText(word, VOCAB_LIMITS.word + 1) || undefined;
+    if (nextWord && nextWord.length > VOCAB_LIMITS.word) {
+      return reply
+        .status(400)
+        .send({ message: `Mot ou expression trop long (${VOCAB_LIMITS.word} caractères max.)` });
+    }
     if (nextWord && nextWord !== existing.word) {
       const duplicate = await server.prisma.vocabularyCard.findFirst({
         where: { userId: decoded.id, word: nextWord, language: existing.language, NOT: { id: cardId } },
@@ -1331,12 +1395,18 @@ export default async function bookRoutes(server: FastifyInstance) {
       where: { id: cardId },
       data: {
         ...(nextWord && { word: nextWord }),
-        ...(ipa !== undefined && { ipa: ipa.trim() || '//' }),
-        ...(translation !== undefined && { translation: translation.trim() }),
-        ...(definition !== undefined && { definition: definition.trim() }),
-        ...(grammatical !== undefined && { grammatical: grammatical.trim() || 'Terme lexical' }),
-        ...(contextSentence !== undefined && {
-          contextSentence: contextSentence.trim() || null,
+        ...(typeof ipa === 'string' && { ipa: capText(ipa, VOCAB_LIMITS.ipa) || '//' }),
+        ...(typeof translation === 'string' && {
+          translation: capText(translation, VOCAB_LIMITS.translation),
+        }),
+        ...(typeof definition === 'string' && {
+          definition: capText(definition, VOCAB_LIMITS.definition),
+        }),
+        ...(typeof grammatical === 'string' && {
+          grammatical: capText(grammatical, VOCAB_LIMITS.grammatical) || 'Terme lexical',
+        }),
+        ...(typeof contextSentence === 'string' && {
+          contextSentence: capText(contextSentence, VOCAB_LIMITS.contextSentence) || null,
         }),
       },
     });
@@ -1418,21 +1488,30 @@ export default async function bookRoutes(server: FastifyInstance) {
       return reply.status(404).send({ message: 'Carte introuvable' });
     }
 
+    // L'état restauré vient du client : valeurs bornées et dates validées
+    // (une valeur NaN ou une date invalide faisait échouer Prisma en 500).
     const validStatuses = ['new', 'learning', 'review', 'mastered'];
+    const stability = boundedNumber(body.stability, 0, 36500);
+    const difficulty = boundedNumber(body.difficulty, 1, 10);
+    const elapsedDays = boundedNumber(body.elapsedDays, 0, 36500);
+    const scheduledDays = boundedNumber(body.scheduledDays, 0, 36500);
+    const reps = boundedNumber(body.reps, 0, 100000);
+    const lapses = boundedNumber(body.lapses, 0, 100000);
+    const nextReview = validDate(body.nextReview);
+    const lastReview = body.lastReview === null ? null : validDate(body.lastReview);
     const updated = await server.prisma.vocabularyCard.update({
       where: { id: cardId },
       data: {
-        ...(body.status && validStatuses.includes(body.status) && { status: body.status }),
-        ...(typeof body.stability === 'number' && { stability: body.stability }),
-        ...(typeof body.difficulty === 'number' && { difficulty: body.difficulty }),
-        ...(typeof body.elapsedDays === 'number' && { elapsedDays: body.elapsedDays }),
-        ...(typeof body.scheduledDays === 'number' && { scheduledDays: body.scheduledDays }),
-        ...(typeof body.reps === 'number' && { reps: body.reps }),
-        ...(typeof body.lapses === 'number' && { lapses: body.lapses }),
-        ...(body.lastReview !== undefined && {
-          lastReview: body.lastReview ? new Date(body.lastReview) : null,
-        }),
-        ...(body.nextReview && { nextReview: new Date(body.nextReview) }),
+        ...(typeof body.status === 'string' &&
+          validStatuses.includes(body.status) && { status: body.status }),
+        ...(stability !== undefined && { stability }),
+        ...(difficulty !== undefined && { difficulty }),
+        ...(elapsedDays !== undefined && { elapsedDays }),
+        ...(scheduledDays !== undefined && { scheduledDays }),
+        ...(reps !== undefined && { reps: Math.round(reps) }),
+        ...(lapses !== undefined && { lapses: Math.round(lapses) }),
+        ...(lastReview !== undefined && { lastReview }),
+        ...(nextReview && { nextReview }),
       },
     });
 

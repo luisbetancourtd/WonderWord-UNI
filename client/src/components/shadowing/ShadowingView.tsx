@@ -28,6 +28,7 @@ import {
   type PhoneticsAnalysis,
   type ShadowingLanguage,
 } from '../../lib/phonetics';
+import { getSavedTtsVoice, saveTtsVoice } from '../../lib/preferences';
 
 interface ShadowingTarget {
   word: string;
@@ -218,7 +219,7 @@ export const ShadowingView: React.FC = () => {
 
   // Audio Natif HD (Gemini)
   const [selectedTempo, setSelectedTempo] = useState<'0.75x' | '1.0x' | '1.25x'>('1.0x');
-  const [selectedVoice, setSelectedVoice] = useState<string>('Kore');
+  const [selectedVoice, setSelectedVoice] = useState<string>(() => getSavedTtsVoice('Kore'));
   const [isNativeLoading, setIsNativeLoading] = useState(false);
   const [nativeProvider, setNativeProvider] = useState<'gemini' | 'browser' | null>(null);
   const [baseNativeDurationSec, setBaseNativeDurationSec] = useState<number | null>(null);
@@ -651,7 +652,10 @@ export const ShadowingView: React.FC = () => {
         <div className="flex items-center gap-3 flex-wrap self-start lg:self-auto">
           <select
             value={selectedVoice}
-            onChange={(e) => setSelectedVoice(e.target.value)}
+            onChange={(e) => {
+              setSelectedVoice(e.target.value);
+              saveTtsVoice(e.target.value);
+            }}
             className="bg-paper border border-rule rounded-full px-3.5 py-2.5 sm:py-1.5 text-xs font-bold text-ink outline-none cursor-pointer shadow-sm max-w-full"
             title="Voix neuronale Gemini HD pour l'écoute native"
           >
@@ -1205,7 +1209,7 @@ export const ShadowingView: React.FC = () => {
 
           {/* CARTE COACH : RETOUR CLAIR ET PERSONNALISÉ (PRAAT + GEMINI) */}
           {analysis.coach && analysis.coach.summary && (
-            <div className="bg-paper border border-prune/30 rounded-2xl sm:rounded-3xl p-4 sm:p-6 md:p-7 shadow-sm space-y-4">
+            <div className="bg-paper border border-prune rounded-2xl sm:rounded-3xl p-4 sm:p-6 md:p-7 shadow-sm space-y-4">
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div className="flex items-center gap-2">
                   <span className="w-7 h-7 rounded-full bg-prune-wash text-prune flex items-center justify-center">
@@ -1235,7 +1239,7 @@ export const ShadowingView: React.FC = () => {
               )}
 
               {analysis.coach.exercise && (
-                <div className="bg-sauge-wash/70 border border-sauge/30 rounded-2xl px-4 py-3 flex items-start gap-2.5 text-xs text-ink">
+                <div className="bg-sauge-wash border border-sauge rounded-2xl px-4 py-3 flex items-start gap-2.5 text-xs text-ink">
                   <CheckCircle2 size={15} className="text-sauge flex-shrink-0 mt-0.5" />
                   <div>
                     <strong className="text-sauge uppercase tracking-wider text-[10px] block mb-0.5">

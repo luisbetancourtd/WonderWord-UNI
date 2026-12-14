@@ -28,6 +28,14 @@ import {
 import { apiFetch } from '../../lib/api';
 import { fetchNeuralTtsAudio, speakWithBrowserTts } from '../../lib/tts';
 import { normalizeVocabularyLemma } from '../../lib/corpusMatch';
+import {
+  getSavedFsrsAutoAudio,
+  getSavedFsrsCloze,
+  getSavedTtsRate,
+  getSavedTtsVoice,
+  saveFsrsAutoAudio,
+  saveFsrsCloze,
+} from '../../lib/preferences';
 import type { ViewType, User } from '../../types';
 
 export interface FsrsSchedulePreviewItem {
@@ -120,6 +128,20 @@ function getStatusBadge(status: string): { label: string; className: string } {
   }
 }
 
+/** « Nom · FR » → « Nom » : la langue est déjà affichée juste avant dans le badge. */
+function grammarLabel(grammatical: string, language: string): string {
+  const lang = (language || '').toUpperCase();
+  return (grammatical || '').replace(new RegExp(`\\s*·\\s*${lang}\\b`, 'i'), '').trim() || 'Terme';
+}
+
+function stripDiacritics(str: string): string {
+  return str
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 function renderHighlightedSentence(
   sentence: string,
   word: string,
@@ -132,24 +154,35 @@ function renderHighlightedSentence(
   const bareLemma = normalizeVocabularyLemma(cleanWord);
   const candidates = Array.from(new Set([cleanWord, bareLemma].filter((s) => s.length >= 2)));
 
-  let activeTarget = '';
-  let parts: string[] = [sentence];
+  // Découper en jetons mots / séparateurs Unicode pour ne jamais tronquer l'intérieur d'un autre mot
+  // (ex. ne pas masquer « mer » à l'intérieur de « remercie »).
+  const tokens = sentence.split(/([\p{L}\p{M}’'-]+)/u);
+  const lowerCandidates = candidates.map((c) => c.toLowerCase());
+  const bareCandidates = candidates.map((c) => stripDiacritics(c));
 
-  for (const cand of candidates) {
-    const escaped = cand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(`(${escaped})`, 'gi');
-    const splitParts = sentence.split(regex);
-    if (splitParts.length > 1) {
-      activeTarget = cand.toLowerCase();
-      parts = splitParts;
-      break;
+  const isTokenMatch = (token: string): boolean => {
+    if (!/[\p{L}]/u.test(token)) return false;
+    const low = token.toLowerCase();
+    const norm = normalizeVocabularyLemma(low);
+    if (lowerCandidates.includes(low) || lowerCandidates.includes(norm)) return true;
+
+    const bareTok = stripDiacritics(low);
+    if (bareCandidates.includes(bareTok)) return true;
+
+    // Formes fléchies / conjuguées (ex. « fleurs » pour « fleur », « allumaient » pour « allumer »)
+    for (const cand of bareCandidates) {
+      const stem = cand.length >= 6 ? cand.slice(0, cand.length - 2) : cand;
+      if (stem.length >= 4 && bareTok.startsWith(stem) && bareTok.length <= cand.length + 5) {
+        return true;
+      }
     }
-  }
+    return false;
+  };
 
-  if (parts.length <= 1 || !activeTarget) return sentence;
-
-  return parts.map((part, idx) => {
-    if (part.toLowerCase() === activeTarget) {
+  let matchedAny = false;
+  const rendered = tokens.map((tok, idx) => {
+    if (isTokenMatch(tok)) {
+      matchedAny = true;
       if (clozeMode) {
         return (
           <span
@@ -165,12 +198,14 @@ function renderHighlightedSentence(
           key={idx}
           className="bg-soleil-wash text-ink font-semibold px-1 rounded border-b-2 border-soleil"
         >
-          {part}
+          {tok}
         </mark>
       );
     }
-    return <React.Fragment key={idx}>{part}</React.Fragment>;
+    return <React.Fragment key={idx}>{tok}</React.Fragment>;
   });
+
+  return matchedAny ? rendered : sentence;
 }
 
 export const VocabularyView: React.FC<VocabularyViewProps> = ({
@@ -193,10 +228,12 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
     type: 'delete' | 'reset';
   } | null>(null);
 
-  // Formulaire d'ajout manuel de carte
+  // Formulaire d'ajout manuel de carte (aligné par défaut sur la langue cible du profil)
   const [showAddForm, setShowAddForm] = useState(false);
   const [newWord, setNewWord] = useState('');
-  const [newLang, setNewLang] = useState<'fr' | 'de' | 'en' | 'es' | 'ru'>('fr');
+  const [newLang, setNewLang] = useState<'fr' | 'de' | 'en' | 'es' | 'ru'>(() =>
+    user.targetLang === 'de' ? 'de' : 'fr'
+  );
   const [newContext, setNewContext] = useState('');
   const [addingCard, setAddingCard] = useState(false);
 
@@ -225,10 +262,10 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
   const [sessionInitialTotal, setSessionInitialTotal] = useState(0);
   const [sessionActive, setSessionActive] = useState(false);
   const [isFlipped, setIsFlipped] = useState(false);
-  const [clozeMode, setClozeMode] = useState(false);
-  const [autoAudio, setAutoAudio] = useState<boolean>(() => {
-    return localStorage.getItem('wonderword_fsrs_autoaudio') === '1';
-  });
+  const [clozeMode, setClozeMode] = useState<boolean>(() => getSavedFsrsCloze());
+  const [clozeGuess, setClozeGuess] = useState('');
+  const [clozeResult, setClozeResult] = useState<'exact' | 'accent' | 'wrong' | null>(null);
+  const [autoAudio, setAutoAudio] = useState<boolean>(() => getSavedFsrsAutoAudio());
   const [showRescueTranslation, setShowRescueTranslation] = useState(false);
   const [submittingRating, setSubmittingRating] = useState(false);
   const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(null);
@@ -286,11 +323,12 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
         const neural = await fetchNeuralTtsAudio({
           text: sentence,
           language: lang || 'fr',
-          voiceName: 'Aoede',
+          voiceName: getSavedTtsVoice('Aoede'),
           mode: 'reading',
         });
         if (neural) {
           const audio = new Audio(neural.audioUrl);
+          audio.playbackRate = getSavedTtsRate();
           sentenceAudioRef.current = audio;
           audio.play().catch(() => {});
           return;
@@ -461,6 +499,8 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
     setSessionInitialTotal(finalQueue.length);
     setSessionActive(true);
     setIsFlipped(false);
+    setClozeGuess('');
+    setClozeResult(null);
     setShowRescueTranslation(false);
     setUndoSnapshot(null);
     setSessionStats({
@@ -474,6 +514,29 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
     setActiveTab('review');
   };
 
+  const startFilteredDeckSession = (selection: VocabularyCardItem[]) => {
+    if (selection.length === 0) return;
+    stopAudio();
+    setSessionQueue(selection);
+    setSessionInitialTotal(selection.length);
+    setSessionActive(true);
+    setIsFlipped(false);
+    setClozeGuess('');
+    setClozeResult(null);
+    setShowRescueTranslation(false);
+    setUndoSnapshot(null);
+    setSessionStats({
+      reviewed: 0,
+      again: 0,
+      hard: 0,
+      good: 0,
+      easy: 0,
+      newlyMastered: 0,
+    });
+    setActiveTab('review');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleChangeSessionLang = (nextLang: string) => {
     setSessionLangFilter(nextLang);
     const langScoped =
@@ -485,7 +548,10 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
     const nextQueue = due.length > 0 ? due : fallback;
     setSessionQueue(nextQueue);
     setSessionInitialTotal(nextQueue.length);
+    setSessionActive(nextQueue.length > 0);
     setIsFlipped(false);
+    setClozeGuess('');
+    setClozeResult(null);
     setShowRescueTranslation(false);
     setUndoSnapshot(null);
   };
@@ -498,6 +564,8 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
     setSessionInitialTotal(queue.length);
     setSessionActive(true);
     setIsFlipped(false);
+    setClozeGuess('');
+    setClozeResult(null);
     setShowRescueTranslation(false);
     setUndoSnapshot(null);
     setSessionStats({
@@ -557,6 +625,8 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
         });
 
         setIsFlipped(false);
+        setClozeGuess('');
+        setClozeResult(null);
         setShowRescueTranslation(false);
         onStatsChangeRef.current?.();
 
@@ -619,6 +689,8 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
       }));
       setSessionActive(true);
       setIsFlipped(true);
+      setClozeGuess('');
+      setClozeResult(null);
       setUndoSnapshot(null);
       onStatsChangeRef.current?.();
       showToast(`Réponse annulée pour « ${restored.word} ».`);
@@ -645,13 +717,22 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
       }
 
       if (!sessionActive || !currentSessionCard) return;
+      // Ctrl+A, Cmd+S… restent aux raccourcis du navigateur.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-      if (e.code === 'Space') {
+      if (e.code === 'Space' || e.key === 'Enter') {
         e.preventDefault();
         setIsFlipped((prev) => !prev);
       } else if (e.key.toLowerCase() === 'a') {
         e.preventDefault();
         speakWord(currentSessionCard.word, currentSessionCard.language);
+      } else if (e.key.toLowerCase() === 's' && currentSessionCard.contextSentence) {
+        e.preventDefault();
+        void speakSentenceHd(
+          currentSessionCard.contextSentence,
+          currentSessionCard.language,
+          'session'
+        );
       } else if (isFlipped && ['1', '2', '3', '4'].includes(e.key)) {
         e.preventDefault();
         handleRateCard(Number(e.key) as 1 | 2 | 3 | 4);
@@ -669,6 +750,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
     handleRateCard,
     handleUndoLastReview,
     speakWord,
+    speakSentenceHd,
   ]);
 
   const handleToggleMastered = async (card: VocabularyCardItem) => {
@@ -684,8 +766,18 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
       if (res?.card) {
         setCards((prev) => prev.map((c) => (c.id === card.id ? res.card : c)));
         if (nextStatus === 'mastered') {
+          const wasInSession = sessionQueue.some((c) => c.id === card.id);
           setSessionQueue((prev) => prev.filter((c) => c.id !== card.id));
+          if (wasInSession) {
+            setSessionStats((prev) => ({
+              ...prev,
+              reviewed: prev.reviewed + 1,
+              newlyMastered: prev.newlyMastered + 1,
+            }));
+          }
           setIsFlipped(false);
+          setClozeGuess('');
+          setClozeResult(null);
         }
         onStatsChangeRef.current?.();
         showToast(
@@ -763,7 +855,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
       }
     } catch (err) {
       console.error('Erreur ajout manuel carte:', err);
-      showToast('Erreur lors de l’ajout du mot.');
+      showToast(err instanceof Error && err.message ? err.message : 'Erreur lors de l’ajout du mot.');
     } finally {
       setAddingCard(false);
     }
@@ -801,7 +893,9 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
       }
     } catch (err) {
       console.error('Erreur édition carte:', err);
-      showToast('Impossible de sauvegarder les modifications.');
+      showToast(
+        err instanceof Error && err.message ? err.message : 'Impossible de sauvegarder les modifications.'
+      );
     } finally {
       setSavingEdit(false);
     }
@@ -870,9 +964,13 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
     <div className="max-w-[1180px] mx-auto w-full px-3.5 sm:px-8 md:px-10 py-5 sm:py-9 md:py-10 space-y-5 sm:space-y-8 relative">
       {/* Notification Toast (centrée sur petit écran, à droite sur desktop) */}
       {toast && (
-        <div className="fixed top-16 sm:top-20 right-3 sm:right-8 left-3 sm:left-auto z-50 bg-rail text-rail-ink px-4 py-2.5 rounded-full shadow-lg border border-white/10 flex items-center justify-center sm:justify-start gap-2 text-xs font-semibold animate-in fade-in">
-          <Check size={14} className="text-soleil flex-shrink-0" />
-          <span className="truncate">{toast}</span>
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-16 sm:top-20 right-3 sm:right-8 left-3 sm:left-auto sm:max-w-md z-50 bg-rail text-rail-ink px-4 py-2.5 rounded-2xl shadow-lg border border-white/10 flex items-start gap-2 text-xs font-semibold leading-snug animate-in fade-in"
+        >
+          <Check size={14} className="text-soleil flex-shrink-0 mt-px" />
+          <span>{toast}</span>
         </div>
       )}
 
@@ -893,7 +991,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 w-full lg:w-auto">
-          <div className="grid grid-cols-2 sm:inline-flex items-center bg-black/[0.05] p-1 rounded-full border border-rule gap-1 w-full sm:w-auto">
+          <div className="grid grid-cols-2 sm:inline-flex items-center bg-paper-2 p-1 rounded-full border border-rule gap-1 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setActiveTab('review')}
@@ -938,7 +1036,11 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
       {/* ======================================================================
           4 INDICATEURS DE MÉMORISATION EN TEMPS RÉEL (GRILLE COMPACTE IPHONE SE)
          ====================================================================== */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+      <div
+        className={`${
+          activeTab === 'review' && sessionActive && currentSessionCard ? 'hidden sm:grid' : 'grid'
+        } grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4`}
+      >
         <div className="bg-paper border border-rule rounded-2xl p-3.5 sm:p-5 shadow-sm flex flex-col justify-between gap-1.5 sm:gap-2">
           <div className="flex items-center justify-between gap-1 text-[9.5px] sm:text-[10px] uppercase tracking-wider font-extrabold text-ink-3">
             <span className="truncate">À réviser</span>
@@ -1074,7 +1176,8 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                             key={l}
                             type="button"
                             onClick={() => handleChangeSessionLang(l)}
-                            className={`px-2 py-0.5 rounded-full transition-colors cursor-pointer ${
+                            aria-pressed={sessionLangFilter === l}
+                            className={`px-3 py-1.5 sm:px-2 sm:py-0.5 rounded-full transition-colors cursor-pointer ${
                               sessionLangFilter === l
                                 ? 'bg-sauge text-white'
                                 : 'text-ink-2 hover:text-ink'
@@ -1094,7 +1197,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                         disabled={submittingRating}
                         onClick={handleUndoLastReview}
                         title="Annuler la dernière note (Ctrl+Z)"
-                        className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-prune-wash text-prune border border-prune hover:bg-prune hover:text-white transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold px-3 py-2 sm:px-2.5 sm:py-1 rounded-full bg-prune-wash text-prune border border-prune hover:bg-prune hover:text-white transition-colors cursor-pointer"
                       >
                         <Undo2 size={12} />
                         <span>Annuler</span>
@@ -1105,7 +1208,10 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                       <input
                         type="checkbox"
                         checked={clozeMode}
-                        onChange={(e) => setClozeMode(e.target.checked)}
+                        onChange={(e) => {
+                          setClozeMode(e.target.checked);
+                          saveFsrsCloze(e.target.checked);
+                        }}
                         className="accent-prune cursor-pointer"
                       />
                       <span>Texte à trous</span>
@@ -1121,7 +1227,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                         onChange={(e) => {
                           const next = e.target.checked;
                           setAutoAudio(next);
-                          localStorage.setItem('wonderword_fsrs_autoaudio', next ? '1' : '0');
+                          saveFsrsAutoAudio(next);
                         }}
                         className="accent-sauge cursor-pointer"
                       />
@@ -1134,7 +1240,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                         stopAudio();
                         setSessionActive(false);
                       }}
-                      className="text-[11px] font-bold text-ink-3 hover:text-ink px-2.5 py-1 rounded-full border border-rule-soft cursor-pointer"
+                      className="text-[11px] font-bold text-ink-3 hover:text-ink px-3 py-2 sm:px-2.5 sm:py-1 rounded-full border border-rule-soft cursor-pointer"
                     >
                       Pause
                     </button>
@@ -1168,7 +1274,8 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                 <div className="flex items-center justify-between gap-2.5 flex-wrap pb-3.5 sm:pb-4 border-b border-rule-soft">
                   <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                     <span className="text-[10px] uppercase tracking-wider font-extrabold text-sauge bg-sauge-wash px-2.5 py-0.5 rounded-full">
-                      {currentSessionCard.language.toUpperCase()} · {currentSessionCard.grammatical}
+                      {currentSessionCard.language.toUpperCase()} ·{' '}
+                      {grammarLabel(currentSessionCard.grammatical, currentSessionCard.language)}
                     </span>
                     <span
                       className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
@@ -1245,7 +1352,11 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                       title="Écouter le mot (raccourci A)"
                     >
                       <Volume2 size={14} />
-                      <span>Écouter le mot</span>
+                      <span>
+                        {clozeMode && !isFlipped && currentSessionCard.contextSentence
+                          ? 'Indice audio'
+                          : 'Écouter le mot'}
+                      </span>
                     </button>
 
                     {currentSessionCard.contextSentence && (
@@ -1291,6 +1402,71 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                       »
                     </blockquote>
                   )}
+
+                  {/* Saisie active optionnelle en mode Texte à trous */}
+                  {clozeMode && !isFlipped && currentSessionCard.contextSentence && (
+                    <form
+                      onClick={(e) => e.stopPropagation()}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const typed = clozeGuess.trim();
+                        if (!typed) {
+                          setIsFlipped(true);
+                          return;
+                        }
+                        const expected = currentSessionCard.word.trim().toLowerCase();
+                        const expectedLemma = normalizeVocabularyLemma(expected);
+                        const typedLow = typed.toLowerCase();
+                        const typedLemma = normalizeVocabularyLemma(typedLow);
+                        if (typedLow === expected || typedLemma === expectedLemma) {
+                          setClozeResult('exact');
+                        } else if (
+                          stripDiacritics(typedLow) === stripDiacritics(expected) ||
+                          stripDiacritics(typedLemma) === stripDiacritics(expectedLemma)
+                        ) {
+                          setClozeResult('accent');
+                        } else {
+                          setClozeResult('wrong');
+                        }
+                        setIsFlipped(true);
+                      }}
+                      className="max-w-md mx-auto flex items-center gap-2 pt-1"
+                    >
+                      <input
+                        type="text"
+                        value={clozeGuess}
+                        onChange={(e) => setClozeGuess(e.target.value)}
+                        placeholder="Tapez le mot manquant (optionnel)…"
+                        className="flex-1 bg-paper-warm border border-rule rounded-full px-4 py-2 text-xs sm:text-sm text-ink outline-none focus:border-prune"
+                      />
+                      <button
+                        type="submit"
+                        className="px-4 py-2 rounded-full bg-sauge hover:bg-sauge-2 text-white text-xs font-bold transition-colors cursor-pointer flex-shrink-0"
+                      >
+                        Vérifier
+                      </button>
+                    </form>
+                  )}
+
+                  {/* Retour immédiat après vérification de saisie en mode Texte à trous */}
+                  {isFlipped && clozeResult && clozeGuess.trim() && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className={`max-w-md mx-auto rounded-xl px-4 py-2 text-xs font-bold border ${
+                        clozeResult === 'exact'
+                          ? 'bg-sauge-wash text-sauge border-sauge'
+                          : clozeResult === 'accent'
+                          ? 'bg-soleil-wash text-soleil-ink border-soleil'
+                          : 'bg-terre-wash text-terre-ink border-terre'
+                      }`}
+                    >
+                      {clozeResult === 'exact'
+                        ? `Exact ! Vous avez écrit « ${clozeGuess.trim()} ».`
+                        : clozeResult === 'accent'
+                        ? `Presque ! Attention aux accents : « ${currentSessionCard.word} » (saisi : « ${clozeGuess.trim()} »).`
+                        : `Votre saisie : « ${clozeGuess.trim()} » · Attendu : « ${currentSessionCard.word} ».`}
+                    </div>
+                  )}
                 </div>
 
                 {/* REVERS OU BOUTON RETOURNER */}
@@ -1309,7 +1485,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                     <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-ink-3">
                       <Keyboard size={12} />
                       <span>
-                        Raccourcis : Espace retourner · A écouter · 1–4 noter · Ctrl+Z annuler
+                        Raccourcis : Espace/Entrée retourner · A mot · S phrase HD · 1–4 noter · Ctrl+Z annuler
                       </span>
                     </span>
                   </div>
@@ -1388,21 +1564,40 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                                 'bg-prune-wash hover:bg-prune text-prune hover:text-white border-prune',
                             },
                           ]
-                        ).map((btn) => (
-                          <button
-                            key={btn.rating}
-                            type="button"
-                            disabled={submittingRating}
-                            onClick={() => handleRateCard(btn.rating)}
-                            className={`border rounded-2xl py-3 px-2.5 sm:px-3 flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer disabled:opacity-60 shadow-sm ${btn.classes}`}
-                          >
-                            <span className="hidden sm:inline text-[10px] font-mono opacity-75">
-                              [{btn.keyHint}]
-                            </span>
-                            <span className="text-xs font-extrabold">{btn.title}</span>
-                            <span className="text-[11px] font-semibold opacity-90">{btn.sub}</span>
-                          </button>
-                        ))}
+                        ).map((btn) => {
+                          // Après une saisie en texte à trous, on suggère la note honnête
+                          // (sans l'imposer) : faux → À revoir, accents → Difficile, exact → Bien.
+                          const suggested =
+                            clozeGuess.trim() && clozeResult
+                              ? ({ wrong: 1, accent: 2, exact: 3 } as const)[clozeResult]
+                              : null;
+                          const isSuggested = suggested === btn.rating;
+                          return (
+                            <button
+                              key={btn.rating}
+                              type="button"
+                              disabled={submittingRating}
+                              onClick={() => handleRateCard(btn.rating)}
+                              aria-label={`${btn.title}, prochaine révision ${btn.sub}${
+                                isSuggested ? ' (suggéré)' : ''
+                              }`}
+                              className={`relative border rounded-2xl py-3 px-2.5 sm:px-3 flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer disabled:opacity-60 shadow-sm ${btn.classes} ${
+                                isSuggested ? 'ring-2 ring-offset-2 ring-ink ring-offset-paper' : ''
+                              }`}
+                            >
+                              {isSuggested && (
+                                <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 bg-ink text-paper text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full whitespace-nowrap">
+                                  Suggéré
+                                </span>
+                              )}
+                              <span className="hidden sm:inline text-[10px] font-mono opacity-75">
+                                [{btn.keyHint}]
+                              </span>
+                              <span className="text-xs font-extrabold">{btn.title}</span>
+                              <span className="text-[11px] font-semibold opacity-90">{btn.sub}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
 
@@ -1412,7 +1607,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setIsFlipped(false)}
-                          className="inline-flex items-center gap-1 text-ink-3 hover:text-ink font-semibold cursor-pointer"
+                          className="inline-flex items-center gap-1 py-2 text-ink-3 hover:text-ink font-semibold cursor-pointer"
                         >
                           <RotateCcw size={12} />
                           <span>Masquer</span>
@@ -1420,7 +1615,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                         <button
                           type="button"
                           onClick={() => handleToggleMastered(currentSessionCard)}
-                          className="inline-flex items-center gap-1.5 font-bold text-sauge hover:underline cursor-pointer"
+                          className="inline-flex items-center gap-1.5 py-2 font-bold text-sauge hover:underline cursor-pointer"
                         >
                           <Check size={13} />
                           <span>Déjà connu</span>
@@ -1430,7 +1625,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                       <button
                         type="button"
                         onClick={() => sendCardToShadowing(currentSessionCard)}
-                        className="inline-flex items-center gap-1.5 font-bold text-prune hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1.5 py-2 font-bold text-prune hover:underline cursor-pointer"
                       >
                         <Mic size={13} />
                         <span>Répéter à l’oral</span>
@@ -1524,7 +1719,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                     className="bg-sauge hover:bg-sauge-2 text-white text-xs font-bold uppercase tracking-wider px-7 py-3 rounded-full shadow inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Play size={14} />
-                    <span>Réviser en avance ({cards.length})</span>
+                    <span>Réviser en avance ({metrics.total - metrics.masteredCount || metrics.total})</span>
                   </button>
                 )}
 
@@ -1641,7 +1836,8 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setStatusFilter(tab.id)}
-                    className={`text-[11px] font-bold px-3.5 py-1.5 rounded-full transition-colors cursor-pointer flex-shrink-0 ${
+                    aria-pressed={statusFilter === tab.id}
+                    className={`text-[11px] font-bold px-3.5 py-2 sm:py-1.5 rounded-full transition-colors cursor-pointer flex-shrink-0 whitespace-nowrap ${
                       statusFilter === tab.id
                         ? 'bg-sauge text-white'
                         : 'bg-paper border border-rule-soft text-ink-2 hover:text-ink'
@@ -1651,9 +1847,22 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                   </button>
                 ))}
               </div>
-              <p className="hidden md:block text-[11px] text-ink-3 m-0">
-                Les mots « Maîtrisés » ne sont plus soulignés dans vos livres.
-              </p>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                {filteredDeckCards.length > 0 &&
+                  (statusFilter !== 'all' || langFilter !== 'ALL' || searchQuery.trim() !== '') && (
+                    <button
+                      type="button"
+                      onClick={() => startFilteredDeckSession(filteredDeckCards)}
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold px-3.5 py-1.5 rounded-full bg-prune-wash text-prune border border-prune hover:bg-prune hover:text-white transition-colors cursor-pointer"
+                    >
+                      <Play size={11} />
+                      <span>Réviser cette sélection ({filteredDeckCards.length})</span>
+                    </button>
+                  )}
+                <p className="hidden md:block text-[11px] text-ink-3 m-0">
+                  Les mots « Maîtrisés » ne sont plus soulignés dans vos livres.
+                </p>
+              </div>
             </div>
           </div>
 
@@ -1683,6 +1892,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                     required
                     value={newWord}
                     onChange={(e) => setNewWord(e.target.value)}
+                    maxLength={120}
                     placeholder="Ex. éphémère, Sehnsucht, albatros…"
                     className="w-full bg-paper-warm border border-rule rounded-xl px-3.5 py-2 text-sm text-ink outline-none focus:border-sauge"
                   />
@@ -1773,8 +1983,14 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                     }`}
                   >
                     {isEditing ? (
-                      /* MODE ÉDITION EN LIGNE */
-                      <div className="space-y-3">
+                      /* MODE ÉDITION EN LIGNE (Échap = annuler, Ctrl+Entrée = enregistrer) */
+                      <div
+                        className="space-y-3"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') setEditingCardId(null);
+                          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void handleSaveEdit(card.id);
+                        }}
+                      >
                         <div className="flex items-center justify-between">
                           <span className="text-[10px] uppercase tracking-wider font-extrabold text-prune">
                             Modifier la carte
@@ -1782,7 +1998,8 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setEditingCardId(null)}
-                            className="text-ink-3 hover:text-ink p-1 cursor-pointer"
+                            aria-label="Fermer sans enregistrer"
+                            className="text-ink-3 hover:text-ink p-2 -m-1 cursor-pointer"
                           >
                             <X size={15} />
                           </button>
@@ -1795,6 +2012,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                               setEditDraft((d) => ({ ...d, word: e.target.value }))
                             }
                             placeholder="Mot"
+                          aria-label="Mot"
                             className="bg-paper-warm border border-rule rounded-lg px-3 py-2 text-xs font-bold text-ink outline-none focus:border-prune"
                           />
                           <input
@@ -1804,6 +2022,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                               setEditDraft((d) => ({ ...d, ipa: e.target.value }))
                             }
                             placeholder="/API/"
+                          aria-label="Prononciation API"
                             className="bg-paper-warm border border-rule rounded-lg px-3 py-2 text-xs font-ipa text-sauge outline-none focus:border-prune"
                           />
                         </div>
@@ -1814,6 +2033,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                             setEditDraft((d) => ({ ...d, grammatical: e.target.value }))
                           }
                           placeholder="Nature grammaticale"
+                          aria-label="Nature grammaticale"
                           className="w-full bg-paper-warm border border-rule rounded-lg px-3 py-2 text-xs text-ink outline-none focus:border-prune"
                         />
                         <textarea
@@ -1823,6 +2043,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                             setEditDraft((d) => ({ ...d, definition: e.target.value }))
                           }
                           placeholder="Explication"
+                          aria-label="Explication"
                           className="w-full bg-paper-warm border border-rule rounded-lg px-3 py-2 text-xs text-ink outline-none focus:border-prune resize-y"
                         />
                         <input
@@ -1832,6 +2053,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                             setEditDraft((d) => ({ ...d, translation: e.target.value }))
                           }
                           placeholder="Traduction"
+                          aria-label="Traduction"
                           className="w-full bg-paper-warm border border-rule rounded-lg px-3 py-2 text-xs text-ink outline-none focus:border-prune"
                         />
                         <textarea
@@ -1841,6 +2063,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                             setEditDraft((d) => ({ ...d, contextSentence: e.target.value }))
                           }
                           placeholder="Phrase en contexte"
+                          aria-label="Phrase en contexte"
                           className="w-full bg-paper-warm border border-rule rounded-lg px-3 py-2 text-xs italic text-ink outline-none focus:border-prune resize-y"
                         />
                         <div className="flex justify-end gap-2 pt-1">
@@ -1868,7 +2091,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                           <div className="flex items-center justify-between gap-2 flex-wrap">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="text-[10px] uppercase tracking-wider font-extrabold text-sauge bg-sauge-wash px-2.5 py-0.5 rounded-full">
-                                {card.language.toUpperCase()} · {card.grammatical}
+                                {card.language.toUpperCase()} · {grammarLabel(card.grammatical, card.language)}
                               </span>
                               <span
                                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${badge.className}`}
@@ -1881,8 +2104,9 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => speakWord(card.word, card.language)}
-                                className="w-8 h-8 rounded-full bg-soleil-wash text-soleil-ink flex items-center justify-center hover:bg-soleil transition-colors cursor-pointer"
+                                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-soleil-wash text-soleil-ink flex items-center justify-center hover:bg-soleil transition-colors cursor-pointer"
                                 title="Écouter le mot"
+                                aria-label={`Écouter « ${card.word} »`}
                               >
                                 <Volume2 size={13} />
                               </button>
@@ -1897,8 +2121,9 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                                       card.id
                                     )
                                   }
-                                  className="w-8 h-8 rounded-full bg-sauge-wash text-sauge flex items-center justify-center hover:bg-sauge hover:text-white transition-colors cursor-pointer disabled:opacity-60"
+                                  className="w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-sauge-wash text-sauge flex items-center justify-center hover:bg-sauge hover:text-white transition-colors cursor-pointer disabled:opacity-60"
                                   title="Écouter la phrase entière en voix HD"
+                                  aria-label="Écouter la phrase en voix HD"
                                 >
                                   {loadingSentenceCardId === card.id ? (
                                     <span className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
@@ -1910,8 +2135,9 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => openEditCard(card)}
-                                className="w-8 h-8 rounded-full bg-paper-warm text-ink-3 flex items-center justify-center hover:text-prune hover:bg-prune-wash transition-colors cursor-pointer"
+                                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-paper-warm text-ink-3 flex items-center justify-center hover:text-prune hover:bg-prune-wash transition-colors cursor-pointer"
                                 title="Modifier la carte"
+                                aria-label={`Modifier « ${card.word} »`}
                               >
                                 <Edit3 size={12} />
                               </button>
@@ -1920,8 +2146,9 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                                 onClick={() =>
                                   setConfirmAction({ cardId: card.id, type: 'reset' })
                                 }
-                                className="w-8 h-8 rounded-full bg-paper-warm text-ink-3 flex items-center justify-center hover:text-sauge hover:bg-sauge-wash transition-colors cursor-pointer"
+                                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-paper-warm text-ink-3 flex items-center justify-center hover:text-sauge hover:bg-sauge-wash transition-colors cursor-pointer"
                                 title="Remettre les compteurs à zéro"
+                                aria-label={`Remettre « ${card.word} » à zéro`}
                               >
                                 <RotateCcw size={12} />
                               </button>
@@ -1930,8 +2157,9 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                                 onClick={() =>
                                   setConfirmAction({ cardId: card.id, type: 'delete' })
                                 }
-                                className="w-8 h-8 rounded-full bg-paper-warm text-ink-3 flex items-center justify-center hover:text-terre hover:bg-terre-wash transition-colors cursor-pointer"
+                                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-paper-warm text-ink-3 flex items-center justify-center hover:text-terre hover:bg-terre-wash transition-colors cursor-pointer"
                                 title="Supprimer la carte"
+                                aria-label={`Supprimer « ${card.word} »`}
                               >
                                 <Trash2 size={12} />
                               </button>
@@ -1954,14 +2182,14 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                                       ? handleDeleteCard(card)
                                       : handleResetCard(card)
                                   }
-                                  className="px-2.5 py-1 rounded-full bg-terre text-white text-[11px] font-bold cursor-pointer"
+                                  className="px-3 py-2 sm:px-2.5 sm:py-1 rounded-full bg-terre text-white text-[11px] font-bold cursor-pointer"
                                 >
                                   Confirmer
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setConfirmAction(null)}
-                                  className="px-2.5 py-1 rounded-full bg-paper border border-rule text-[11px] font-semibold text-ink-2 cursor-pointer"
+                                  className="px-3 py-2 sm:px-2.5 sm:py-1 rounded-full bg-paper border border-rule text-[11px] font-semibold text-ink-2 cursor-pointer"
                                 >
                                   Annuler
                                 </button>
@@ -2039,7 +2267,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                             <button
                               type="button"
                               onClick={() => startSingleCardReview(card)}
-                              className="inline-flex items-center gap-1 text-[11px] font-bold px-3 py-1.5 rounded-full bg-prune-wash text-prune border border-prune hover:bg-prune hover:text-white transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 text-[11px] font-bold px-3.5 py-2 sm:px-3 sm:py-1.5 rounded-full bg-prune-wash text-prune border border-prune hover:bg-prune hover:text-white transition-colors cursor-pointer"
                               title="Réviser immédiatement cette carte"
                             >
                               <Play size={11} />
@@ -2049,7 +2277,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                             <button
                               type="button"
                               onClick={() => handleToggleMastered(card)}
-                              className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1.5 rounded-full transition-colors cursor-pointer ${
+                              className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-3.5 py-2 sm:px-3 sm:py-1.5 rounded-full transition-colors cursor-pointer ${
                                 isMastered
                                   ? 'bg-sauge text-white hover:bg-sauge-2'
                                   : 'bg-sauge-wash text-sauge border border-sauge hover:bg-sauge hover:text-white'

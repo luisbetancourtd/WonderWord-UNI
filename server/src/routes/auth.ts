@@ -193,14 +193,32 @@ export default async function authRoutes(server: FastifyInstance) {
     }
 
     const decoded = request.user as { id: string; email: string };
-    const { displayName, nativeLang, targetLang } = request.body as any;
+    const { displayName, nativeLang, targetLang } = (request.body || {}) as Record<string, unknown>;
+
+    // Valeurs contrôlées : un nom affiché vide, trop long ou une langue inconnue
+    // casseraient l'affichage (TopBar, tableau de bord) et le choix des corpus.
+    const NATIVE_LANGS = ['fr', 'de', 'es', 'en'];
+    const TARGET_LANGS = ['fr', 'de'];
+    const cleanName =
+      typeof displayName === 'string' ? displayName.replace(/\s+/g, ' ').trim() : undefined;
+    if (displayName !== undefined && (!cleanName || cleanName.length > 60)) {
+      return reply
+        .status(400)
+        .send({ message: 'Le nom affiché doit contenir entre 1 et 60 caractères.' });
+    }
+    if (nativeLang !== undefined && !NATIVE_LANGS.includes(String(nativeLang))) {
+      return reply.status(400).send({ message: 'Langue de référence non prise en charge.' });
+    }
+    if (targetLang !== undefined && !TARGET_LANGS.includes(String(targetLang))) {
+      return reply.status(400).send({ message: 'Langue cible non prise en charge.' });
+    }
 
     const user = await server.prisma.user.update({
       where: { id: decoded.id },
       data: {
-        ...(displayName && { displayName }),
-        ...(nativeLang && { nativeLang }),
-        ...(targetLang && { targetLang }),
+        ...(cleanName && { displayName: cleanName }),
+        ...(nativeLang !== undefined && { nativeLang: String(nativeLang) }),
+        ...(targetLang !== undefined && { targetLang: String(targetLang) }),
       },
     });
 

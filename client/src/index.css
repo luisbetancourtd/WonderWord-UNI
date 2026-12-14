@@ -147,6 +147,104 @@
   color: #3a2c03;
 }
 
+/* ── Thème Kindle / Liseuse (E-Ink mate, contraste élevé, sans aquarelles) ── */
+[data-theme="kindle"] {
+  --prune: #2f3533;
+  --prune-2: #464e4b;
+  --prune-wash: rgba(47, 53, 51, 0.10);
+  --prune-glow: rgba(47, 53, 51, 0.25);
+
+  --sauge: #2f5d50;
+  --sauge-2: #3f7566;
+  --sauge-wash: rgba(47, 93, 80, 0.10);
+  --sauge-glow: rgba(47, 93, 80, 0.25);
+
+  --soleil: #c8a238;
+  --soleil-ink: #2b2410;
+  --soleil-wash: rgba(200, 162, 56, 0.18);
+
+  --terre: #7d4c33;
+  --terre-2: #935d42;
+  --terre-ink: #633b27;
+  --terre-wash: rgba(125, 76, 51, 0.12);
+  --terre-glow: rgba(125, 76, 51, 0.25);
+
+  --bleuet: #4f6478;
+  --bleuet-2: #627a91;
+  --bleuet-ink: #354759;
+  --bleuet-wash: rgba(79, 100, 120, 0.13);
+
+  --canvas: #eceee9;
+  --paper: #f6f7f4;
+  --paper-warm: #eff1ec;
+  --paper-2: #e2e5de;
+  --ink: #171918;
+  --ink-2: #3d4240;
+  --ink-3: #5d6360;
+  --rule: rgba(23, 25, 24, 0.16);
+  --rule-soft: rgba(23, 25, 24, 0.08);
+
+  --rail: #1f2220;
+  --rail-2: #2b2f2c;
+  --rail-ink: #f1f3ef;
+  --rail-ink-2: #a9afa9;
+  --rail-ink-3: #8c928c;
+  --rail-rule: rgba(255, 255, 255, 0.11);
+
+  --grain: 0.035;
+  --tooth: 0.25;
+  --vignette-opacity: 0;
+}
+
+/* ── Thème Rosée (inspiré de Clarita : frambuesa, menthe, ciel, or, bordeaux doux) ── */
+[data-theme="rose"] {
+  --prune: #c92e62;
+  --prune-2: #e4477b;
+  --prune-wash: rgba(201, 46, 98, 0.11);
+  --prune-glow: rgba(201, 46, 98, 0.30);
+
+  --sauge: #1e8e63;
+  --sauge-2: #2fa97a;
+  --sauge-wash: rgba(30, 142, 99, 0.11);
+  --sauge-glow: rgba(30, 142, 99, 0.28);
+
+  --soleil: #f4b626;
+  --soleil-ink: #5a3c00;
+  --soleil-wash: rgba(244, 182, 38, 0.22);
+
+  --terre: #de6342;
+  --terre-2: #ee7959;
+  --terre-ink: #a84226;
+  --terre-wash: rgba(222, 99, 66, 0.14);
+  --terre-glow: rgba(222, 99, 66, 0.30);
+
+  --bleuet: #2fb0f0;
+  --bleuet-2: #1a8cc7;
+  --bleuet-ink: #176d9c;
+  --bleuet-wash: rgba(47, 176, 240, 0.16);
+
+  --canvas: #fff8fa;
+  --paper: #ffffff;
+  --paper-warm: #fff1f5;
+  --paper-2: #fae4ec;
+  --ink: #3b2a33;
+  --ink-2: #6d5863;
+  --ink-3: #8a7480;
+  --rule: rgba(125, 42, 78, 0.15);
+  --rule-soft: rgba(125, 42, 78, 0.08);
+
+  --rail: #4a1932;
+  --rail-2: #5d2140;
+  --rail-ink: #fff4f8;
+  --rail-ink-2: #dcb8c9;
+  --rail-ink-3: #c497ad;
+  --rail-rule: rgba(255, 255, 255, 0.14);
+
+  --grain: 0.045;
+  --tooth: 0.35;
+  --vignette-opacity: 0.42;
+}
+
 body {
   background: var(--canvas);
   color: var(--ink);

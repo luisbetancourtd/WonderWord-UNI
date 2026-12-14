@@ -33,6 +33,17 @@ import {
 } from '../../lib/tts';
 import { evaluateFrenchLiaison } from '../../lib/frenchLiaison';
 import {
+  getSavedFontSize,
+  getSavedIpaThreshold,
+  getSavedShowLiaisons,
+  getSavedTtsRate,
+  getSavedTtsVoice,
+  saveIpaThreshold,
+  saveShowLiaisons,
+  saveTtsRate,
+  saveTtsVoice,
+} from '../../lib/preferences';
+import {
   resolveCorpusWordState,
   normalizeVocabularyLemma,
   type CorpusEntryItem,
@@ -512,7 +523,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   });
   const [studioMobilePane, setStudioMobilePane] = useState<'editor' | 'preview'>('editor');
   const [showStudyIpa, setShowStudyIpa] = useState<boolean>(true);
-  const [showStudyLiaisons, setShowStudyLiaisons] = useState<boolean>(true);
+  const [showStudyLiaisons, setShowStudyLiaisons] = useState<boolean>(() =>
+    getSavedShowLiaisons()
+  );
   const [isSavingStudyBook, setIsSavingStudyBook] = useState<boolean>(false);
   const [isPrevisualizingIpa, setIsPrevisualizingIpa] = useState<boolean>(false);
   const [enrichedIpaMap, setEnrichedIpaMap] = useState<Record<string, string>>({});
@@ -554,11 +567,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [corpusLevelFilter, setCorpusLevelFilter] = useState<'ALL' | CorpusCefrLevel>('ALL');
 
   // Contrôles de la barre d'outils du livre (Typographie, Seuil FSRS, Audio TTS, Tiroirs)
-  const [fontSize, setFontSize] = useState<number>(() => {
-    const saved = localStorage.getItem('wonderword_reader_fontsize');
-    return saved ? Number(saved) : 21.5;
-  });
-  const [fsrsThreshold, setFsrsThreshold] = useState<(typeof FSRS_THRESHOLDS)[number]>(90);
+  const [fontSize, setFontSize] = useState<number>(() => getSavedFontSize());
+  const [fsrsThreshold, setFsrsThreshold] = useState<(typeof FSRS_THRESHOLDS)[number]>(() =>
+    getSavedIpaThreshold()
+  );
   const [activeDrawer, setActiveDrawer] = useState<'none' | 'toc' | 'bookmarks'>('none');
 
   // Signets & Surlignages (Annotations)
@@ -573,9 +585,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [showTtsBar, setShowTtsBar] = useState(false);
   const [isTtsPlaying, setIsTtsPlaying] = useState(false);
   const [isTtsLoading, setIsTtsLoading] = useState(false);
-  const [ttsRate, setTtsRate] = useState<0.8 | 1.0 | 1.2>(1.0);
+  const [ttsRate, setTtsRate] = useState<0.8 | 1.0 | 1.2>(() => getSavedTtsRate());
   const [ttsProgress, setTtsProgress] = useState(0);
-  const [ttsVoice, setTtsVoice] = useState<string>('Aoede');
+  const [ttsVoice, setTtsVoice] = useState<string>(() => getSavedTtsVoice('Aoede'));
   const [ttsActiveProvider, setTtsActiveProvider] = useState<'gemini' | 'browser' | null>(null);
   const [isWordSentenceHdLoading, setIsWordSentenceHdLoading] = useState(false);
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -922,7 +934,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const handleCycleFsrsThreshold = () => {
     setFsrsThreshold((prev) => {
       const idx = FSRS_THRESHOLDS.indexOf(prev);
-      return FSRS_THRESHOLDS[(idx + 1) % FSRS_THRESHOLDS.length];
+      const next = FSRS_THRESHOLDS[(idx + 1) % FSRS_THRESHOLDS.length];
+      saveIpaThreshold(next);
+      return next;
     });
   };
 
@@ -1077,6 +1091,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   const handleChangeTtsRate = (newRate: 0.8 | 1.0 | 1.2) => {
     setTtsRate(newRate);
+    saveTtsRate(newRate);
     if (ttsAudioRef.current) {
       ttsAudioRef.current.playbackRate = newRate;
     } else if (isTtsPlaying) {
@@ -1086,6 +1101,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   const handleChangeTtsVoice = (newVoice: string) => {
     setTtsVoice(newVoice);
+    saveTtsVoice(newVoice);
     if (ttsAudioRef.current) {
       ttsAudioRef.current.pause();
       ttsAudioRef.current = null;
@@ -2236,7 +2252,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                         <input
                           type="checkbox"
                           checked={showStudyLiaisons}
-                          onChange={(e) => setShowStudyLiaisons(e.target.checked)}
+                          onChange={(e) => {
+                      setShowStudyLiaisons(e.target.checked);
+                      saveShowLiaisons(e.target.checked);
+                    }}
                           className="accent-terre rounded cursor-pointer"
                         />
                         <span>Liaisons (‿)</span>
@@ -2687,7 +2706,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               {bookLang === 'fr' && (
                 <button
                   type="button"
-                  onClick={() => setShowStudyLiaisons((prev) => !prev)}
+                  onClick={() =>
+                  setShowStudyLiaisons((prev) => {
+                    const next = !prev;
+                    saveShowLiaisons(next);
+                    return next;
+                  })
+                }
                   className={`inline-flex items-center gap-1 px-3 py-2.5 sm:py-1 rounded-full border text-[10.5px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
                     showStudyLiaisons
                       ? 'bg-terre-wash text-terre-ink border-terre'

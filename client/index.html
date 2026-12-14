@@ -13,6 +13,18 @@
     
     <!-- Google Identity Services (OAuth 2.0) -->
     <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+    <!-- Appliquer le thème sauvegardé avant le premier rendu (évite le flash clair au rechargement) -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('wonderword_theme');
+          if (t && t !== 'papel' && ['sepia', 'kindle', 'rose', 'noche'].indexOf(t) !== -1) {
+            document.documentElement.setAttribute('data-theme', t);
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

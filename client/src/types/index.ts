@@ -1,6 +1,6 @@
 export type ViewType = 'dashboard' | 'library' | 'reader' | 'shadowing' | 'vocabulary' | 'settings';
 
-export type ThemeType = 'papel' | 'sepia' | 'noche';
+export type ThemeType = 'papel' | 'sepia' | 'kindle' | 'rose' | 'noche';
 
 export interface User {
   id: string;

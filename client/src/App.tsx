@@ -10,8 +10,9 @@ import { ShadowingView } from './components/shadowing/ShadowingView';
 import { LibraryView } from './components/library/LibraryView';
 import { VocabularyView } from './components/vocabulary/VocabularyView';
 import { AuthView } from './components/auth/AuthView';
-import { LogOut, Check, User as UserIcon, Trash2 } from 'lucide-react';
+import { SettingsView } from './components/settings/SettingsView';
 import { BookOpenTextIcon } from './components/common/BrandLogo';
+import { getSavedTheme, saveTheme } from './lib/preferences';
 
 interface VocabCardItem {
   id: string;
@@ -28,7 +29,7 @@ interface VocabCardItem {
 
 export function App() {
   const [currentView, setCurrentView] = useState<ViewType>('dashboard');
-  const [currentTheme, setCurrentTheme] = useState<ThemeType>('papel');
+  const [currentTheme, setCurrentTheme] = useState<ThemeType>(() => getSavedTheme());
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
@@ -48,13 +49,6 @@ export function App() {
     activityPercent: 0,
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  // État pour l'édition du profil (Paramètres)
-  const [profileName, setProfileName] = useState('');
-  const [profileNativeLang, setProfileNativeLang] = useState('fr');
-  const [profileTargetLang, setProfileTargetLang] = useState('de');
-  const [profileSaving, setProfileSaving] = useState(false);
-  const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
 
   // Vérifier le token JWT ou le token de validation d'email dans l'URL
   useEffect(() => {
@@ -101,13 +95,9 @@ export function App() {
       });
   }, []);
 
-  // Synchroniser les champs du formulaire Profil lorsque l'utilisateur change
+  // Synchroniser les compteurs et le dernier livre lorsque l'utilisateur change
   useEffect(() => {
     if (user) {
-      setProfileName(user.displayName || '');
-      setProfileNativeLang(user.nativeLang || 'fr');
-      setProfileTargetLang(user.targetLang || 'de');
-
       // Charger les compteurs initiaux et synchroniser le dernier livre lu / importé
       Promise.all([
         apiFetch<BookSummary[]>('/books/my-library').catch(() => [] as BookSummary[]),
@@ -151,8 +141,9 @@ export function App() {
     }
   }, [user]);
 
-  // Appliquer l'attribut data-theme au document racine
+  // Appliquer et persister le thème choisi au document racine
   useEffect(() => {
+    saveTheme(currentTheme);
     if (currentTheme === 'papel') {
       document.documentElement.removeAttribute('data-theme');
     } else {
@@ -251,27 +242,14 @@ export function App() {
     }
   };
 
-  const handleSaveProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!profileName.trim()) return;
-    try {
-      setProfileSaving(true);
-      setProfileSavedMsg(null);
-      const updated = await apiFetch<User>('/auth/me', {
-        method: 'PUT',
-        body: JSON.stringify({
-          displayName: profileName.trim(),
-          nativeLang: profileNativeLang,
-          targetLang: profileTargetLang,
-        }),
-      });
-      setUser(updated);
-      setProfileSavedMsg('Profil mis à jour avec succès !');
-    } catch (err) {
-      console.error('Erreur mise à jour profil:', err);
-    } finally {
-      setProfileSaving(false);
-    }
+  const handleResetProgress = async () => {
+    await apiFetch('/auth/me/data', { method: 'DELETE' });
+    sessionStorage.removeItem('wonderword_studio_draft');
+    localStorage.removeItem('wonderword_shadowing_target');
+    setActiveBookId('');
+    setActiveChapterNumber(1);
+    setReaderInitialMode('study');
+    setSidebarStats({ booksCount: 0, vocabCount: 0, activityPercent: 0 });
   };
 
   const getBreadcrumb = () => {
@@ -386,148 +364,16 @@ export function App() {
 
           {/* VUE PROFIL & PARAMÈTRES UTILISATEUR */}
           {currentView === 'settings' && (
-            <div className="max-w-[780px] mx-auto px-4 sm:px-8 md:px-10 py-6 sm:py-12 space-y-6 sm:space-y-8">
-              <div className="pb-5 border-b border-rule">
-                <p className="text-[10px] uppercase tracking-[0.22em] font-bold text-terre-ink mb-1.5">
-                  Compte Universitaire &amp; Préférences
-                </p>
-                <h1 className="font-serif text-[28px] sm:text-[36px] font-normal text-ink m-0 break-words">
-                  Profil de {user.displayName}
-                </h1>
-              </div>
-
-              <form
-                onSubmit={handleSaveProfile}
-                className="bg-paper border border-rule rounded-2xl p-5 sm:p-8 shadow-sm space-y-6"
-              >
-                <div className="flex items-center gap-4 pb-5 border-b border-rule-soft">
-                  {user.avatarUrl ? (
-                    <img
-                      src={user.avatarUrl}
-                      alt={user.displayName}
-                      className="w-16 h-16 rounded-full object-cover border-2 border-soleil"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : (
-                    <div className="w-16 h-16 rounded-full bg-sauge text-white font-serif text-2xl flex items-center justify-center">
-                      {user.displayName?.charAt(0).toUpperCase() || <UserIcon size={24} />}
-                    </div>
-                  )}
-                  <div>
-                    <h3 className="font-serif text-xl text-ink m-0">{user.displayName}</h3>
-                    <p className="text-xs text-ink-2 m-0">{user.email}</p>
-                    <span className="inline-block mt-1.5 text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full bg-sauge-wash text-sauge">
-                      {user.isVerified ? 'Compte vérifié' : 'Session active'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-ink-2 mb-1.5">
-                      Nom affiché dans l’application (Tableau de bord, TopBar, Barre latérale)
-                    </label>
-                    <input
-                      type="text"
-                      value={profileName}
-                      onChange={(e) => setProfileName(e.target.value)}
-                      className="w-full bg-paper-warm border border-rule rounded-xl px-4 py-2.5 text-sm text-ink outline-none focus:border-prune"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-ink-2 mb-1.5">
-                        Langue de référence
-                      </label>
-                      <select
-                        value={profileNativeLang}
-                        onChange={(e) => setProfileNativeLang(e.target.value)}
-                        className="w-full bg-paper-warm border border-rule rounded-xl px-4 py-2.5 text-sm text-ink outline-none focus:border-prune"
-                      >
-                        <option value="fr">Français</option>
-                        <option value="de">Deutsch (Allemand)</option>
-                        <option value="es">Español</option>
-                        <option value="en">English</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-ink-2 mb-1.5">
-                        Langue cible principale
-                      </label>
-                      <select
-                        value={profileTargetLang}
-                        onChange={(e) => setProfileTargetLang(e.target.value)}
-                        className="w-full bg-paper-warm border border-rule rounded-xl px-4 py-2.5 text-sm text-ink outline-none focus:border-prune"
-                      >
-                        <option value="fr">🇫🇷 Français</option>
-                        <option value="de">🇩🇪 Deutsch (Allemand)</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-
-                {profileSavedMsg && (
-                  <p className="text-xs font-bold text-sauge flex items-center gap-1.5">
-                    <Check size={14} />
-                    <span>{profileSavedMsg}</span>
-                  </p>
-                )}
-
-                <div className="flex items-center justify-between pt-4 border-t border-rule-soft flex-wrap gap-3">
-                  <button
-                    type="submit"
-                    disabled={profileSaving}
-                    className="bg-prune hover:bg-prune-2 text-white text-xs font-bold uppercase tracking-wider px-6 py-2.5 rounded-full transition-colors cursor-pointer"
-                  >
-                    {profileSaving ? 'Enregistrement…' : 'Enregistrer les modifications'}
-                  </button>
-
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (
-                          !window.confirm(
-                            'Supprimer définitivement vos livres, annotations et cartes de vocabulaire ? Cette action est irréversible.'
-                          )
-                        ) {
-                          return;
-                        }
-                        try {
-                          await apiFetch('/auth/me/data', { method: 'DELETE' });
-                          sessionStorage.removeItem('wonderword_studio_draft');
-                          localStorage.removeItem('wonderword_shadowing_target');
-                          setActiveBookId('');
-                          setActiveChapterNumber(1);
-                          setReaderInitialMode('study');
-                          setSidebarStats({ booksCount: 0, vocabCount: 0 });
-                          setProfileSavedMsg(
-                            'Vos livres, annotations et cartes FSRS ont été remis à zéro.'
-                          );
-                        } catch {
-                          // ignore
-                        }
-                      }}
-                      className="text-xs font-semibold text-terre hover:underline inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Trash2 size={14} />
-                      <span>Réinitialiser ma progression</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleLogout}
-                      className="bg-paper-warm hover:bg-paper-2 border border-rule text-ink text-xs font-bold uppercase tracking-wider px-5 py-2.5 rounded-full inline-flex items-center gap-2 transition-colors cursor-pointer"
-                    >
-                      <LogOut size={14} />
-                      <span>Se déconnecter</span>
-                    </button>
-                  </div>
-                </div>
-              </form>
-            </div>
+            <SettingsView
+              user={user}
+              currentTheme={currentTheme}
+              onThemeChange={setCurrentTheme}
+              onUserUpdated={setUser}
+              onResetProgress={handleResetProgress}
+              onLogout={handleLogout}
+              booksCount={sidebarStats.booksCount}
+              vocabCount={sidebarStats.vocabCount}
+            />
           )}
         </main>
       </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sun, Book, Moon, LogOut, User as UserIcon, Menu } from 'lucide-react';
+import { Sun, Book, Tablet, Flower2, Moon, LogOut, User as UserIcon, Menu } from 'lucide-react';
 import type { ThemeType, User, ViewType } from '../../types';
 import { BookOpenTextIcon } from '../common/BrandLogo';
 
@@ -64,13 +64,18 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Contrôles de Droite */}
       <div className="relative flex items-center gap-1.5 sm:gap-3.5 flex-shrink-0">
-        {/* Sélecteur de Thème Ergonomique */}
-        <div className="flex items-center gap-0.5 sm:gap-1 p-1 bg-black/30 rounded-full border border-white/5">
+        {/* Sélecteur de Thème Ergonomique (5 ambiances persistées) */}
+        <div
+          className="flex items-center gap-0.5 p-1 bg-black/30 rounded-full border border-white/5"
+          role="group"
+          aria-label="Choisir l'ambiance visuelle"
+        >
           <button
             type="button"
             onClick={() => onThemeChange('papel')}
-            title="Mode Papier Naturel"
-            className={`w-7 h-6 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+            title="Papier clair"
+            aria-label="Thème Papier clair"
+            className={`w-6 h-6 sm:w-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
               currentTheme === 'papel'
                 ? 'bg-soleil text-[#463605] shadow'
                 : 'text-rail-ink-3 hover:text-white'
@@ -81,8 +86,9 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={() => onThemeChange('sepia')}
-            title="Mode Sépia Reposant"
-            className={`w-7 h-6 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+            title="Sépia doux"
+            aria-label="Thème Sépia doux"
+            className={`w-6 h-6 sm:w-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
               currentTheme === 'sepia'
                 ? 'bg-[#eaa90d] text-[#463605] shadow'
                 : 'text-rail-ink-3 hover:text-white'
@@ -92,9 +98,36 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => onThemeChange('kindle')}
+            title="Kindle · Liseuse"
+            aria-label="Thème Kindle Liseuse"
+            className={`w-6 h-6 sm:w-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+              currentTheme === 'kindle'
+                ? 'bg-[#eceee9] text-[#171918] shadow'
+                : 'text-rail-ink-3 hover:text-white'
+            }`}
+          >
+            <Tablet size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={() => onThemeChange('rose')}
+            title="Rosée"
+            aria-label="Thème Rosée"
+            className={`w-6 h-6 sm:w-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+              currentTheme === 'rose'
+                ? 'bg-[#f2477e] text-white shadow'
+                : 'text-rail-ink-3 hover:text-white'
+            }`}
+          >
+            <Flower2 size={13} />
+          </button>
+          <button
+            type="button"
             onClick={() => onThemeChange('noche')}
-            title="Mode Nuit Profonde"
-            className={`w-7 h-6 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+            title="Mode Nuit"
+            aria-label="Thème Mode Nuit"
+            className={`w-6 h-6 sm:w-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
               currentTheme === 'noche'
                 ? 'bg-soleil text-[#16141a] shadow'
                 : 'text-rail-ink-3 hover:text-white'

@@ -685,8 +685,12 @@ function cleanWikitext(raw: string): string {
     .replace(/\{\{[^}]*\}\}/g, '')
     .replace(/\[\[(?:[^\]|]+\|)?([^\]]+)\]\]/g, '$1')
     .replace(/'''?/g, '')
+    .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')
-    .replace(/^\s*[,;:.()–—-]+\s*/, '')
+    // Ponctuation orpheline en tête, mais jamais la parenthèse d'un domaine
+    // (« (physique) Radiation… » devenait « physique) Radiation… »).
+    .replace(/^\s*[,;:.)–—-]+\s*/, '')
+    .replace(/^\(([^()]*)$/, '$1')
     .trim();
 }
 
