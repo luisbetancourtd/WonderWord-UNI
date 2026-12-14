@@ -193,6 +193,7 @@ export function App() {
   const handleLogout = useCallback(() => {
     localStorage.removeItem('wonderword_token');
     localStorage.removeItem('wonderword_shadowing_target');
+    localStorage.removeItem('wonderword_shadowing_history');
     sessionStorage.removeItem('wonderword_studio_draft');
     setUser(null);
     setActiveBookId('');
@@ -289,6 +290,7 @@ export function App() {
     await apiFetch('/auth/me/data', { method: 'DELETE' });
     sessionStorage.removeItem('wonderword_studio_draft');
     localStorage.removeItem('wonderword_shadowing_target');
+    localStorage.removeItem('wonderword_shadowing_history');
     setActiveBookId('');
     setActiveChapterNumber(1);
     setReaderInitialMode('study');

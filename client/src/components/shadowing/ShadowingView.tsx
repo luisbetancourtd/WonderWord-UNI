@@ -13,6 +13,9 @@ import {
   Edit3,
   RefreshCw,
   Waves,
+  TrendingUp,
+  Trophy,
+  Trash2,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import {
@@ -36,6 +39,71 @@ interface ShadowingTarget {
   sentence: string;
   language: ShadowingLanguage;
   bookTitle?: string;
+}
+
+interface ShadowingAttempt {
+  id: string;
+  timestamp: number;
+  overall: number;
+  lexical: number | null;
+  articulation: number;
+  rhythm: number | null;
+  similarity: number | null;
+  durationSec: number;
+  tempo: '0.75x' | '1.0x' | '1.25x';
+}
+
+const SHADOWING_HISTORY_KEY = 'wonderword_shadowing_history';
+const MAX_ATTEMPTS_PER_SENTENCE = 12;
+const MAX_HISTORY_SENTENCES = 30;
+
+function sentenceHistoryKey(target: ShadowingTarget): string {
+  return `${target.language}::${target.sentence.trim().replace(/\s+/g, ' ').toLowerCase()}`;
+}
+
+function loadShadowingHistory(): Record<string, ShadowingAttempt[]> {
+  try {
+    const raw = localStorage.getItem(SHADOWING_HISTORY_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      return parsed as Record<string, ShadowingAttempt[]>;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {};
+}
+
+function persistShadowingHistory(data: Record<string, ShadowingAttempt[]>): void {
+  try {
+    const keys = Object.keys(data);
+    const trimmed: Record<string, ShadowingAttempt[]> = {};
+    // Conserver les phrases les plus récemment travaillées
+    keys
+      .sort((a, b) => {
+        const lastA = data[a]?.[data[a].length - 1]?.timestamp || 0;
+        const lastB = data[b]?.[data[b].length - 1]?.timestamp || 0;
+        return lastB - lastA;
+      })
+      .slice(0, MAX_HISTORY_SENTENCES)
+      .forEach((k) => {
+        if (Array.isArray(data[k]) && data[k].length > 0) {
+          trimmed[k] = data[k].slice(-MAX_ATTEMPTS_PER_SENTENCE);
+        }
+      });
+    localStorage.setItem(SHADOWING_HISTORY_KEY, JSON.stringify(trimmed));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function formatAttemptTime(ts: number): string {
+  try {
+    return new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
 }
 
 interface LabHealth {
@@ -239,6 +307,9 @@ export const ShadowingView: React.FC = () => {
   const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
   const [recordedDurationSec, setRecordedDurationSec] = useState<number | null>(null);
   const [chartMetric, setChartMetric] = useState<'f0' | 'intensity'>('f0');
+  const [historyBySentence, setHistoryBySentence] = useState<Record<string, ShadowingAttempt[]>>(
+    () => loadShadowingHistory()
+  );
 
   const recordingHandleRef = useRef<RecordingHandle | null>(null);
   const recordedUrlRef = useRef<string | null>(null);
@@ -251,8 +322,11 @@ export const ShadowingView: React.FC = () => {
     Math.random() < 0.5 ? 'a' : 'b'
   );
   const [hvptChoice, setHvptChoice] = useState<'a' | 'b' | null>(null);
-  // Le choix n'est possible qu'après avoir écouté le mot de l'essai en cours.
+  // Le choix s'active dès que l'audio a démarré (et un clic avant écoute lance automatiquement l'audio).
   const [hvptHeard, setHvptHeard] = useState(false);
+  const [hvptLoading, setHvptLoading] = useState(false);
+  const [hvptPlaying, setHvptPlaying] = useState(false);
+  const [hvptNotice, setHvptNotice] = useState<string | null>(null);
   const [hvptScore, setHvptScore] = useState({ correct: 0, total: 0 });
 
   const currentHvptPair = HVPT_PAIRS[hvptIndex % HVPT_PAIRS.length];
@@ -478,6 +552,40 @@ export const ShadowingView: React.FC = () => {
       if (result.duration) {
         setRecordedDurationSec(Math.round(result.duration * 10) / 10);
       }
+
+      // Enregistrer l'essai dans l'historique local de cette phrase (hors silence total)
+      if (result.overall > 0 || result.prosody.syllables > 0) {
+        const key = sentenceHistoryKey(target);
+        const attempt: ShadowingAttempt = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: Date.now(),
+          overall: Math.round(result.overall),
+          lexical:
+            result.axes.lexical.available && result.axes.lexical.score !== null
+              ? Math.round(result.axes.lexical.score)
+              : null,
+          articulation: Math.round(result.axes.articulation.score),
+          rhythm:
+            result.axes.rhythm.reliable !== false ? Math.round(result.axes.rhythm.score) : null,
+          similarity:
+            result.axes.rhythm.reliable !== false &&
+            typeof result.reference.dtwSimilarity === 'number'
+              ? Math.round(result.reference.dtwSimilarity * 100)
+              : null,
+          durationSec: Math.round((result.duration || recorded.duration) * 10) / 10,
+          tempo: selectedTempo,
+        };
+        setHistoryBySentence((prev) => {
+          const existing = prev[key] || [];
+          const next = {
+            ...prev,
+            [key]: [...existing, attempt].slice(-MAX_ATTEMPTS_PER_SENTENCE),
+          };
+          persistShadowingHistory(next);
+          return next;
+        });
+      }
+
       setLabHealth((prev) => ({ ...(prev || {}), status: 'ok', praat: true }));
     } catch (err) {
       const msg =
@@ -582,9 +690,86 @@ export const ShadowingView: React.FC = () => {
     return { learnerPath, refPath, domain };
   }, [analysis, chartMetric]);
 
-  // HVPT 2AFC handlers
+  const currentSentenceAttempts = useMemo(() => {
+    if (!target) return [] as ShadowingAttempt[];
+    return historyBySentence[sentenceHistoryKey(target)] || [];
+  }, [target, historyBySentence]);
+
+  const clearCurrentSentenceHistory = () => {
+    if (!target) return;
+    const key = sentenceHistoryKey(target);
+    setHistoryBySentence((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      persistShadowingHistory(next);
+      return next;
+    });
+  };
+
+  // HVPT 2AFC handlers — phrase porteuse pour éviter la coupure des monosyllabes (Bluetooth / TTS)
+  const playHvptWord = async (word: string, langCode: ShadowingLanguage, markAsHeard = true) => {
+    if (hvptLoading) return;
+    stopAllPlayback();
+    setHvptNotice(null);
+    setHvptLoading(true);
+    setHvptPlaying(false);
+
+    const carrier = langCode === 'de' ? `Das Wort: ${word}.` : `Le mot : ${word}.`;
+
+    try {
+      const neural = await fetchNeuralTtsAudio({
+        text: carrier,
+        language: langCode,
+        voiceName: selectedVoice,
+        mode: 'shadowing',
+      });
+      setHvptLoading(false);
+
+      if (neural) {
+        const audio = new Audio(neural.audioUrl);
+        nativeAudioRef.current = audio;
+        setNativeProvider('gemini');
+        audio.onplay = () => {
+          setHvptPlaying(true);
+          if (markAsHeard) setHvptHeard(true);
+        };
+        audio.onended = () => setHvptPlaying(false);
+        audio.onerror = () => {
+          setHvptPlaying(false);
+          if (markAsHeard) setHvptHeard(true);
+        };
+        try {
+          await audio.play();
+          return;
+        } catch {
+          // Si le navigateur bloque audio.play() après l'await, repli immédiat sur la voix navigateur
+          setHvptPlaying(false);
+        }
+      }
+
+      setNativeProvider('browser');
+      if (markAsHeard) setHvptHeard(true);
+      setHvptPlaying(true);
+      speakWithBrowserTts(carrier, langCode, 0.92, {
+        onEnd: () => setHvptPlaying(false),
+        onError: () => setHvptPlaying(false),
+      });
+    } catch {
+      setHvptLoading(false);
+      setHvptPlaying(false);
+      if (markAsHeard) setHvptHeard(true);
+      speakWithBrowserTts(carrier, langCode, 0.92);
+    }
+  };
+
   const handleHvptAnswer = (choice: 'a' | 'b') => {
-    if (hvptChoice !== null || !hvptHeard) return;
+    if (hvptChoice !== null) return;
+    if (!hvptHeard) {
+      setHvptNotice('Écoutez d’abord le mot prononcé, puis cliquez sur la carte correspondante.');
+      void playHvptWord(currentHvptPair[hvptSecret].word, currentHvptPair.language, true);
+      return;
+    }
+    setHvptNotice(null);
     setHvptChoice(choice);
     const isCorrect = choice === hvptSecret;
     setHvptScore((prev) => ({
@@ -594,6 +779,9 @@ export const ShadowingView: React.FC = () => {
   };
 
   const handleNextHvptTrial = () => {
+    stopAllPlayback();
+    setHvptPlaying(false);
+    setHvptNotice(null);
     setHvptIndex((prev) => (prev + 1) % HVPT_PAIRS.length);
     setHvptSecret(Math.random() < 0.5 ? 'a' : 'b');
     setHvptChoice(null);
@@ -1559,6 +1747,200 @@ export const ShadowingView: React.FC = () => {
       )}
 
       {/* ======================================================================
+          HISTORIQUE DES ESSAIS & PROGRESSION SUR LA PHRASE ACTIVE
+         ====================================================================== */}
+      {target && currentSentenceAttempts.length > 0 && (() => {
+        const bestScore = Math.max(...currentSentenceAttempts.map((a) => a.overall));
+        const firstScore = currentSentenceAttempts[0].overall;
+        const latestScore = currentSentenceAttempts[currentSentenceAttempts.length - 1].overall;
+        const totalDelta = latestScore - firstScore;
+        const reversed = [...currentSentenceAttempts].reverse();
+
+        return (
+          <section className="bg-paper rounded-2xl sm:rounded-3xl p-4 sm:p-7 border border-rule shadow-sm space-y-5">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <span className="w-7 h-7 rounded-full bg-sauge-wash text-sauge flex items-center justify-center">
+                  <TrendingUp size={15} />
+                </span>
+                <div>
+                  <h3 className="font-serif text-lg sm:text-xl font-normal text-ink m-0">
+                    Progression sur cette phrase
+                  </h3>
+                  <p className="text-[11px] text-ink-2 m-0">
+                    Suivi automatique de vos derniers essais (jusqu’à {MAX_ATTEMPTS_PER_SENTENCE}{' '}
+                    tentatives conservées)
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-paper-warm border border-rule text-ink-2">
+                  {currentSentenceAttempts.length}{' '}
+                  {currentSentenceAttempts.length > 1 ? 'essais' : 'essai'}
+                </span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-soleil-wash text-soleil-ink border border-soleil">
+                  <Trophy size={12} />
+                  Record : {bestScore} / 100
+                </span>
+                {currentSentenceAttempts.length >= 2 && (
+                  <span
+                    className={`text-[11px] font-extrabold px-2.5 py-1 rounded-full border ${
+                      totalDelta > 0
+                        ? 'bg-sauge-wash text-sauge border-sauge'
+                        : totalDelta < 0
+                          ? 'bg-terre-wash text-terre-ink border-terre'
+                          : 'bg-paper-warm text-ink-2 border-rule'
+                    }`}
+                  >
+                    {totalDelta > 0 ? `+${totalDelta} pts` : `${totalDelta} pt${Math.abs(totalDelta) > 1 ? 's' : ''}`} depuis le 1er essai
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={clearCurrentSentenceHistory}
+                  title="Effacer l'historique de cette phrase"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-3 hover:text-terre-ink px-2.5 py-1 rounded-full border border-rule bg-paper-warm transition-colors cursor-pointer"
+                >
+                  <Trash2 size={12} />
+                  <span>Effacer</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Mini graphique de progression par essai */}
+            <div className="bg-paper-warm border border-rule-soft rounded-2xl px-3 sm:px-5 py-4">
+              <div className="flex items-end gap-2 sm:gap-3 h-28">
+                {currentSentenceAttempts.map((att, idx) => {
+                  const isLatest = idx === currentSentenceAttempts.length - 1;
+                  const isBest = att.overall === bestScore;
+                  const barHeightPct = Math.max(12, Math.min(100, att.overall));
+                  const barColor =
+                    att.overall >= 72
+                      ? 'bg-sauge'
+                      : att.overall >= 50
+                        ? 'bg-soleil'
+                        : 'bg-terre';
+                  return (
+                    <div
+                      key={att.id}
+                      className="flex-1 min-w-[26px] max-w-[72px] h-full flex flex-col items-center justify-end gap-1"
+                      title={`Essai #${idx + 1} (${formatAttemptTime(att.timestamp)}) · Score ${att.overall}/100${
+                        att.similarity !== null ? ` · Similarité ${att.similarity}%` : ''
+                      }`}
+                    >
+                      <span
+                        className={`text-[10px] font-mono font-extrabold leading-none ${
+                          isLatest ? 'text-prune' : 'text-ink-2'
+                        }`}
+                      >
+                        {att.overall}
+                      </span>
+                      <div className="w-full flex-1 flex items-end">
+                        <div
+                          className={`w-full rounded-t-lg transition-all duration-300 ${barColor} ${
+                            isLatest ? 'ring-2 ring-prune ring-offset-1' : 'opacity-80'
+                          }`}
+                          style={{ height: `${barHeightPct}%` }}
+                        />
+                      </div>
+                      <span className="text-[10px] font-bold text-ink-3 leading-none">
+                        #{idx + 1}
+                        {isBest && currentSentenceAttempts.length > 1 ? '★' : ''}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Liste détaillée des tentatives (du plus récent au plus ancien) */}
+            <div className="space-y-2">
+              {reversed.map((att, revIdx) => {
+                const attemptNum = currentSentenceAttempts.length - revIdx;
+                const prevAtt =
+                  attemptNum >= 2 ? currentSentenceAttempts[attemptNum - 2] : null;
+                const stepDelta = prevAtt ? att.overall - prevAtt.overall : null;
+                const isLatest = revIdx === 0;
+                const isBest = att.overall === bestScore && currentSentenceAttempts.length > 1;
+
+                return (
+                  <div
+                    key={att.id}
+                    className={`rounded-xl px-3.5 py-2.5 border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                      isLatest
+                        ? 'bg-prune-wash border-prune'
+                        : 'bg-paper-warm border-rule-soft'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-[11px] font-extrabold text-ink">
+                        Essai #{attemptNum}
+                      </span>
+                      <span className="text-[10.5px] text-ink-3">
+                        {formatAttemptTime(att.timestamp)} · {att.durationSec.toFixed(1)}s ({att.tempo})
+                      </span>
+                      {isLatest && (
+                        <span className="text-[9.5px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full bg-prune text-white">
+                          Dernier
+                        </span>
+                      )}
+                      {isBest && (
+                        <span className="text-[9.5px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full bg-soleil text-soleil-ink">
+                          Record
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2.5 sm:gap-3.5 flex-wrap text-[11px]">
+                      {att.lexical !== null && (
+                        <span className="text-ink-2">
+                          Mots <strong className="text-ink">{att.lexical}%</strong>
+                        </span>
+                      )}
+                      <span className="text-ink-2">
+                        Artic. <strong className="text-ink">{att.articulation}%</strong>
+                      </span>
+                      {att.rhythm !== null && (
+                        <span className="text-ink-2">
+                          Rythme <strong className="text-ink">{att.rhythm}%</strong>
+                        </span>
+                      )}
+                      {att.similarity !== null && (
+                        <span className="text-ink-2">
+                          Simil. <strong className="text-prune">{att.similarity}%</strong>
+                        </span>
+                      )}
+                      <span
+                        className={`font-mono font-extrabold px-2.5 py-0.5 rounded-full border ${scoreBadgeClass(
+                          att.overall
+                        )}`}
+                      >
+                        {att.overall}/100
+                      </span>
+                      {stepDelta !== null && (
+                        <span
+                          className={`font-mono text-[10.5px] font-extrabold min-w-[44px] text-right ${
+                            stepDelta > 0
+                              ? 'text-sauge'
+                              : stepDelta < 0
+                                ? 'text-terre-ink'
+                                : 'text-ink-3'
+                          }`}
+                        >
+                          {stepDelta > 0 ? `+${stepDelta}` : stepDelta === 0 ? '=' : stepDelta}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
+
+      {/* ======================================================================
           ENTRAÎNEMENT DE L'OREILLE (PAIRES PROCHES EN VOIX HD)
          ====================================================================== */}
       <div className="bg-paper rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-rule shadow-sm space-y-5 sm:space-y-6">
@@ -1589,19 +1971,30 @@ export const ShadowingView: React.FC = () => {
           <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
             <button
               type="button"
-              disabled={isNativeLoading}
-              onClick={() => {
-                setHvptHeard(true);
-                void playNativeHighQuality(
+              disabled={hvptLoading}
+              onClick={() =>
+                void playHvptWord(
                   currentHvptPair[hvptSecret].word,
                   currentHvptPair.language,
-                  false
-                );
-              }}
+                  true
+                )
+              }
               className="bg-sauge hover:bg-sauge-2 text-white font-bold text-[11.5px] px-5 py-2.5 rounded-full flex items-center gap-2 transition-colors shadow cursor-pointer disabled:opacity-60"
             >
-              <Volume2 size={15} />
-              <span>Écouter le mot (HD)</span>
+              {hvptLoading ? (
+                <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <Volume2 size={15} className={hvptPlaying ? 'animate-pulse' : ''} />
+              )}
+              <span>
+                {hvptLoading
+                  ? 'Chargement audio…'
+                  : hvptPlaying
+                    ? 'Écoute en cours…'
+                    : hvptHeard
+                      ? 'Réécouter le mot'
+                      : 'Écouter le mot (HD)'}
+              </span>
             </button>
 
             <button
@@ -1615,6 +2008,15 @@ export const ShadowingView: React.FC = () => {
           </div>
         </div>
 
+        {hvptNotice && (
+          <p
+            role="status"
+            className="text-xs font-semibold text-sauge bg-sauge-wash border border-sauge rounded-xl px-3.5 py-2 m-0"
+          >
+            {hvptNotice}
+          </p>
+        )}
+
         {/* Cartes de choix A / B */}
         <div className="grid grid-cols-2 gap-3 sm:gap-5">
           {(['a', 'b'] as const).map((side) => {
@@ -1623,7 +2025,9 @@ export const ShadowingView: React.FC = () => {
             const isCorrectTarget = hvptSecret === side;
             const revealed = hvptChoice !== null;
 
-            let borderClass = 'border-rule hover:border-sauge';
+            let borderClass = hvptHeard
+              ? 'border-rule hover:border-sauge'
+              : 'border-dashed border-rule hover:border-sauge';
             if (revealed && isCorrectTarget) borderClass = 'border-sauge bg-sauge-wash';
             else if (revealed && isChosen && !isCorrectTarget)
               borderClass = 'border-terre bg-terre-wash';
@@ -1632,10 +2036,9 @@ export const ShadowingView: React.FC = () => {
               <button
                 key={side}
                 type="button"
-                disabled={!hvptHeard && hvptChoice === null}
                 aria-pressed={isChosen}
                 onClick={() => handleHvptAnswer(side)}
-                className={`bg-paper-warm border-2 p-4 sm:p-6 rounded-2xl flex flex-col items-center gap-1 sm:gap-1.5 transition-all cursor-pointer shadow-sm disabled:cursor-not-allowed disabled:opacity-60 ${borderClass}`}
+                className={`bg-paper-warm border-2 p-4 sm:p-6 rounded-2xl flex flex-col items-center gap-1 sm:gap-1.5 transition-all cursor-pointer shadow-sm ${borderClass}`}
               >
                 <span className="font-serif text-[30px] sm:text-[36px] text-ink">{option.word}</span>
                 <span className="font-ipa text-[17px] text-sauge font-bold">{option.ipa}</span>
@@ -1671,28 +2074,22 @@ export const ShadowingView: React.FC = () => {
               <div className="flex items-center gap-2 mt-2 flex-wrap">
                 <button
                   type="button"
+                  disabled={hvptLoading}
                   onClick={() =>
-                    playNativeHighQuality(
-                      currentHvptPair.a.word,
-                      currentHvptPair.language,
-                      false
-                    )
+                    void playHvptWord(currentHvptPair.a.word, currentHvptPair.language, false)
                   }
-                  className="inline-flex items-center gap-1 text-[11px] font-bold px-3 py-2 sm:py-1 rounded-full bg-paper border border-rule hover:border-sauge text-ink cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold px-3 py-2 sm:py-1 rounded-full bg-paper border border-rule hover:border-sauge text-ink cursor-pointer disabled:opacity-60"
                 >
                   <Volume2 size={12} className="text-sauge" />
                   <span>Écouter « {currentHvptPair.a.word} »</span>
                 </button>
                 <button
                   type="button"
+                  disabled={hvptLoading}
                   onClick={() =>
-                    playNativeHighQuality(
-                      currentHvptPair.b.word,
-                      currentHvptPair.language,
-                      false
-                    )
+                    void playHvptWord(currentHvptPair.b.word, currentHvptPair.language, false)
                   }
-                  className="inline-flex items-center gap-1 text-[11px] font-bold px-3 py-2 sm:py-1 rounded-full bg-paper border border-rule hover:border-prune text-ink cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold px-3 py-2 sm:py-1 rounded-full bg-paper border border-rule hover:border-prune text-ink cursor-pointer disabled:opacity-60"
                 >
                   <Volume2 size={12} className="text-prune" />
                   <span>Écouter « {currentHvptPair.b.word} »</span>

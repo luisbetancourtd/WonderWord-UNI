@@ -55,6 +55,18 @@ function wrapPcm16AsWav(pcmBuffer: Buffer, sampleRate = 24000, numChannels = 1):
 
 function buildDirectorPrompt(text: string, language: string, mode: 'reading' | 'shadowing'): string {
   const cleanText = text.replace(/\s+/g, ' ').trim();
+  const wordCount = cleanText.split(/\s+/).filter(Boolean).length;
+  if (mode === 'shadowing' && wordCount <= 4) {
+    const shortMap: Record<string, string> = {
+      fr: 'Prononce distinctement et calmement en français standard exactement ce qui suit, sans rien ajouter avant ni après :',
+      de: 'Sprich deutlich und ruhig auf Hochdeutsch genau das Folgende aus, ohne etwas hinzuzufügen:',
+      en: 'Pronounce clearly and calmly in standard English exactly the following, adding nothing before or after:',
+      es: 'Pronuncia con claridad y calma en español exactamente lo siguiente, sin añadir nada antes ni después:',
+      ru: 'Произнеси чётко и спокойно по-русски точно следующее, ничего не добавляя:',
+    };
+    return `${shortMap[language] || shortMap.fr}\n\n${cleanText}`;
+  }
+
   const langInstructionMap: Record<string, string> = {
     fr:
       mode === 'shadowing'

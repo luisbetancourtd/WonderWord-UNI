@@ -627,6 +627,16 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
             )}
           </>
         )}
+
+        <div className="mt-6 pt-3 border-t border-rule-soft flex items-center justify-center gap-3 text-[11px] text-ink-3">
+          <a href="/privacy.html" className="hover:text-prune underline transition-colors">
+            Confidentialité
+          </a>
+          <span aria-hidden="true">·</span>
+          <a href="/terms.html" className="hover:text-prune underline transition-colors">
+            Conditions d’utilisation
+          </a>
+        </div>
       </div>
     </div>
   );

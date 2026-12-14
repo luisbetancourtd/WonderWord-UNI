@@ -402,6 +402,59 @@ class SentenceRobustnessTests(unittest.TestCase):
             self.assertTrue(synthesize_reference("--help — Bonjour", "fr", destination))
             self.assertGreater(os.path.getsize(destination), 8000)
 
+    def test_calibrate_dtw_similarity_fair_cross_speaker_range(self) -> None:
+        from app.analysis import calibrate_dtw_similarity
+
+        self.assertEqual(calibrate_dtw_similarity(0.0, multi_syllable=True), 1.0)
+        self.assertEqual(calibrate_dtw_similarity(1.0, multi_syllable=True), 0.0)
+        # Native speaker vs studio TTS (typical passband-CMS distance ~0.25–0.30) -> >= 82 %
+        native_like = calibrate_dtw_similarity(0.28, multi_syllable=True)
+        unrelated = calibrate_dtw_similarity(0.68, multi_syllable=True)
+        self.assertGreaterEqual(native_like, 0.82)
+        self.assertLessEqual(unrelated, 0.32)
+        self.assertGreater(native_like - unrelated, 0.50)
+
+    def test_cross_speaker_phrase_outscores_different_phrase(self) -> None:
+        def make_phrase(seq: list[tuple[float, float]], f0: float, scale: float) -> np.ndarray:
+            parts = []
+            for f1, f2 in seq:
+                parts.append(vowel(f1 * scale, f2 * scale, f0=f0, duration=0.35))
+                parts.append(np.zeros(int(0.05 * 16000)))
+            return np.concatenate(parts)
+
+        seq_a = [(300, 2200), (740, 1300), (300, 1850), (430, 900)]
+        seq_b = [(310, 820), (440, 900), (760, 1350), (290, 2300)]
+
+        ref = make_phrase(seq_a, f0=125.0, scale=1.0)
+        same_female = make_phrase(seq_a, f0=210.0, scale=1.15)
+        diff_female = make_phrase(seq_b, f0=210.0, scale=1.15)
+
+        same_res = analyze_shadowing(
+            wav_bytes(same_female),
+            "same.wav",
+            target_text="la lune pure",
+            target_word="lune",
+            target_ipa="lyn",
+            language="fr",
+            reference_audio=wav_bytes(ref),
+        )
+        diff_res = analyze_shadowing(
+            wav_bytes(diff_female),
+            "diff.wav",
+            target_text="la lune pure",
+            target_word="lune",
+            target_ipa="lyn",
+            language="fr",
+            reference_audio=wav_bytes(ref),
+        )
+
+        same_sim = same_res["reference"]["dtwSimilarity"]
+        diff_sim = diff_res["reference"]["dtwSimilarity"]
+        self.assertIsNotNone(same_sim)
+        self.assertIsNotNone(diff_sim)
+        self.assertGreaterEqual(same_sim, 0.80)
+        self.assertGreater(same_sim, diff_sim + 0.15)
+
 
 if __name__ == "__main__":
     unittest.main()

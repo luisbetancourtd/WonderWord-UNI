@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Politique de confidentialité : WonderWord-UNI</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>
+      :root {
+        --canvas: #fdfaf3;
+        --paper: #fffdf8;
+        --ink: #241d24;
+        --ink-2: #544a54;
+        --prune: #53335a;
+        --sauge: #006a64;
+        --rule: rgba(36, 29, 36, 0.14);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--canvas);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        line-height: 1.65;
+        padding: 32px 16px 64px;
+      }
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        background: var(--paper);
+        border: 1px solid var(--rule);
+        border-radius: 16px;
+        padding: 32px 28px;
+      }
+      .kicker {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.16em;
+        color: var(--sauge);
+        margin: 0 0 8px;
+      }
+      h1 {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 30px;
+        font-weight: 400;
+        margin: 0 0 8px;
+      }
+      .meta {
+        font-size: 13px;
+        color: var(--ink-2);
+        margin: 0 0 28px;
+        padding-bottom: 18px;
+        border-bottom: 1px solid var(--rule);
+      }
+      h2 {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 19px;
+        font-weight: 600;
+        margin: 26px 0 8px;
+        color: var(--prune);
+      }
+      p, li {
+        font-size: 14.5px;
+        color: var(--ink-2);
+      }
+      ul {
+        padding-left: 20px;
+      }
+      a {
+        color: var(--prune);
+      }
+      .back {
+        display: inline-block;
+        margin-top: 24px;
+        font-size: 13px;
+        font-weight: 700;
+        text-decoration: none;
+        color: #fff;
+        background: var(--prune);
+        padding: 10px 18px;
+        border-radius: 999px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="kicker">WonderWord-UNI · Université Paris 8</p>
+      <h1>Politique de confidentialité</h1>
+      <p class="meta">
+        Dernière mise à jour : décembre 2026 · Responsable : Luis Betancourt
+        (<a href="mailto:luisbetdiaz@gmail.com">luisbetdiaz@gmail.com</a>)
+      </p>
+
+      <h2>1. Objet de l’application</h2>
+      <p>
+        WonderWord-UNI est une application universitaire d’apprentissage du français et de l’allemand
+        (lecture littéraire, révision espacée FSRS-4.5 et analyse phonétique Praat) développée dans le
+        cadre du Master Humanités Numériques à l’Université Paris 8.
+      </p>
+
+      <h2>2. Données collectées</h2>
+      <ul>
+        <li>
+          <strong>Connexion avec Google (OAuth 2.0) :</strong> l’application demande uniquement votre
+          adresse e-mail, votre nom affiché et l’URL de votre photo de profil (portées standards
+          <code>openid</code>, <code>email</code>, <code>profile</code>). Aucun accès à Gmail, Drive ou
+          au calendrier n’est demandé.
+        </li>
+        <li>
+          <strong>Inscription par e-mail :</strong> adresse e-mail, nom affiché et empreinte chiffrée
+          du mot de passe (<code>bcrypt</code>).
+        </li>
+        <li>
+          <strong>Accès évaluateur temporaire :</strong> seul le prénom ou nom saisi est enregistré.
+          La session et les données associées sont supprimées automatiquement après 48 heures.
+        </li>
+        <li>
+          <strong>Activité d’apprentissage :</strong> ouvrages ajoutés à votre bibliothèque, chapitres
+          lus, annotations, cartes de vocabulaire FSRS-4.5 et préférences d’affichage stockées dans
+          votre navigateur (<code>localStorage</code>).
+        </li>
+        <li>
+          <strong>Enregistrements vocaux (Studio de Shadowing) :</strong> les extraits audio capturés au
+          microphone servent uniquement à l’analyse acoustique immédiate (Praat / ASR) et ne sont pas
+          archivés sur le serveur après le calcul.
+        </li>
+      </ul>
+
+      <h2>3. Utilisation et partage des données</h2>
+      <p>
+        Vos données servent strictement au fonctionnement de votre compte sur WonderWord-UNI. Elles ne
+        sont ni vendues, ni cédées à des fins publicitaires, ni transmises à des tiers hors des services
+        techniques nécessaires au fonctionnement (hébergement sur serveur privé Azure, synthèse vocale
+        et transcription Gemini API lors d’une demande explicite de l’utilisateur).
+      </p>
+
+      <h2>4. Conservation et suppression (RGPD)</h2>
+      <p>
+        Vous pouvez effacer à tout moment vos livres, annotations et cartes FSRS depuis
+        <strong>Profil &amp; Paramètres</strong>. Pour demander la suppression définitive de votre
+        compte, écrivez à <a href="mailto:luisbetdiaz@gmail.com">luisbetdiaz@gmail.com</a>.
+      </p>
+
+      <a class="back" href="/">Retour à WonderWord-UNI</a>
+    </main>
+  </body>
+</html>
