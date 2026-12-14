@@ -2,7 +2,37 @@ import { FastifyInstance } from 'fastify';
 import { config } from '../config.js';
 
 const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
-const TEXT_FIELDS = new Set(['target_text', 'target_word', 'target_ipa', 'language']);
+// Champs texte relayés au microservice, avec leur longueur maximale.
+const TEXT_FIELDS: Record<string, number> = {
+  target_text: 600,
+  target_word: 80,
+  target_ipa: 120,
+  language: 5,
+  reference_rate: 6,
+};
+
+// Chaque analyse coûte plusieurs secondes de CPU Praat et jusqu'à 3 appels Gemini
+// (ASR + coach) : limite glissante par utilisateur, en mémoire (instance unique).
+const ANALYSES_PER_WINDOW = 12;
+const WINDOW_MS = 60_000;
+const recentAnalyses = new Map<string, number[]>();
+
+function takeAnalysisSlot(userId: string): number {
+  const now = Date.now();
+  const recent = (recentAnalyses.get(userId) || []).filter((t) => now - t < WINDOW_MS);
+  if (recent.length >= ANALYSES_PER_WINDOW) {
+    recentAnalyses.set(userId, recent);
+    return Math.ceil((WINDOW_MS - (now - recent[0])) / 1000);
+  }
+  recent.push(now);
+  recentAnalyses.set(userId, recent);
+  if (recentAnalyses.size > 5_000) {
+    for (const [key, times] of recentAnalyses) {
+      if (times.every((t) => now - t >= WINDOW_MS)) recentAnalyses.delete(key);
+    }
+  }
+  return 0;
+}
 
 /**
  * Proxy authentifié vers le microservice Python/Praat.
@@ -29,10 +59,20 @@ export default async function phoneticsRoutes(server: FastifyInstance) {
   });
 
   server.post('/analyze', async (request, reply) => {
+    let userId: string;
     try {
-      await request.jwtVerify();
+      const payload = await request.jwtVerify<{ userId?: string; id?: string; sub?: string }>();
+      userId = String(payload.userId || payload.id || payload.sub || request.ip);
     } catch {
       return reply.status(401).send({ message: 'Non autorisé' });
+    }
+
+    const retryAfter = takeAnalysisSlot(userId);
+    if (retryAfter > 0) {
+      reply.header('Retry-After', String(retryAfter));
+      return reply.status(429).send({
+        message: `Beaucoup d’analyses en peu de temps : patientez ${retryAfter} s avant le prochain essai.`,
+      });
     }
 
     const form = new FormData();
@@ -68,8 +108,9 @@ export default async function phoneticsRoutes(server: FastifyInstance) {
           continue;
         }
 
-        if (TEXT_FIELDS.has(part.fieldname)) {
-          form.append(part.fieldname, String(part.value));
+        const maxLength = TEXT_FIELDS[part.fieldname];
+        if (maxLength) {
+          form.append(part.fieldname, String(part.value ?? '').slice(0, maxLength));
         }
       }
     } catch (error) {

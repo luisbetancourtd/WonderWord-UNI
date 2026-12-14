@@ -59,6 +59,8 @@ export interface PhoneticsReference {
   dtwSimilarity: number | null;
   tempoProfile: number[];
   track: PhoneticsTrack | null;
+  /** Tempo auquel l'apprenant a écouté le modèle (0.75 / 1 / 1.25). */
+  rate?: number;
 }
 
 export interface PhoneticsAudioQuality {
@@ -184,8 +186,18 @@ export async function startRecording(options?: {
         autoGainControl: false,
       },
     });
-  } catch {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (error) {
+    const name = (error as { name?: string })?.name;
+    // Seules des contraintes non supportées justifient un second essai « audio: true » :
+    // un refus d'autorisation ou l'absence de micro échoueraient de la même façon.
+    if (name !== 'OverconstrainedError' && name !== 'TypeError') {
+      throw new Error(microphoneErrorMessage(name));
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (fallbackError) {
+      throw new Error(microphoneErrorMessage((fallbackError as { name?: string })?.name));
+    }
   }
 
   const mimeType = pickMimeType();
@@ -288,6 +300,22 @@ export async function startRecording(options?: {
       }
     },
   };
+}
+
+function microphoneErrorMessage(name?: string): string {
+  switch (name) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return "Accès au microphone refusé. Autorisez le micro pour ce site (icône à gauche de l'adresse), puis réessayez.";
+    case 'NotFoundError':
+    case 'OverconstrainedError':
+      return 'Aucun microphone détecté. Branchez ou activez un micro, puis réessayez.';
+    case 'NotReadableError':
+    case 'AbortError':
+      return 'Le microphone est déjà utilisé par une autre application (visio, enregistreur…). Fermez-la puis réessayez.';
+    default:
+      return "Impossible d'accéder au microphone. Vérifiez les permissions du navigateur.";
+  }
 }
 
 export function maxRecordingMs(): number {

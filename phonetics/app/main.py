@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from .analysis import (
+    MAX_TARGET_TEXT_CHARS,
     SUPPORTED_LANGUAGES,
     AudioDecodeError,
     __version__,
@@ -63,9 +64,15 @@ async def analyze(
     target_word: str = Form(default=""),
     target_ipa: str = Form(default=""),
     language: str = Form(default="fr"),
+    reference_rate: float = Form(default=1.0),
 ) -> JSONResponse:
     if language not in SUPPORTED_LANGUAGES:
         raise HTTPException(status_code=422, detail=f"Langue non prise en charge : {language}")
+    if len(target_text) > MAX_TARGET_TEXT_CHARS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Phrase cible trop longue ({MAX_TARGET_TEXT_CHARS} caractères maximum).",
+        )
 
     audio_bytes = await audio.read()
     if not audio_bytes:
@@ -97,6 +104,7 @@ async def analyze(
             language=language,
             reference_audio=reference_bytes,
             reference_filename=reference_name,
+            reference_rate=reference_rate,
         )
     except AudioDecodeError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error

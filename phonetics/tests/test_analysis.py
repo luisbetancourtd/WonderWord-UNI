@@ -13,25 +13,38 @@ from __future__ import annotations
 
 import io
 import math
+import os
+import shutil
 import sys
+import tempfile
 import unittest
 import wave
 from pathlib import Path
 
 import numpy as np
 
+# Offline and deterministic: never call Gemini (ASR / coach) from the test suite,
+# even inside a container where GEMINI_API_KEY is configured.
+os.environ.pop("GEMINI_API_KEY", None)
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.analysis import (  # noqa: E402
+    AudioDecodeError,
+    Frame,
+    Nucleus,
     _count_ipa_syllables,
+    _expected_nucleus_index,
     analyze_shadowing,
     compute_word_alignment,
     describe_nasality,
+    describe_r,
     dtw_cosine,
     extract_frames,
     load_sound,
     speech_segments,
     speech_threshold,
+    synthesize_reference,
     word_error_rate,
 )
 
@@ -204,7 +217,9 @@ class ReferenceTests(unittest.TestCase):
         self.assertGreater(1 - close[0], 1 - different[0])
 
     def test_reference_enables_rhythm_axis(self) -> None:
-        signal = vowel(290, 1900)
+        # Two syllables (> 0.9 s of speech): rhythm becomes measurable.  A single
+        # vowel is covered by test_short_clip_rhythm_is_not_scored_even_with_a_reference.
+        signal = np.concatenate([vowel(290, 1900, duration=0.6), vowel(700, 1300, duration=0.6)])
         stretched = np.interp(
             np.linspace(0, 1, int(signal.size * 1.4)),
             np.linspace(0, 1, signal.size),
@@ -213,7 +228,7 @@ class ReferenceTests(unittest.TestCase):
         result = analyze_shadowing(
             wav_bytes(signal),
             "test.wav",
-            target_text="tu",
+            target_text="tu as",
             target_word="tu",
             target_ipa="ty",
             language="fr",
@@ -301,6 +316,91 @@ class HelperTests(unittest.TestCase):
         self.assertTrue(coach["available"])
         self.assertTrue(len(coach["summary"]) > 20)
         self.assertTrue(len(coach["exercise"]) > 10)
+
+
+class SentenceRobustnessTests(unittest.TestCase):
+    SENTENCE = (
+        "J'ai de sérieuses raisons de croire que la planète d'où venait "
+        "le petit prince est l'astéroïde B 612."
+    )
+
+    def test_focal_word_is_located_by_syllable_order(self) -> None:
+        # « croire » is preceded by 9 written vowel groups out of ~30: with 25
+        # detected nuclei the focal vowel sits around index 7, not at the start
+        # and not at the most salient nucleus.
+        index = _expected_nucleus_index(self.SENTENCE, "croire", 25)
+        self.assertIsNotNone(index)
+        self.assertGreater(index, 5.5)
+        self.assertLess(index, 9.5)
+        self.assertIsNone(_expected_nucleus_index(self.SENTENCE, "absent", 25))
+
+    def test_r_in_a_sentence_ignores_fricatives_of_other_words(self) -> None:
+        def frame(t: float, voiced: bool, centroid: float) -> Frame:
+            return Frame(t, 120.0 if voiced else 0.0, 60.0, 0, 0, 0, 0, 0.05, centroid)
+
+        focal = Nucleus(1.00, 1.12, 700, 1300, 2500, 90, 120, 65, 12)
+        # Hissing /s z/ elsewhere in the sentence, voiced low-centroid /ʁ/ around the focal vowel.
+        far = [frame(0.2 + 0.01 * i, False, 5200.0) for i in range(30)]
+        near = [frame(0.83 + 0.01 * i, True, 1500.0) for i in range(12)]
+        nuclei = [Nucleus(0.5, 0.6, 500, 1500, 2500, 90, 120, 65, 10), focal]
+
+        sentence = describe_r(far + near, nuclei, 40.0, "kʁwaʁ", focal=focal, sentence=True)
+        whole = describe_r(far + near, nuclei, 40.0, "kʁwaʁ", focal=focal, sentence=False)
+        self.assertEqual(sentence["verdict"], "uvular_like")
+        self.assertEqual(whole["verdict"], "alveolar_like")
+
+    def test_devoiced_uvular_r_after_k_is_not_called_alveolar(self) -> None:
+        # « croire » : /ʁ/ after /k/ is a voiceless [χ] around 2.7 kHz in native speech.
+        focal = Nucleus(1.00, 1.12, 750, 1250, 2500, 90, 120, 65, 12)
+        frames = [
+            Frame(0.85 + 0.01 * i, 0.0, 60.0, 0, 0, 0, 0, 0.30, 2700.0) for i in range(12)
+        ]
+        result = describe_r(frames, [focal], 40.0, "kʁwaʁ", focal=focal, sentence=False)
+        self.assertEqual(result["verdict"], "uvular_like")
+
+    def test_short_clip_rhythm_is_not_scored_even_with_a_reference(self) -> None:
+        signal = vowel(290, 1900)
+        result = analyze_shadowing(
+            wav_bytes(signal),
+            "test.wav",
+            target_text="tu",
+            target_word="tu",
+            target_ipa="ty",
+            language="fr",
+            reference_audio=wav_bytes(signal),
+        )
+        self.assertTrue(result["reference"]["available"])
+        self.assertFalse(result["axes"]["rhythm"]["reliable"])
+        self.assertEqual(result["reference"]["tempoProfile"], [])
+        self.assertIn("pas noté", result["axes"]["rhythm"]["detail"])
+
+    def test_duration_ratio_follows_the_listening_tempo(self) -> None:
+        signal = vowel(290, 1900)
+        common = dict(
+            target_text="tu",
+            target_word="tu",
+            target_ipa="ty",
+            language="fr",
+            reference_audio=wav_bytes(signal),
+        )
+        native = analyze_shadowing(wav_bytes(signal), "a.wav", **common)
+        slowed = analyze_shadowing(wav_bytes(signal), "b.wav", reference_rate=0.75, **common)
+        self.assertAlmostEqual(native["reference"]["durationRatio"], 1.0, delta=0.05)
+        # Same production, model heard at 0.75x: the learner is now 25 % faster than the model.
+        self.assertAlmostEqual(slowed["reference"]["durationRatio"], 0.75, delta=0.05)
+        self.assertEqual(slowed["reference"]["rate"], 0.75)
+
+    def test_overlong_recording_is_rejected(self) -> None:
+        silence = np.zeros(16000 * 46)
+        with self.assertRaises(AudioDecodeError):
+            analyze_shadowing(wav_bytes(silence), "long.wav", target_text="tu", language="fr")
+
+    @unittest.skipUnless(shutil.which("espeak-ng"), "espeak-ng not installed")
+    def test_reference_text_starting_with_a_dash_is_synthesized(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = os.path.join(tmp, "ref.wav")
+            self.assertTrue(synthesize_reference("--help — Bonjour", "fr", destination))
+            self.assertGreater(os.path.getsize(destination), 8000)
 
 
 if __name__ == "__main__":

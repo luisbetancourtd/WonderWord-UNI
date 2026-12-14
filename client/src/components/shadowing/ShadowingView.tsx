@@ -240,6 +240,7 @@ export const ShadowingView: React.FC = () => {
   const [chartMetric, setChartMetric] = useState<'f0' | 'intensity'>('f0');
 
   const recordingHandleRef = useRef<RecordingHandle | null>(null);
+  const recordedUrlRef = useRef<string | null>(null);
   const recordingTimerRef = useRef<number | null>(null);
   const recordingAutoStopRef = useRef<number | null>(null);
 
@@ -249,6 +250,8 @@ export const ShadowingView: React.FC = () => {
     Math.random() < 0.5 ? 'a' : 'b'
   );
   const [hvptChoice, setHvptChoice] = useState<'a' | 'b' | null>(null);
+  // Le choix n'est possible qu'après avoir écouté le mot de l'essai en cours.
+  const [hvptHeard, setHvptHeard] = useState(false);
   const [hvptScore, setHvptScore] = useState({ correct: 0, total: 0 });
 
   const currentHvptPair = HVPT_PAIRS[hvptIndex % HVPT_PAIRS.length];
@@ -292,6 +295,7 @@ export const ShadowingView: React.FC = () => {
       if (recordingTimerRef.current) window.clearInterval(recordingTimerRef.current);
       if (recordingAutoStopRef.current) window.clearTimeout(recordingAutoStopRef.current);
       recordingHandleRef.current?.cancel();
+      if (recordedUrlRef.current) URL.revokeObjectURL(recordedUrlRef.current);
     };
   }, []);
 
@@ -418,9 +422,11 @@ export const ShadowingView: React.FC = () => {
       setAnalysisError(null);
 
       const recorded = await handle.stop();
-      if (recordedAudioUrl) {
-        URL.revokeObjectURL(recordedAudioUrl);
+      // Réf. plutôt qu'état : l'arrêt automatique (30 s) s'exécute avec une closure ancienne.
+      if (recordedUrlRef.current) {
+        URL.revokeObjectURL(recordedUrlRef.current);
       }
+      recordedUrlRef.current = recorded.playbackUrl;
       setRecordedAudioUrl(recorded.playbackUrl);
       setRecordedDurationSec(Math.round(recorded.duration * 10) / 10);
 
@@ -445,6 +451,8 @@ export const ShadowingView: React.FC = () => {
       form.append('target_word', target.word);
       form.append('target_ipa', target.ipa);
       form.append('language', target.language);
+      // Tempo d'écoute choisi : le ratio de durée est jugé par rapport à ce tempo.
+      form.append('reference_rate', String(tempoToNumber(selectedTempo)));
 
       // Si on dispose déjà du WAV Gemini HD pour cette phrase et que le total reste < 3 Mo,
       // l'envoyer comme référence audio réelle pour le DTW Praat (sinon espeak-ng prend le relais serveur).
@@ -575,7 +583,7 @@ export const ShadowingView: React.FC = () => {
 
   // HVPT 2AFC handlers
   const handleHvptAnswer = (choice: 'a' | 'b') => {
-    if (hvptChoice !== null) return;
+    if (hvptChoice !== null || !hvptHeard) return;
     setHvptChoice(choice);
     const isCorrect = choice === hvptSecret;
     setHvptScore((prev) => ({
@@ -588,6 +596,7 @@ export const ShadowingView: React.FC = () => {
     setHvptIndex((prev) => (prev + 1) % HVPT_PAIRS.length);
     setHvptSecret(Math.random() < 0.5 ? 'a' : 'b');
     setHvptChoice(null);
+    setHvptHeard(false);
   };
 
   // Conversion F1/F2 en coordonnées SVG pour le Trapèze Vocalique (F2 inversé en X, F1 en Y)
@@ -598,7 +607,7 @@ export const ShadowingView: React.FC = () => {
   };
 
   return (
-    <div className="max-w-[1240px] mx-auto w-full px-8 md:px-12 py-10 space-y-9">
+    <div className="max-w-[1240px] mx-auto w-full px-4 sm:px-8 md:px-12 py-6 sm:py-10 space-y-6 sm:space-y-9">
       {/* ======================================================================
           EN-TÊTE : STUDIO PHONÉTIQUE PRAAT / PARSELMOUTH + VOIX HD GEMINI
          ====================================================================== */}
@@ -633,7 +642,7 @@ export const ShadowingView: React.FC = () => {
                 : 'Labo en attente'}
             </span>
           </div>
-          <h1 className="font-serif text-[38px] md:text-[42px] font-normal leading-tight text-ink m-0">
+          <h1 className="font-serif text-[30px] sm:text-[38px] md:text-[42px] font-normal leading-tight text-ink m-0">
             Phonétique &amp; Shadowing
           </h1>
         </div>
@@ -643,7 +652,7 @@ export const ShadowingView: React.FC = () => {
           <select
             value={selectedVoice}
             onChange={(e) => setSelectedVoice(e.target.value)}
-            className="bg-paper border border-rule rounded-full px-3.5 py-1.5 text-xs font-bold text-ink outline-none cursor-pointer shadow-sm"
+            className="bg-paper border border-rule rounded-full px-3.5 py-2.5 sm:py-1.5 text-xs font-bold text-ink outline-none cursor-pointer shadow-sm max-w-full"
             title="Voix neuronale Gemini HD pour l'écoute native"
           >
             {DEFAULT_GEMINI_VOICES.map((v) => (
@@ -669,7 +678,8 @@ export const ShadowingView: React.FC = () => {
                     setNativeDurationSec(Math.round((baseNativeDurationSec / nextRate) * 10) / 10);
                   }
                 }}
-                className={`px-2.5 py-1 rounded-full transition-all cursor-pointer ${
+                aria-pressed={selectedTempo === tempo}
+                className={`px-3 py-2 sm:px-2.5 sm:py-1 rounded-full transition-all cursor-pointer ${
                   selectedTempo === tempo
                     ? 'bg-paper text-sauge shadow font-extrabold'
                     : 'text-ink-2 hover:text-ink font-medium'
@@ -684,8 +694,8 @@ export const ShadowingView: React.FC = () => {
 
       {/* BARRE DE PRESETS PHONÉTIQUES + ÉDITEUR DE PHRASE LIBRE */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[10px] uppercase tracking-wider font-extrabold text-ink-3 mr-1">
+        <div className="flex items-center gap-2 flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 w-[calc(100%+2rem)] sm:w-auto">
+          <span className="text-[10px] uppercase tracking-wider font-extrabold text-ink-3 mr-1 flex-shrink-0">
             Phrases d’exemple (FR / DE) :
           </span>
           {SHADOWING_PRESETS.map((preset) => {
@@ -695,7 +705,8 @@ export const ShadowingView: React.FC = () => {
                 key={preset.id}
                 type="button"
                 onClick={() => selectPreset(preset.target)}
-                className={`text-[11px] font-bold px-3 py-1 rounded-full border transition-colors cursor-pointer ${
+                aria-pressed={isSelected}
+                className={`text-[11px] font-bold px-3.5 py-2 sm:px-3 sm:py-1 rounded-full border transition-colors cursor-pointer whitespace-nowrap flex-shrink-0 ${
                   isSelected
                     ? 'bg-sauge text-white border-sauge shadow-sm'
                     : 'bg-paper text-ink-2 border-rule hover:border-sauge hover:text-sauge'
@@ -716,7 +727,7 @@ export const ShadowingView: React.FC = () => {
             setDraftLang(target?.language || 'fr');
             setShowCustomEditor((prev) => !prev);
           }}
-          className="inline-flex items-center gap-1.5 text-[11px] font-bold px-3.5 py-1.5 rounded-full bg-paper-warm border border-rule text-ink-2 hover:text-prune hover:border-prune transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-[11px] font-bold px-3.5 py-2.5 sm:py-1.5 rounded-full bg-paper-warm border border-rule text-ink-2 hover:text-prune hover:border-prune transition-colors cursor-pointer"
         >
           <Edit3 size={12} />
           <span>{showCustomEditor ? 'Fermer l’éditeur' : 'Phrase libre'}</span>
@@ -801,10 +812,10 @@ export const ShadowingView: React.FC = () => {
           HERO CARD DE SHADOWING : ÉTAT VIDE OU PHRASE ACTIVE + COURBE PRAAT RÉELLE
          ====================================================================== */}
       {!target ? (
-        <div className="bg-paper rounded-3xl p-10 md:p-12 border border-rule shadow-sm text-center space-y-5">
+        <div className="bg-paper rounded-2xl sm:rounded-3xl p-6 sm:p-10 md:p-12 border border-rule shadow-sm text-center space-y-5">
           <Waves size={40} className="text-sauge mx-auto" />
           <div className="space-y-2 max-w-xl mx-auto">
-            <h2 className="font-serif text-3xl font-normal text-ink m-0">
+            <h2 className="font-serif text-2xl sm:text-3xl font-normal text-ink m-0">
               Choisissez une phrase pour commencer
             </h2>
             <p className="text-xs text-ink-2 leading-relaxed m-0">
@@ -835,7 +846,7 @@ export const ShadowingView: React.FC = () => {
           </div>
         </div>
       ) : (
-      <div className="bg-paper rounded-3xl p-8 md:p-10 border border-rule shadow-md relative overflow-hidden space-y-7">
+      <div className="bg-paper rounded-2xl sm:rounded-3xl p-4 sm:p-8 md:p-10 border border-rule shadow-md relative overflow-hidden space-y-5 sm:space-y-7">
         {/* Détail d'extrait */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2.5 flex-wrap">
@@ -858,15 +869,15 @@ export const ShadowingView: React.FC = () => {
           <button
             type="button"
             onClick={clearTarget}
-            className="inline-flex items-center gap-1.5 text-[11px] font-bold text-ink-3 hover:text-ink px-3 py-1 rounded-full border border-rule bg-paper-warm transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[11px] font-bold text-ink-3 hover:text-ink px-3 py-2 sm:py-1 rounded-full border border-rule bg-paper-warm transition-colors cursor-pointer"
           >
-            <RotateCcw size={12} /> Changer / Vider l’extrait
+            <RotateCcw size={12} /> Changer d’extrait
           </button>
         </div>
 
         {/* Phrase Cible avec Ruby Phonétique sur le mot focal */}
         <div className="text-center py-2 space-y-2.5">
-          <h2 className="font-serif text-[28px] md:text-[34px] leading-[1.95] text-ink font-normal m-0">
+          <h2 className="font-serif text-[22px] sm:text-[28px] md:text-[34px] leading-[1.9] text-ink font-normal m-0">
             {target.sentence.split(/\s+/).map((tok, idx) => {
               const cleanTok = tok.replace(/[.,;!?«»"()—–]/g, '');
               const isTarget =
@@ -899,26 +910,27 @@ export const ShadowingView: React.FC = () => {
         </div>
 
         {/* BOUTONS D'ACTION PRINCIPAUX */}
-        <div className="flex justify-center items-center gap-4 flex-wrap">
+        <div className="grid grid-cols-2 sm:flex justify-center items-center gap-2.5 sm:gap-4 sm:flex-wrap">
           <button
             type="button"
             disabled={isNativeLoading || isRecording}
             onClick={() => playNativeHighQuality(target.sentence, target.language, true)}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-paper-warm border border-rule text-xs font-bold text-ink hover:border-sauge transition-all shadow-sm cursor-pointer disabled:opacity-60"
+            className="order-2 sm:order-none inline-flex items-center justify-center gap-2 px-4 sm:px-6 py-3 rounded-full bg-paper-warm border border-rule text-xs font-bold text-ink hover:border-sauge transition-all shadow-sm cursor-pointer disabled:opacity-60"
           >
             {isNativeLoading ? (
               <span className="w-4 h-4 border-2 border-sauge border-t-transparent rounded-full animate-spin" />
             ) : (
               <Volume2 size={16} className="text-sauge" />
             )}
-            <span>{isNativeLoading ? 'Voix HD…' : '1. Écouter le modèle (HD)'}</span>
+            <span>{isNativeLoading ? 'Voix HD…' : 'Écouter le modèle'}</span>
           </button>
 
           <button
             type="button"
             disabled={isAnalyzing}
             onClick={toggleRecording}
-            className={`inline-flex items-center gap-2.5 px-8 py-3.5 rounded-full text-white text-xs font-extrabold uppercase tracking-widest transition-all shadow-lg cursor-pointer disabled:opacity-70 ${
+            aria-pressed={isRecording}
+            className={`order-1 sm:order-none col-span-2 inline-flex items-center justify-center gap-2.5 px-8 py-4 sm:py-3.5 rounded-full text-white text-xs font-extrabold uppercase tracking-widest transition-all shadow-lg cursor-pointer disabled:opacity-70 ${
               isRecording
                 ? 'bg-terre animate-pulse scale-105'
                 : 'bg-prune hover:bg-prune-2 hover:-translate-y-0.5'
@@ -937,7 +949,7 @@ export const ShadowingView: React.FC = () => {
             ) : (
               <>
                 <Mic size={17} />
-                <span>2. Enregistrer &amp; Analyser</span>
+                <span>Enregistrer &amp; analyser</span>
               </>
             )}
           </button>
@@ -946,16 +958,27 @@ export const ShadowingView: React.FC = () => {
             type="button"
             disabled={!recordedAudioUrl || isRecording}
             onClick={handlePlayUserRecording}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-paper-warm border border-rule text-xs font-bold text-ink hover:border-terre transition-all shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="order-3 sm:order-none inline-flex items-center justify-center gap-2 px-4 sm:px-6 py-3 rounded-full bg-paper-warm border border-rule text-xs font-bold text-ink hover:border-terre transition-all shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {isPlayingUser ? (
               <Square size={14} className="text-terre" />
             ) : (
               <Play size={15} className="text-terre" />
             )}
-            <span>{isPlayingUser ? 'Arrêter l’écoute' : 'Réécouter ma voix'}</span>
+            <span>{isPlayingUser ? 'Arrêter' : 'Ma voix'}</span>
           </button>
         </div>
+
+        {/* Annonce vocale de l'état (lecteurs d'écran) */}
+        <p className="sr-only" aria-live="polite">
+          {isRecording
+            ? 'Enregistrement en cours'
+            : isAnalyzing
+            ? 'Analyse de votre voix en cours'
+            : analysis
+            ? `Analyse terminée : score global ${Math.round(analysis.overall)} sur 100`
+            : ''}
+        </p>
 
         {/* VU-mètre de niveau micro en direct pendant l'enregistrement */}
         {isRecording && (
@@ -978,17 +1001,20 @@ export const ShadowingView: React.FC = () => {
         )}
 
         {analysisError && (
-          <div className="bg-terre-wash border border-terre rounded-2xl p-4 flex items-start gap-3 text-xs text-terre-ink">
+          <div
+            role="alert"
+            className="bg-terre-wash border border-terre rounded-2xl p-4 flex items-start gap-3 text-xs text-terre-ink"
+          >
             <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
             <div>
-              <strong className="block mb-0.5">Analyse acoustique interrompue</strong>
+              <strong className="block mb-0.5">Essai non analysé</strong>
               <span>{analysisError}</span>
             </div>
           </div>
         )}
 
         {/* COURBE MÉLODIQUE F0 & PROSODIE (DTW RÉEL PRAAT) */}
-        <div className="bg-paper-warm border border-rule rounded-2xl p-6 space-y-4">
+        <div className="bg-paper-warm border border-rule rounded-2xl p-3.5 sm:p-6 space-y-4">
           <div className="flex justify-between items-center gap-3 flex-wrap">
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="w-6 h-6 rounded-full bg-sauge-wash flex items-center justify-center text-sauge">
@@ -1003,7 +1029,7 @@ export const ShadowingView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setChartMetric('f0')}
-                    className={`px-2.5 py-0.5 rounded-full cursor-pointer transition-colors ${
+                    className={`px-3 py-1.5 sm:px-2.5 sm:py-0.5 rounded-full cursor-pointer transition-colors ${
                       chartMetric === 'f0' ? 'bg-sauge text-white' : 'text-ink-2 hover:text-ink'
                     }`}
                   >
@@ -1012,7 +1038,7 @@ export const ShadowingView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setChartMetric('intensity')}
-                    className={`px-2.5 py-0.5 rounded-full cursor-pointer transition-colors ${
+                    className={`px-3 py-1.5 sm:px-2.5 sm:py-0.5 rounded-full cursor-pointer transition-colors ${
                       chartMetric === 'intensity'
                         ? 'bg-sauge text-white'
                         : 'text-ink-2 hover:text-ink'
@@ -1042,10 +1068,11 @@ export const ShadowingView: React.FC = () => {
                   {recordedDurationSec !== null ? `${recordedDurationSec.toFixed(1)}s` : '—'}
                 </strong>
               </span>
-              {analysis?.reference.dtwSimilarity !== null &&
-                analysis?.reference.dtwSimilarity !== undefined && (
-                  <span>
-                    Rythme :{' '}
+              {analysis &&
+                analysis.axes.rhythm.reliable !== false &&
+                typeof analysis.reference.dtwSimilarity === 'number' && (
+                  <span title="Ressemblance du déroulé sonore avec le modèle (alignement DTW)">
+                    Similarité :{' '}
                     <strong className="text-prune">
                       {Math.round(analysis.reference.dtwSimilarity * 100)} %
                     </strong>
@@ -1066,7 +1093,17 @@ export const ShadowingView: React.FC = () => {
           ) : (
             <>
               <div className="w-full overflow-hidden bg-paper rounded-xl border border-rule-soft p-3">
-                <svg viewBox="0 0 800 120" className="w-full h-32 block overflow-visible">
+                <svg
+                  viewBox="0 0 800 120"
+                  preserveAspectRatio="none"
+                  className="w-full h-28 sm:h-32 block overflow-visible"
+                  role="img"
+                  aria-label={
+                    chartMetric === 'f0'
+                      ? 'Courbe d’intonation : référence et votre voix'
+                      : 'Courbe d’intensité : référence et votre voix'
+                  }
+                >
                   <line
                     x1="0"
                     y1="60"
@@ -1081,6 +1118,7 @@ export const ShadowingView: React.FC = () => {
                       fill="none"
                       stroke="var(--sauge)"
                       strokeWidth="3"
+                      vectorEffect="non-scaling-stroke"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                     />
@@ -1091,6 +1129,7 @@ export const ShadowingView: React.FC = () => {
                       fill="none"
                       stroke="var(--terre)"
                       strokeWidth="3"
+                      vectorEffect="non-scaling-stroke"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                       strokeDasharray="6 3"
@@ -1166,7 +1205,7 @@ export const ShadowingView: React.FC = () => {
 
           {/* CARTE COACH : RETOUR CLAIR ET PERSONNALISÉ (PRAAT + GEMINI) */}
           {analysis.coach && analysis.coach.summary && (
-            <div className="bg-paper border border-prune/30 rounded-3xl p-6 md:p-7 shadow-sm space-y-4">
+            <div className="bg-paper border border-prune/30 rounded-2xl sm:rounded-3xl p-4 sm:p-6 md:p-7 shadow-sm space-y-4">
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div className="flex items-center gap-2">
                   <span className="w-7 h-7 rounded-full bg-prune-wash text-prune flex items-center justify-center">
@@ -1211,7 +1250,7 @@ export const ShadowingView: React.FC = () => {
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {/* AXE 1 : PAROLE & RECONNAISSANCE LEXICALE */}
-            <div className="bg-paper rounded-2xl p-6 border border-rule shadow-sm border-l-4 border-l-sauge flex flex-col justify-between gap-4">
+            <div className="bg-paper rounded-2xl p-4 sm:p-6 border border-rule shadow-sm border-l-4 border-l-sauge flex flex-col justify-between gap-4">
               <div className="space-y-3">
                 <div className="flex justify-between items-center gap-2">
                   <span className="text-[10px] uppercase tracking-wider font-extrabold text-sauge">
@@ -1310,7 +1349,7 @@ export const ShadowingView: React.FC = () => {
             </div>
 
             {/* AXE 2 : TIMBRE, FORMANTS F1/F2, NASALITÉ & /ʁ/ */}
-            <div className="bg-paper rounded-2xl p-6 border border-rule shadow-sm border-l-4 border-l-soleil flex flex-col justify-between gap-4">
+            <div className="bg-paper rounded-2xl p-4 sm:p-6 border border-rule shadow-sm border-l-4 border-l-soleil flex flex-col justify-between gap-4">
               <div className="space-y-3">
                 <div className="flex justify-between items-center gap-2">
                   <span className="text-[10px] uppercase tracking-wider font-extrabold text-soleil-ink">
@@ -1436,7 +1475,7 @@ export const ShadowingView: React.FC = () => {
             </div>
 
             {/* AXE 3 : PROSODIE, RYTHME & PROFIL DE TEMPO */}
-            <div className="bg-paper rounded-2xl p-6 border border-rule shadow-sm border-l-4 border-l-terre flex flex-col justify-between gap-4">
+            <div className="bg-paper rounded-2xl p-4 sm:p-6 border border-rule shadow-sm border-l-4 border-l-terre flex flex-col justify-between gap-4">
               <div className="space-y-3">
                 <div className="flex justify-between items-center gap-2">
                   <span className="text-[10px] uppercase tracking-wider font-extrabold text-terre-ink">
@@ -1450,7 +1489,7 @@ export const ShadowingView: React.FC = () => {
                     }`}
                   >
                     {analysis.axes.rhythm.reliable === false
-                      ? 'Clip court'
+                      ? 'Non noté'
                       : `${Math.round(analysis.axes.rhythm.score)} / 100`}
                   </span>
                 </div>
@@ -1518,7 +1557,7 @@ export const ShadowingView: React.FC = () => {
       {/* ======================================================================
           ENTRAÎNEMENT DE L'OREILLE (PAIRES PROCHES EN VOIX HD)
          ====================================================================== */}
-      <div className="bg-paper rounded-3xl p-8 border border-rule shadow-sm space-y-6">
+      <div className="bg-paper rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-rule shadow-sm space-y-5 sm:space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5 mb-1 flex-wrap">
@@ -1533,11 +1572,13 @@ export const ShadowingView: React.FC = () => {
                 </span>
               )}
             </div>
-            <h3 className="font-serif text-[24px] font-normal text-ink m-0">
+            <h3 className="font-serif text-[20px] sm:text-[24px] font-normal text-ink m-0">
               {currentHvptPair.title}
             </h3>
             <p className="text-[13px] text-ink-2 mt-1 m-0">
-              Écoutez l’enregistrement en voix HD et cliquez sur le mot que vous entendez.
+              {hvptHeard || hvptChoice !== null
+                ? 'Quel mot avez-vous entendu ? Touchez la bonne carte.'
+                : 'Écoutez d’abord le mot en voix HD, puis choisissez ce que vous avez entendu.'}
             </p>
           </div>
 
@@ -1545,13 +1586,14 @@ export const ShadowingView: React.FC = () => {
             <button
               type="button"
               disabled={isNativeLoading}
-              onClick={() =>
-                playNativeHighQuality(
+              onClick={() => {
+                setHvptHeard(true);
+                void playNativeHighQuality(
                   currentHvptPair[hvptSecret].word,
                   currentHvptPair.language,
                   false
-                )
-              }
+                );
+              }}
               className="bg-sauge hover:bg-sauge-2 text-white font-bold text-[11.5px] px-5 py-2.5 rounded-full flex items-center gap-2 transition-colors shadow cursor-pointer disabled:opacity-60"
             >
               <Volume2 size={15} />
@@ -1570,7 +1612,7 @@ export const ShadowingView: React.FC = () => {
         </div>
 
         {/* Cartes de choix A / B */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <div className="grid grid-cols-2 gap-3 sm:gap-5">
           {(['a', 'b'] as const).map((side) => {
             const option = currentHvptPair[side];
             const isChosen = hvptChoice === side;
@@ -1586,10 +1628,12 @@ export const ShadowingView: React.FC = () => {
               <button
                 key={side}
                 type="button"
+                disabled={!hvptHeard && hvptChoice === null}
+                aria-pressed={isChosen}
                 onClick={() => handleHvptAnswer(side)}
-                className={`bg-paper-warm border-2 p-6 rounded-2xl flex flex-col items-center gap-1.5 transition-all cursor-pointer shadow-sm ${borderClass}`}
+                className={`bg-paper-warm border-2 p-4 sm:p-6 rounded-2xl flex flex-col items-center gap-1 sm:gap-1.5 transition-all cursor-pointer shadow-sm disabled:cursor-not-allowed disabled:opacity-60 ${borderClass}`}
               >
-                <span className="font-serif text-[36px] text-ink">{option.word}</span>
+                <span className="font-serif text-[30px] sm:text-[36px] text-ink">{option.word}</span>
                 <span className="font-ipa text-[17px] text-sauge font-bold">{option.ipa}</span>
                 <span className="text-[11.5px] text-ink-3 text-center">{option.hint}</span>
               </button>
@@ -1630,7 +1674,7 @@ export const ShadowingView: React.FC = () => {
                       false
                     )
                   }
-                  className="inline-flex items-center gap-1 text-[11px] font-bold px-3 py-1 rounded-full bg-paper border border-rule hover:border-sauge text-ink cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold px-3 py-2 sm:py-1 rounded-full bg-paper border border-rule hover:border-sauge text-ink cursor-pointer"
                 >
                   <Volume2 size={12} className="text-sauge" />
                   <span>Écouter « {currentHvptPair.a.word} »</span>
@@ -1644,7 +1688,7 @@ export const ShadowingView: React.FC = () => {
                       false
                     )
                   }
-                  className="inline-flex items-center gap-1 text-[11px] font-bold px-3 py-1 rounded-full bg-paper border border-rule hover:border-prune text-ink cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold px-3 py-2 sm:py-1 rounded-full bg-paper border border-rule hover:border-prune text-ink cursor-pointer"
                 >
                   <Volume2 size={12} className="text-prune" />
                   <span>Écouter « {currentHvptPair.b.word} »</span>

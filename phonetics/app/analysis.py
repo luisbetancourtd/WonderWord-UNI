@@ -531,16 +531,75 @@ def _word_position(text: str, word: str) -> float | None:
     return None
 
 
+def _expected_nucleus_index(text: str, word: str, count: int) -> float | None:
+    """Ordinal index of the focal word's vowel among ``count`` detected nuclei.
+
+    Counting the syllables written before the focal word is far more robust
+    than a time ratio: pauses, hesitations and a slow start shift time, not
+    the order of the syllables.  The result is fractional (proportional
+    mapping) because syllable detection never matches the text exactly.
+    """
+
+    if count <= 0:
+        return None
+    words = _normalise_words(text)
+    target = _normalise_words(word)
+    if not words or not target:
+        return None
+    needle = target[0]
+    index = next(
+        (
+            i
+            for i, candidate in enumerate(words)
+            if candidate == needle or candidate.startswith(needle) or needle.startswith(candidate)
+        ),
+        None,
+    )
+    if index is None:
+        return None
+    per_word = [_count_syllables(w) for w in words]
+    total = sum(per_word)
+    if total <= 0:
+        return None
+    # Centre of the focal word, expressed in syllables.
+    centre = sum(per_word[:index]) + (per_word[index] - 1) / 2.0
+    return centre / total * count
+
+
 def focal_nucleus(
     nuclei: list[Nucleus],
     speech_start: float,
     speech_end: float,
     target_text: str,
     target_word: str,
+    *,
+    targets: list[str] | None = None,
+    vt_scale: float = 1.0,
 ) -> Nucleus | None:
     salient = primary_nucleus(nuclei)
     if not nuclei:
         return salient
+
+    expected_index = _expected_nucleus_index(target_text, target_word, len(nuclei))
+    if expected_index is not None:
+        centre = int(round(expected_index))
+        low, high = max(0, centre - 1), min(len(nuclei), centre + 2)
+        window = nuclei[low:high] or [nuclei[min(len(nuclei) - 1, max(0, centre))]]
+        if targets:
+            # Within ±1 syllable of the expected position (alignment uncertainty),
+            # keep the nucleus whose timbre is closest to the target vowel.  The
+            # narrow window prevents borrowing a good vowel from another word.
+            scale = max(0.85, vt_scale)
+
+            def target_distance(nucleus: Nucleus) -> float:
+                return min(
+                    vowel_distance(nucleus.f1 / scale, nucleus.f2 / scale, item)
+                    for item in targets
+                )
+
+            return min(window, key=target_distance)
+        return min(window, key=lambda nucleus: abs(nuclei.index(nucleus) - expected_index))
+
     position = _word_position(target_text, target_word)
     if position is None or speech_end <= speech_start:
         return salient
@@ -754,11 +813,21 @@ def describe_r(
     nuclei: list[Nucleus],
     threshold: float,
     target_ipa: str,
+    *,
+    focal: Nucleus | None = None,
+    sentence: bool = False,
 ) -> dict[str, Any] | None:
     # Only the French uvular fricative is modelled here.  Spanish/Russian
     # trills and English approximants must not receive French /ʁ/ advice.
     if "ʁ" not in _normalise_ipa(target_ipa):
         return None
+
+    # In a full sentence, every /s z f ʃ/ of the other words would be averaged
+    # into the "/ʁ/" measurement and wrongly read as an alveolar R.  Only the
+    # consonants surrounding the focal word's vowel are therefore examined.
+    if sentence and focal is not None:
+        window_start, window_end = focal.start - 0.22, focal.end + 0.22
+        frames = [frame for frame in frames if window_start <= frame.t <= window_end]
 
     # Ne jamais diagnostiquer /ʁ/ sur du bruit de fond s'il n'y a aucune voyelle détectée
     if not nuclei:
@@ -793,9 +862,15 @@ def describe_r(
     mean_zcr = float(np.mean([frame.zcr for frame in consonants]))
     centroid = float(np.mean([frame.centroid for frame in consonants]))
 
-    if voicing >= 0.35 and centroid <= 2500.0:
+    # French /ʁ/ is a dorso-uvular fricative/approximant.  After a voiceless
+    # stop or at the end of a word it is regularly devoiced to [χ] (« croire »,
+    # « quatre »), so voicing alone must not decide: a voiceless friction whose
+    # energy stays below ~3.2 kHz is still uvular.  Only clearly fronted,
+    # hissing friction (sibilant-like centroid or very dense zero crossings) is
+    # reported as alveolar — the heuristic stays deliberately conservative.
+    if (voicing >= 0.35 and centroid <= 2500.0) or (centroid <= 3200.0 and mean_zcr < 0.40):
         verdict = "uvular_like"
-    elif mean_zcr >= 0.18 or centroid >= 2600.0:
+    elif centroid >= 3400.0 or mean_zcr >= 0.40:
         verdict = "alveolar_like"
     else:
         verdict = "unclear"
@@ -915,16 +990,24 @@ def tempo_profile(path: list[tuple[int, int]], parts: int = 3) -> list[float]:
 # ---------------------------------------------------------------------------
 
 
+MAX_TARGET_TEXT_CHARS = 600
+MAX_AUDIO_SECONDS = 45.0
+
+
 def synthesize_reference(text: str, language: str, destination: str) -> bool:
-    if not text.strip():
+    text = (text or "").strip()[:MAX_TARGET_TEXT_CHARS]
+    if not text:
         return False
     binary = os.environ.get("ESPEAK_BIN", "espeak-ng")
     if not shutil.which(binary):
         return False
     voice = ESPEAK_VOICES.get(language, "fr-fr")
     try:
+        # The text goes through stdin, never argv: a sentence starting with
+        # "-" (e.g. a dialogue dash) would otherwise be parsed as an option.
         subprocess.run(
-            [binary, "-v", voice, "-s", "145", "-w", destination, text],
+            [binary, "-v", voice, "-s", "145", "-w", destination, "--stdin"],
+            input=text.encode("utf-8"),
             check=True,
             capture_output=True,
             timeout=30,
@@ -1109,12 +1192,11 @@ def _transcribe_with_gemini(
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
             f"{urllib.parse.quote(model, safe='')}:generateContent"
-            f"?key={urllib.parse.quote(api_key, safe='')}"
         )
         req = urllib.request.Request(
             url,
             data=body,
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
             method="POST",
         )
 
@@ -1312,11 +1394,20 @@ def analyze_shadowing(
     language: str = "fr",
     reference_audio: bytes | None = None,
     reference_filename: str = "reference.wav",
+    reference_rate: float = 1.0,
 ) -> dict[str, Any]:
     language = language if language in SUPPORTED_LANGUAGES else "fr"
+    target_text = (target_text or "").strip()[:MAX_TARGET_TEXT_CHARS]
     requested_targets = target_vowels(target_ipa)
+    # Tempo at which the learner listened to the model (0.75x / 1.0x / 1.25x).
+    # The duration ratio is judged against that tempo, not against native speed.
+    reference_rate = max(0.5, min(1.5, float(reference_rate or 1.0)))
 
     raw_sound = load_sound(audio, filename)
+    if raw_sound.duration > MAX_AUDIO_SECONDS:
+        raise AudioDecodeError(
+            f"Enregistrement trop long ({raw_sound.duration:.0f} s) : {MAX_AUDIO_SECONDS:.0f} s maximum."
+        )
     sound, audio_quality = condition_audio(raw_sound, apply_denoise=True)
     frames = extract_frames(sound)
     threshold = speech_threshold(frames)
@@ -1341,7 +1432,15 @@ def analyze_shadowing(
 
     nuclei = vowel_nuclei(frames, threshold)
     vt_scale = estimate_vocal_tract_scale(nuclei, f0_mean)
-    primary = focal_nucleus(nuclei, speech_start, speech_end, target_text, target_word)
+    primary = focal_nucleus(
+        nuclei,
+        speech_start,
+        speech_end,
+        target_text,
+        target_word,
+        targets=requested_targets,
+        vt_scale=vt_scale,
+    )
     targets_per_nucleus = _targets_per_nucleus(requested_targets, len(nuclei))
     described_nuclei = [
         describe_nucleus(
@@ -1363,7 +1462,14 @@ def analyze_shadowing(
         nasal_index, nasal_bandwidth = nasality_from_bandwidth(primary.b1)
         nasality = describe_nasality(nasal_index, nasal_bandwidth, requested_targets)
 
-    r_analysis = describe_r(frames, nuclei, threshold, target_ipa)
+    r_analysis = describe_r(
+        frames,
+        nuclei,
+        threshold,
+        target_ipa,
+        focal=primary,
+        sentence=len(_normalise_words(target_text)) > 1,
+    )
 
     levels = [
         frame.intensity
@@ -1402,6 +1508,7 @@ def analyze_shadowing(
         "dtwSimilarity": None,
         "tempoProfile": [],
         "track": None,
+        "rate": reference_rate,
     }
 
     reference_sound: parselmouth.Sound | None = None
@@ -1435,9 +1542,10 @@ def analyze_shadowing(
         reference["speechDuration"] = round(
             sum(end - start for start, end in reference_segments), 2
         )
+        reference["rate"] = reference_rate
         if reference["speechDuration"] and reference["speechDuration"] > 0:
             reference["durationRatio"] = round(
-                speech_duration / reference["speechDuration"], 2
+                speech_duration / (reference["speechDuration"] / reference_rate), 2
             )
 
         user_features = _mfcc_features(sound, speech_start, speech_end)
@@ -1474,7 +1582,7 @@ def analyze_shadowing(
 
         if r_analysis:
             if r_analysis["verdict"] == "alveolar_like":
-                articulation -= 10.0
+                articulation -= 6.0  # low-confidence heuristic: a hint, not a verdict
             elif r_analysis["verdict"] == "uvular_like":
                 articulation += 5.0
 
@@ -1500,7 +1608,10 @@ def analyze_shadowing(
 
     pause_penalty = min(12.0, sum(1 for pause in pauses if pause >= 0.30) * 3.0)
     rhythm_reliable = True
-    short_clip = False
+    # A single word or a very short clip cannot yield a meaningful rhythm, with
+    # or without a reference: finishing a vowel early must not look like a
+    # rhythm error, so the axis is reported as non-evaluated instead.
+    short_clip = speech_duration < 0.9 or len(nuclei) <= 1
     if no_voice_detected:
         rhythm = 0.0
         rhythm_reliable = False
@@ -1508,6 +1619,10 @@ def analyze_shadowing(
         reference["tempoProfile"] = []
         reference["durationRatio"] = None
         reference["dtwSimilarity"] = None
+    elif short_clip:
+        rhythm = 65.0
+        rhythm_reliable = False
+        reference["tempoProfile"] = []
     elif reference["dtwSimilarity"] is not None and reference["durationRatio"]:
         # Tolérance pédagogique de ±10 % sur la vitesse globale par rapport au natif
         ratio_gap = max(0.0, abs(math.log(max(0.2, reference["durationRatio"]))) - 0.10)
@@ -1518,13 +1633,6 @@ def analyze_shadowing(
         baseline = SYLLABLE_RATE_BASELINE.get(language, 4.5)
         rhythm = math.exp(-abs(articulation_rate - baseline) / baseline * 1.5) * 100.0
         rhythm -= pause_penalty
-        # A single word or a very short clip cannot yield a meaningful
-        # articulation rate: finishing a vowel early must not look like a
-        # rhythm error, so the axis is reported as non-evaluated instead.
-        short_clip = speech_duration < 0.9 or syllables <= 1
-        if short_clip:
-            rhythm = 65.0
-            rhythm_reliable = False
 
     rhythm = _clamp(rhythm)
 
@@ -1694,21 +1802,25 @@ def _rhythm_detail(
             "Signal vocal insuffisant : aucune syllabe voisée n'a pu être alignée. "
             "Vérifiez votre microphone et parlez clairement."
         )
-    if reference.get("available") and reference.get("durationRatio") is not None:
-        ratio = float(reference["durationRatio"])
-        if abs(1.0 - ratio) < 0.04:
-            base = f"Durée très proche de la référence ({ratio:.2f}×)."
-        else:
-            comparison = "plus lent" if ratio > 1.0 else "plus rapide"
-            base = (
-                f"Durée {abs(1.0 - ratio) * 100:.0f}% {comparison} que la référence "
-                f"({ratio:.2f}×)."
-            )
-    elif short_clip:
+    if short_clip:
         base = (
             "Extrait trop court pour un débit fiable (moins de 0,9 s ou une seule "
             "syllabe) : le rythme n'est pas noté."
         )
+    elif reference.get("available") and reference.get("durationRatio") is not None:
+        ratio = float(reference["durationRatio"])
+        rate = float(reference.get("rate") or 1.0)
+        tempo_note = (
+            f" (modèle écouté à {rate:g}×)".replace(".", ",") if abs(rate - 1.0) > 0.01 else ""
+        )
+        if abs(1.0 - ratio) < 0.04:
+            base = f"Durée très proche de la référence{tempo_note} ({ratio:.2f}×)."
+        else:
+            comparison = "plus lent" if ratio > 1.0 else "plus rapide"
+            base = (
+                f"Durée {abs(1.0 - ratio) * 100:.0f}% {comparison} que la référence{tempo_note} "
+                f"({ratio:.2f}×)."
+            )
     else:
         baseline = SYLLABLE_RATE_BASELINE.get(language, 4.5)
         base = (
@@ -2026,12 +2138,11 @@ def _build_coach_feedback(
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
         f"{urllib.parse.quote(model, safe='')}:generateContent"
-        f"?key={urllib.parse.quote(api_key, safe='')}"
     )
     req = urllib.request.Request(
         url,
         data=body,
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
         method="POST",
     )
 
