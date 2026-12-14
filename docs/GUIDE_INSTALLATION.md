@@ -1,4 +1,4 @@
-# Guide d’Installation — WonderWord-UNI
+# Guide d’Installation : WonderWord-UNI
 
 Ce guide explique pas à pas comment installer et lancer **WonderWord-UNI** sur votre ordinateur (en 2 commandes avec Docker, ou service par service pour développer), ainsi que son fonctionnement sur serveur de production.
 
@@ -15,7 +15,7 @@ Vous n’avez pas besoin d’installer Node.js, PostgreSQL ou Python sur votre m
 ### Clés API (optionnelles mais conseillées)
 L’application peut fonctionner **sans aucune clé externe** (elle utilise alors automatiquement la synthèse vocale du navigateur et `espeak-ng` pour la phonétique).
 
-Pour activer les **voix haute définition Gemini** et la **reconnaissance vocale précise** dans le Studio de Shadowing, créez un fichier `.env` à la racine du projet :
+Pour activer les **voix haute définition Gemini** et la **reconnaissance vocale précise** dans le Studio de Shadowing, copiez le fichier modèle [`.env.example`](../.env.example) vers `.env` à la racine du projet (`cp .env.example .env`) et renseignez vos clés :
 
 ```env
 # Clé Google AI Studio (voix HD + transcription vocale du Shadowing)
@@ -28,7 +28,7 @@ RESEND_API_KEY=re_votre_cle_resend
 JWT_SECRET=changez-ce-secret-en-production
 ```
 
-> Astuce : si `RESEND_API_KEY` n’est pas renseignée en local, l’application affiche directement un bouton pratique à l’écran pour valider votre compte ou réinitialiser votre mot de passe sans bloquer vos tests.
+> **Note de sécurité :** en développement local (`NODE_ENV !== 'production'`), si `RESEND_API_KEY` n’est pas renseignée, l’API peut afficher un lien direct de validation/réinitialisation pour faciliter vos tests. En production (`NODE_ENV=production`), ces liens ne sont **jamais** renvoyés au navigateur afin de protéger les comptes utilisateurs.
 
 ---
 
@@ -48,7 +48,7 @@ docker compose up -d --build
 ### Que fait cette commande automatiquement ?
 1. **`wonderword-postgres`** lance la base de données PostgreSQL 17.
 2. **`wonderword-phonetics`** démarre le service Python / Praat d’analyse de la voix (port interne `8001`).
-3. **`wonderword-server`** crée automatiquement les tables de la base de données, charge le catalogue de départ ainsi que les **2 810 mots fréquents français et allemands (A1–C2)**, puis ouvre l’API sur le port `5000`.
+3. **`wonderword-server`** crée automatiquement les 7 tables de la base de données, charge le catalogue de départ ainsi que les **2 810 mots fréquents français et allemands (A1–C2)**, puis ouvre l’API sur le port `5000`.
 4. **`wonderword-client`** compile l’interface React et la rend accessible sur le port `3000`.
 
 ### Ouvrir et vérifier l’application
@@ -75,7 +75,7 @@ Si vous souhaitez modifier l’interface ou le serveur avec rechargement instant
 - **Python** `3.11` ou `3.12`
 - Conseillé pour l’audio : `ffmpeg` et `espeak-ng` installés sur votre système.
 
-### Étape A — Lancer le service Python / Praat (port `8001`)
+### Étape A : Lancer le service Python / Praat (port `8001`)
 Depuis la racine du projet :
 
 ```bash
@@ -90,7 +90,7 @@ python -m venv .venv-phonetics
 .\.venv-phonetics\Scripts\python.exe -m uvicorn app.main:app --app-dir phonetics --reload --port 8001
 ```
 
-### Étape B — Lancer le serveur Node / Fastify (port `5000`)
+### Étape B : Lancer le serveur Node / Fastify (port `5000`)
 Dans un deuxième terminal :
 
 ```bash
@@ -105,7 +105,7 @@ npx tsx src/seed.ts
 npm run dev
 ```
 
-### Étape C — Lancer l’interface React / Vite (port `5173`)
+### Étape C : Lancer l’interface React / Vite (port `5173`)
 Dans un troisième terminal :
 
 ```bash
@@ -124,6 +124,7 @@ Avant d’envoyer une modification, vous pouvez vérifier que tout fonctionne av
 
 ```bash
 # 1. Lancer les 15 tests automatiques du moteur vocal Python / Praat
+# (sur Windows, utilisez .\.venv-phonetics\Scripts\python.exe)
 python -m unittest discover -s phonetics/tests -v
 
 # 2. Vérifier le code TypeScript et compiler l'interface React
@@ -137,14 +138,14 @@ npm --prefix server run db:generate
 
 ## 5. Mise en ligne sur serveur Linux (Production)
 
-En production ([https://wonderword.luisbetancourt.fr](https://wonderword.luisbetancourt.fr)), l’application tourne sur une machine virtuelle Linux avec **Docker Compose** derrière un serveur **Nginx** sécurisé en HTTPS (certificat Let’s Encrypt).
+En production ([https://wonderword.luisbetancourt.fr](https://wonderword.luisbetancourt.fr)), l’application tourne sur une machine virtuelle Linux Azure avec **Docker Compose** derrière un serveur **Nginx** sécurisé en HTTPS (certificat Let’s Encrypt).
 
 ### Configuration Nginx (exemple prêt à l’emploi)
 ```nginx
 server {
     server_name wonderword.luisbetancourt.fr;
 
-    # Permet d'envoyer les enregistrements vocaux WAV au service d'analyse
+    # Autorise l'envoi des enregistrements vocaux WAV vers le service d'analyse
     client_max_body_size 16m;
 
     location /api/ {
@@ -169,4 +170,5 @@ server {
 Le fichier [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) met à jour le site automatiquement à chaque `git push origin main` :
 1. Connexion SSH sécurisée au serveur Azure.
 2. Récupération du dernier code (`git pull` avec 3 essais automatiques en cas de micro-coupure réseau).
-3. Mise à jour des clés secrètes dans `.env` et reconstruction des 4 conteneurs (`docker compose up -d --build`). Vos données PostgreSQL (`pgdata`) et le cache des voix HD (`ttscache`) sont conservés dans des volumes dédiés et ne sont jamais effacés lors d’une mise à jour.
+3. Mise à jour des variables `.env` (`RESEND_API_KEY`, `GEMINI_API_KEY`) et génération automatique d’un `JWT_SECRET` unique propre à la VM (`~/.wonderword_jwt_secret`, droits `600`, jamais versionné).
+4. Reconstruction et redémarrage des 4 conteneurs (`docker compose up -d --build`). Vos données PostgreSQL (`pgdata`) et le cache des voix HD (`ttscache`) sont conservés dans des volumes dédiés et ne sont jamais effacés lors d’une mise à jour.

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 32 32' fill='none'%3E%3Crect width='32' height='32' rx='8' fill='%23282031'/%3E%3Cg transform='translate(4, 4)' stroke='%23ffcd11' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v16'/%3E%3Cpath d='M16 13h2'/%3E%3Cpath d='M16 9h2'/%3E%3Cpath d='M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z'/%3E%3Cpath d='M6 13h2'/%3E%3Cpath d='M6 9h2'/%3E%3C/g%3E%3C/svg%3E" />
   <title>WonderWord-UNI — Carnet de Bord de Recherche & Développement</title>
   <meta name="description" content="Carnet de bord et journal de conception de WonderWord-UNI - Master Humanités Numériques : parcours NET - Université Paris 8." />
 
@@ -451,27 +452,27 @@
     <div class="switcher-links">
       <a href="index.html" class="switcher-btn active" title="Première livraison actuellement affichée">
         <i data-lucide="check-circle" width="13" height="13"></i>
-        Livraison 01 : Prototypage (index.html)
+        Livraison 01 : Prototypage
       </a>
 
       <a href="index0.html" class="switcher-btn" title="Consulter la deuxième livraison (Cloud, Docker & Bibliothèque)">
         <i data-lucide="server" width="13" height="13"></i>
-        Livraison 02 : Cloud &amp; Bibliothèque (index0.html)
+        Livraison 02 : Cloud &amp; Bibliothèque
       </a>
 
-      <a href="index2.html" class="switcher-btn" title="Consulter la troisième livraison (Atelier de Lecture & Phonétique)">
-        <i data-lucide="book-open-check" width="13" height="13"></i>
-        Livraison 03 : Atelier de Lecture (index2.html)
+      <a href="index2.html" class="switcher-btn" title="Consulter la troisième livraison (Atelier de Lecture & Corpus)">
+        <i data-lucide="book-open" width="13" height="13"></i>
+        Livraison 03 : Atelier &amp; Corpus
       </a>
 
       <a href="index3.html" class="switcher-btn" title="Consulter la quatrième livraison finale (FSRS-4.5, Praat/DTW, Diagrammes & Documentation)">
         <i data-lucide="cpu" width="13" height="13"></i>
-        Livraison 04 (Finale) : FSRS-4.5 &amp; Praat (index3.html)
+        Livraison 04 (Finale) : FSRS, Praat &amp; Guides
       </a>
 
       <a href="https://wonderword.luisbetancourt.fr" target="_blank" class="live-status-pill" title="Accéder à l'application déployée en direct sur Azure">
         <span class="pulse-dot"></span>
-        Production Live : wonderword.luisbetancourt.fr
+        En ligne : wonderword.luisbetancourt.fr
       </a>
     </div>
   </div>
@@ -692,10 +693,10 @@
 
         <div class="callout-box">
           <strong>Principe acoustique formantique :</strong><br />
-          Pour détecter si un hispanophone prononce correctement la voyelle fermée antérieure arrondie française <span class="ipa-sample">/y/</span> (comme dans <em>« tu »</em>) ou s'il la remplace par la voyelle fermée postérieure <span class="ipa-sample">/u/</span> (comme dans <em>« tout »</em>), l'algorithme calcule les formants acoustiques $F_1$ et $F_2$ en millisecondes :
+          Pour détecter si un apprenant prononce correctement la voyelle fermée antérieure arrondie française <span class="ipa-sample">/y/</span> (comme dans <em>« tu »</em>) ou s'il la remplace par la voyelle fermée postérieure <span class="ipa-sample">/u/</span> (comme dans <em>« tout »</em>), l'algorithme calcule les formants acoustiques <strong>F<sub>1</sub></strong> et <strong>F<sub>2</sub></strong> en millisecondes :
           <ul style="margin: 10px 0 0 20px; font-size: 14.5px;">
-            <li>Pour <span class="ipa-sample">/y/</span> : $F_1 \approx 250\text{ Hz}$, $F_2 \approx 1900\text{ Hz}$ (position linguale antérieure avec projection labiale).</li>
-            <li>Pour <span class="ipa-sample">/u/</span> : $F_1 \approx 250\text{ Hz}$, $F_2 \approx 800\text{ Hz}$ (position linguale postérieure).</li>
+            <li>Pour <span class="ipa-sample">/y/</span> : <strong>F<sub>1</sub> ≈ 250 Hz</strong>, <strong>F<sub>2</sub> ≈ 1900 Hz</strong> (position linguale antérieure avec projection labiale).</li>
+            <li>Pour <span class="ipa-sample">/u/</span> : <strong>F<sub>1</sub> ≈ 250 Hz</strong>, <strong>F<sub>2</sub> ≈ 800 Hz</strong> (position linguale postérieure).</li>
           </ul>
         </div>
 

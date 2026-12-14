@@ -1,34 +1,48 @@
-# Architecture et Schémas de Fonctionnement (Mermaid) — WonderWord-UNI
+# Architecture et Schémas de Fonctionnement (Mermaid) : WonderWord-UNI
 
-Ce document illustre visuellement comment fonctionne **WonderWord-UNI** dans son ensemble et section par section, avec des explications simples pour chaque schéma.
+Ce document présente visuellement l’évolution de **WonderWord-UNI** (de la genèse jusqu’à la version en production), son architecture technique et le fonctionnement de chaque écran.
+
+---
+
+## 0. Processus de création du projet (Livraisons 01 à 04)
+
+WonderWord-UNI s’est construit en quatre livraisons successives documentées dans les Carnets de Bord (`index.html`, `index0.html`, `index2.html`, `index3.html`), des maquettes statiques jusqu’à l’application conteneurisée en production.
+
+```mermaid
+flowchart LR
+    L1["Livraison 01 : Genese et Prototypes (5 Pigments, maquettes HTML, Praat)"] --> L2["Livraison 02 : Cloud et Bibliotheque (Azure, Docker, SSL, CI/CD, Gutenberg)"]
+    L2 --> L3["Livraison 03 : Atelier et Corpus (Studio/Lecteur, EPUB/PDF, API ruby, A1-C2)"]
+    L3 --> L4["Livraison 04 Finale : Produit Complet (Compte a 0, FSRS-4.5, Voix HD, Praat/DTW, Mobile)"]
+```
 
 ---
 
 ## 1. Vue d’ensemble de l’application (les 4 services et les ressources externes)
 
-Le navigateur de l’utilisateur dialogue avec le serveur principal Node.js, qui coordonne en arrière-plan la base de données PostgreSQL, le moteur vocal Python/Praat, le catalogue de livres publics et les voix haute définition.
+Le navigateur de l’utilisateur (ordinateur, tablette ou mobile dès 375 px) dialogue uniquement avec Nginx et le serveur principal Node.js. Ce dernier coordonne sur le réseau privé Docker la base PostgreSQL, le moteur vocal Python/Praat, le cache disque des voix HD et les catalogues publics.
 
 ```mermaid
 flowchart TB
-    subgraph ClientBrowser["Navigateur de l'utilisateur"]
-        UI["Interface React 19 (Papier, Sepia, Nuit)"]
-        WebAudio["Capture micro et conversion WAV 16 kHz"]
-        WebSpeech["Voix locale du navigateur (mots rapides)"]
+    subgraph ClientBrowser["Navigateur de l'utilisateur (Desktop et Mobile)"]
+        UI["Interface React 19 (Papier, Sepia, Nuit · Responsive)"]
+        WebAudio["Capture micro, VU-metre et conversion WAV 16 kHz"]
+        WebSpeech["Voix locale du navigateur (mots rapides et secours)"]
     end
 
-    subgraph DockerHost["Serveur Docker Compose (Linux)"]
+    subgraph DockerHost["Serveur Docker Compose (VM Linux Azure)"]
         NginxClient["wonderword-client (Nginx :3000)"]
-        FastifyAPI["wonderword-server (Node.js + Fastify :5000)"]
-        PostgresDB[("wonderword-postgres (PostgreSQL 17)")]
+        FastifyAPI["wonderword-server (Node.js 24 + Fastify 5 :5000)"]
+        PostgresDB[("wonderword-postgres (PostgreSQL 17 · 7 tables)")]
         TTSCache[("Cache disque des voix HD (ttscache)")]
-        PhoneticsLab["wonderword-phonetics (Python + Praat :8001)"]
+        PhoneticsLab["wonderword-phonetics (Python 3.12 + Praat :8001)"]
     end
 
-    subgraph ExternalAPIs["Catalogues ouverts et services vocaux"]
-        Gutenberg["Project Gutenberg (livres complets FR / DE)"]
+    subgraph ExternalAPIs["Catalogues ouverts et services IA"]
+        Gutenberg["Project Gutenberg / Miroir Waterloo (FR / DE)"]
         DraCor["DraCor (theatre classique FR / DE)"]
         LexiconAPIs["Wiktionary et OpenThesaurus (definitions)"]
-        GeminiAPI["Google AI Studio (Voix HD et reconnaissance vocale)"]
+        GeminiAPI["Google AI Studio (Voix HD TTS et ASR Shadowing)"]
+        ResendAPI["Resend (e-mails transactionnels optionnels)"]
     end
 
     UI -->|"Chargement de l'interface"| NginxClient
@@ -36,7 +50,7 @@ flowchart TB
     WebAudio -->|"Enregistrement vocal WAV"| FastifyAPI
     UI -.->|"Ecoute instantanee d'un mot"| WebSpeech
 
-    FastifyAPI -->|"Lecture et sauvegarde"| PostgresDB
+    FastifyAPI -->|"Lecture et sauvegarde (Prisma)"| PostgresDB
     FastifyAPI -->|"Fichiers audio WAV en cache"| TTSCache
     FastifyAPI -->|"Analyse acoustique interne"| PhoneticsLab
 
@@ -44,6 +58,7 @@ flowchart TB
     FastifyAPI -->|"Import de pieces"| DraCor
     FastifyAPI -->|"Sens et synonymes"| LexiconAPIs
     FastifyAPI -->|"Synthese vocale HD"| GeminiAPI
+    FastifyAPI -.->|"Verification et reinitialisation"| ResendAPI
     PhoneticsLab -->|"Transcription des mots prononces"| GeminiAPI
 ```
 
@@ -51,31 +66,33 @@ flowchart TB
 
 ## 2. Le parcours d’apprentissage complet (du livre à la maîtrise d’un mot)
 
-Un nouvel utilisateur démarre avec un compte vide, choisit un texte en français ou en allemand, clique sur les mots qu’il découvre pendant sa lecture, puis les révise et les prononce jusqu’à ce qu’ils soient maîtrisés et disparaissent automatiquement des soulignements.
+Un nouvel utilisateur démarre avec un compte réellement vide (`0 livre`, `0 carte`, `0 mot lu`), explore la bibliothèque ou le Studio en français ou en allemand, découvre des mots en contexte, puis les révise (FSRS-4.5) et les travaille à l’oral (Praat/DTW) jusqu’à leur maîtrise globale.
 
 ```mermaid
 flowchart LR
-    Start(["Nouveau compte (0 livre, 0 carte)"]) --> Dash["1. Tableau de bord"]
+    Start(["Nouveau compte (0 livre, 0 carte, 0 mot lu)"]) --> Dash["1. Tableau de bord (Carrousel, Mot du jour A1-C2 et metriques)"]
     Dash --> Lib["2. Bibliotheque (Gutenberg et DraCor)"]
-    Dash --> Studio["3a. Studio et Atelier (texte personnel)"]
+    Dash --> Studio["3a. Studio et Atelier (texte libre ou fichier)"]
     Lib --> BookReader["3b. Lecteur d'Ouvrage (FR et DE)"]
     Studio -->|"Enregistrer comme livre"| BookReader
 
-    BookReader -->|"Clic sur un mot"| WordPanel["Fiche explicative et audio"]
-    WordPanel -->|"Ajouter a mes cartes"| FSRS["4. Vocabulaire (revision espacee)"]
-    WordPanel -->|"Repeter a l'oral"| Shadow["5. Studio de Shadowing (prononciation)"]
+    BookReader -->|"Clic sur un mot"| WordPanel["Fiche explicative et phrase en voix HD"]
+    Dash -->|"Ajouter le Mot du jour"| FSRS["4. Vocabulaire (FSRS-4.5 en contexte)"]
+    WordPanel -->|"Ajouter a mes cartes"| FSRS
+    WordPanel -->|"Repeter a l'oral"| Shadow["5. Studio de Shadowing (Praat + DTW)"]
     FSRS -->|"Repeter a l'oral"| Shadow
 
     WordPanel -->|"Deja connu"| Mastered["Mot maitrise"]
+    Dash -->|"Deja connu"| Mastered
     FSRS -->|"4 bonnes reponses et 21 jours min."| Mastered
-    Mastered -->|"Ne plus souligner dans les livres"| BookReader
+    Mastered -->|"Exclu automatiquement des soulignements et du Mot du jour"| BookReader
 ```
 
 ---
 
-## 3. Organisation de la base de données
+## 3. Organisation de la base de données (7 tables PostgreSQL)
 
-La base PostgreSQL sépare clairement le catalogue des livres (`BOOK` et `CHAPTER`), la bibliothèque personnelle de chaque lecteur (`USER_BOOK`), ses notes de lecture (`READER_ANNOTATION`), ses cartes de révision (`VOCABULARY_CARD`) et le lexique de référence par niveau (`CORPUS_LEXICON`).
+La base PostgreSQL gérée par Prisma (`server/prisma/schema.prisma`) sépare le catalogue des œuvres (`BOOK` et `CHAPTER`), la bibliothèque personnelle (`USER_BOOK`), les marque-pages et surlignages (`READER_ANNOTATION`), les cartes de révision (`VOCABULARY_CARD`) et le lexique gradué de référence (`CORPUS_LEXICON` : 2 810 lemmes A1–C2).
 
 ```mermaid
 erDiagram
@@ -89,6 +106,7 @@ erDiagram
     USER {
         string id PK
         string email UK
+        string googleId UK
         string displayName
         string nativeLang
         string targetLang
@@ -119,10 +137,22 @@ erDiagram
         int currentChapter
         float progressPercent
         string status
+        datetime lastReadAt
+    }
+    READER_ANNOTATION {
+        string id PK
+        string userId FK
+        string bookId FK
+        int chapterNumber
+        string type
+        string selectedText
+        string note
+        string color
     }
     VOCABULARY_CARD {
         string id PK
         string userId FK
+        string bookId
         string word
         string ipa
         string language
@@ -138,6 +168,7 @@ erDiagram
         string lemma
         string language
         string cefrLevel
+        string partOfSpeech
     }
 ```
 
@@ -145,94 +176,108 @@ erDiagram
 
 ## 4. Fonctionnement détaillé de chaque section
 
-### 4.1 Inscription et connexion (`AuthView`)
-Que l’utilisateur s’inscrive par e-mail ou via Google, le serveur crée une session sécurisée valable 7 jours et ouvre un espace personnel entièrement vierge.
+### 4.1 Inscription, connexion et sécurité (`AuthView`)
+Que l’utilisateur s’inscrive par e-mail ou via Google, le serveur vérifie les identifiants (y compris `email_verified` côté Google OAuth), signe un jeton JWT valable 7 jours avec un secret propre au serveur et ouvre un espace personnel vierge.
 
 ```mermaid
 flowchart TD
     Visitor(["Arrivee sur WonderWord"]) --> Choice{"Choix de connexion"}
-    Choice -->|"Creer un compte"| Reg["Inscription par e-mail (mot de passe chiffre)"]
+    Choice -->|"Creer un compte"| Reg["Inscription e-mail (mot de passe chiffre Bcrypt)"]
     Choice -->|"Se connecter"| Login["Verification e-mail et mot de passe"]
-    Choice -->|"Continuer avec Google"| Google["Connexion rapide Google OAuth 2.0"]
-    Choice -->|"Mot de passe oublie"| Forgot["Lien de reinitialisation valable 1 heure"]
+    Choice -->|"Continuer avec Google"| Google["Verification du jeton Google OAuth et email_verified"]
+    Choice -->|"Mot de passe oublie"| Forgot["Envoi d'un lien de reinitialisation valable 1 heure"]
 
-    Reg --> Token["Creation du jeton de session (espace vide a 0)"]
+    Reg --> Token["Signature du jeton JWT 7 jours (espace vierge a 0)"]
     Login --> Token
     Google --> Token
-    Forgot --> Token
+    Forgot -->|"Nouveau mot de passe"| Login
     Token --> AppInit["Chargement du profil et ouverture du Tableau de bord"]
 ```
 
 ### 4.2 Tableau de bord (`DashboardView`)
-À l’ouverture, la page récupère en parallèle les livres personnels et les cartes de vocabulaire de l’utilisateur pour afficher soit un écran de bienvenue (s’il débute), soit sa lecture en cours et ses révisions du jour.
+À l’ouverture, la page charge les livres personnels, les cartes FSRS et le corpus A1–C2 pour afficher des métriques réelles (mots lus, série de jours consécutifs, progression FR/DE), un carrousel interactif *Lecture en cours* et un *Mot du jour* pioché uniquement parmi les mots non appris.
 
 ```mermaid
 flowchart LR
-    Mount["Ouverture du Tableau de bord"] --> Fetch["Recuperation des livres et des cartes"]
-    Fetch --> HasBooks{"Des livres ajoutes ?"}
-    HasBooks -->|"Non"| EmptyHero["Accueil nouveau lecteur (boutons Decouvrir et Studio)"]
-    HasBooks -->|"Oui"| ActiveBook["Carte Lecture en cours avec extrait et bouton Continuer"]
+    Mount["Ouverture du Tableau de bord"] --> Fetch["Chargement : Mes Livres, Cartes FSRS et Corpus A1-C2"]
+    Fetch --> Metrics["Calcul des metriques reelles (mots lus, serie, progression FR/DE)"]
 
-    Fetch --> DueCards["Compteur des revisions du jour"]
-    DueCards -->|"Lancer la revision"| GoVocab["Ouverture directe des cartes a revoir"]
-    Mount --> TipCard["Astuce prononciation (ecouter, enregistrer ou repeter)"]
+    Fetch --> HasBooks{"Des livres ajoutes ?"}
+    HasBooks -->|"Non"| EmptyHero["Accueil nouveau lecteur (Decouvrir ou Studio)"]
+    HasBooks -->|"Oui"| Carousel["Carrousel Lecture en cours (auto, pause, swipe mobile)"]
+
+    Fetch --> DueCards["Compteur des revisions du jour et acces direct"]
+    Fetch --> MotJour["Mot du jour (corpus non appris · filtres FR/DE et A1-C2)"]
+    MotJour -->|"Ecouter, Ajouter, Deja connu ou Repeter"| Actions["Mise a jour directe des cartes ou ouverture Shadowing"]
 ```
 
-### 4.3 Bibliothèque et importation de livres (`LibraryView`)
-L’utilisateur retrouve ses ouvrages dans *Mes Livres* ou explore le catalogue gratuit *Découvrir* ; lorsqu’il clique sur *Importer*, le serveur télécharge l’œuvre complète et la découpe automatiquement en chapitres.
+### 4.3 Bibliothèque, filtres et importation (`LibraryView` & `BookBackCoverModal`)
+La Bibliothèque combine recherche en direct (`320 ms` de debounce), filtres actifs (`FR`/`DE` et niveaux `B1–C1`), puces d’auteurs rapides, tri des livres personnels et modale 4e de couverture avec extrait audio avant d’importer l’œuvre complète.
 
 ```mermaid
 flowchart TD
-    OpenLib["Ouverture de la Bibliotheque"] --> Tabs{"Onglet choisi"}
-    Tabs -->|"Mes Livres"| MyLib["Affichage des livres personnels"]
-    MyLib --> EmptyCheck{"Liste vide ?"}
-    EmptyCheck -->|"Oui"| InviteDiscover["Invitation a ouvrir l'onglet Decouvrir"]
-    EmptyCheck -->|"Non"| ReadOrRemove["Lire au chapitre en cours ou retirer le livre"]
+    OpenLib["Ouverture de la Bibliotheque"] --> Search["Recherche en direct (320 ms) + filtres FR/DE et B1-C1"]
+    Search --> Tabs{"Onglet choisi"}
 
-    Tabs -->|"Decouvrir (FR et DE)"| Discover["Recherche dans Gutenberg et DraCor"]
-    Discover --> ImportClick["Clic sur Importer"]
-    ImportClick --> ServerImport["Telechargement du texte integral et decoupage en chapitres"]
-    ServerImport --> SaveUserBook["Ajout automatique dans Mes Livres"]
+    Tabs -->|"Mes Livres"| MyLib["Tri par Recents, Progression ou Titre"]
+    MyLib --> EmptyCheck{"Liste vide ?"}
+    EmptyCheck -->|"Oui"| InviteDiscover["Invitation vers Decouvrir ou Studio"]
+    EmptyCheck -->|"Non"| CoverModal["4e de couverture : resume, extrait audio, chapitres ou retrait"]
+
+    Tabs -->|"Decouvrir (FR et DE)"| Discover["Catalogue Gutenberg, Waterloo et DraCor + puces auteurs"]
+    Discover --> PreviewOrImport{"Action lecteur"}
+    PreviewOrImport -->|"Consulter la fiche"| CoverModal
+    PreviewOrImport -->|"Importer"| ServerImport["Telechargement integral, encodage UTF-8/Win-1252 et chapitrage"]
+    ServerImport --> SaveUserBook["Ajout dans Mes Livres"]
     SaveUserBook --> OpenReader["Ouverture directe dans le Lecteur d'Ouvrage"]
 ```
 
 ### 4.4 Atelier de Lecture : Studio et Lecteur d’Ouvrage (`ReaderView`)
-L’Atelier réunit deux usages : coller son propre texte pour l’étudier tout de suite (*Studio & Atelier*), ou lire un livre chapitre par chapitre avec aides à la prononciation, liaisons françaises, surlignages et écoute haute définition (*Lecteur d’Ouvrage*).
+L’Atelier offre deux modes fluides sur ordinateur comme sur mobile : le *Studio & Atelier* (avec sauvegarde automatique du brouillon et bascule *Éditeur / Aperçu*) et le *Lecteur d’Ouvrage* (sous-pages de 3 paragraphes, balayage tactile, liaisons cliquables et audio HD).
 
 ```mermaid
 flowchart TD
     EnterReader["Ouverture de l'Atelier de Lecture"] --> ModeSwitch{"Mode choisi"}
 
-    ModeSwitch -->|"1. Studio et Atelier"| InputText["Collage de texte ou import de fichier TXT, EPUB, HTML"]
-    InputText --> LivePreview["Apercu en direct avec prononciation API et liaisons"]
-    LivePreview -->|"Enregistrer ou Ouvrir"| SaveCustom["Sauvegarde comme nouveau livre personnel"]
+    ModeSwitch -->|"1. Studio et Atelier"| InputText["Texte libre ou import TXT, MD, HTML, EPUB, PDF (brouillon auto + onglets mobile)"]
+    InputText --> LivePreview["Apercu API ruby, liaisons FR cliquables et audio HD"]
+    LivePreview -->|"Enregistrer ou Ouvrir"| SaveCustom["Sauvegarde comme livre personnel"]
 
     ModeSwitch -->|"2. Lecteur d'Ouvrage"| HasBook{"Livre disponible ?"}
     HasBook -->|"Non"| EmptyReader["Invitation vers le Catalogue ou le Studio"]
-    HasBook -->|"Oui"| LoadChap["Chargement du chapitre en pages courtes (3 paragraphes)"]
+    HasBook -->|"Oui"| LoadChap["Chapitre en pages de 3 paragraphes (clavier et swipe tactile)"]
 
-    LoadChap --> PageDisplay["Affichage des mots cles A1-C2 (hors mots deja connus) et liaisons"]
+    LoadChap --> PageDisplay["Mots cles A1-C2 (max 5/niveau, hors mots maitrises) + liaisons tactiles"]
     PageDisplay -->|"Audio V.O."| PlayHD["Lecture de la page en voix HD (0.8x, 1.0x, 1.2x)"]
-    PageDisplay -->|"Clic sur un mot"| WordCard["Fiche du mot : API, synonymes simples et explication"]
+    PageDisplay -->|"Clic sur un mot"| WordCard["Fiche mot : API, synonymes, definition et phrase en voix HD"]
     WordCard --> CardActions["Ajouter a mes cartes, Deja connu ou Repeter a l'oral"]
 ```
 
 ### 4.5 Vocabulaire et révision espacée (`VocabularyView`)
-L’application présente les mots à revoir dans leur phrase d’origine, écoute la réponse de l’utilisateur (`À revoir`, `Difficile`, `Bien`, `Facile`), recalcule la prochaine date de révision et marque automatiquement le mot comme maîtrisé lorsqu’il est bien retenu dans le temps.
+Les séances FSRS-4.5 proposent le filtre par langue, le mode *Texte à trous*, l’*Audio auto*, le mode *Réviser en avance* et une commande **Annuler (`Ctrl+Z`)** qui restaure exactement l’état FSRS précédent côté serveur (`/restore`).
 
 ```mermaid
 flowchart TD
-    OpenVocab["Ouverture du Vocabulaire"] --> LoadCards["Chargement des cartes et calcul des dates du jour"]
+    OpenVocab["Ouverture du Vocabulaire"] --> LoadCards["Chargement des cartes et filtre de langue (Toutes / FR / DE)"]
     LoadCards --> SubView{"Onglet actif"}
 
-    SubView -->|"Reviser"| FrontCard["Recto : mot (ou texte a trous), phrase du livre et audio HD"]
-    FrontCard -->|"Afficher la reponse"| BackCard["Verso : prononciation API, explication et traduction"]
-    BackCard --> Rate{"Comment vous en souvenez-vous ?"}
+    SubView -->|"Reviser"| HasDue{"Cartes echues aujourd'hui ?"}
+    HasDue -->|"Non"| Ahead["Bilan a jour ou bouton Reviser en avance"]
+    HasDue -->|"Oui"| FrontCard["Recto : mot (ou texte a trous), phrase du livre et audio HD"]
+    Ahead -->|"Lancer en avance"| FrontCard
+
+    FrontCard -->|"Espace : retourner"| BackCard["Verso : API, definition, traduction et audio auto"]
+    BackCard --> Rate{"Note clavier 1 a 4"}
 
     Rate -->|"1. A revoir"| R1["Intervalle 10 min et retour en fin de seance"]
     Rate -->|"2. Difficile"| R2["Intervalle court (environ 12 h)"]
-    Rate -->|"3. Bien"| R3["Intervalle adapte (objectif 90 pourcent de rappel)"]
+    Rate -->|"3. Bien"| R3["Intervalle FSRS-4.5 (objectif 90 pourcent de rappel)"]
     Rate -->|"4. Facile"| R4["Intervalle allonge"]
+
+    R1 -.->|"Ctrl+Z : Annuler (/restore)"| FrontCard
+    R2 -.->|"Ctrl+Z : Annuler (/restore)"| FrontCard
+    R3 -.->|"Ctrl+Z : Annuler (/restore)"| FrontCard
+    R4 -.->|"Ctrl+Z : Annuler (/restore)"| FrontCard
 
     R2 --> CheckMastery{"Au moins 4 bonnes reponses et 21 jours d'ancrage ?"}
     R3 --> CheckMastery
@@ -240,11 +285,11 @@ flowchart TD
     CheckMastery -->|"Oui"| Promote["Passage automatique en Mot maitrise (masque dans les livres)"]
     CheckMastery -->|"Non"| NextCard["Carte suivante puis bilan de la seance"]
 
-    SubView -->|"Toutes mes cartes"| DeckMgr["Recherche, filtres FR/DE, ajout manuel et modification"]
+    SubView -->|"Toutes mes cartes"| DeckMgr["Recherche, filtres FR/DE et etat, ajout manuel, edition et reinitialisation"]
 ```
 
 ### 4.6 Prononciation et Studio de Shadowing (`ShadowingView` + Praat)
-L’utilisateur écoute d’abord le modèle en voix HD, puis enregistre sa propre voix ; le moteur Python/Praat compare les deux enregistrements pour évaluer les mots reconnus, la clarté des voyelles et le rythme de la phrase.
+L’utilisateur écoute d’abord la phrase modèle en voix HD, enregistre sa voix avec contrôle du niveau micro en direct, puis reçoit un diagnostic sur trois axes calculé par Python/Praat, DTW et la reconnaissance vocale Gemini 2.5 Flash.
 
 ```mermaid
 sequenceDiagram
@@ -255,32 +300,34 @@ sequenceDiagram
     participant Praat as Service Python et Praat
     participant Gemini as Voix HD et Reconnaissance vocale
 
-    Learner->>UI: Choisit une phrase en francais ou en allemand
+    Learner->>UI: Choisit une phrase FR/DE (exemple, livre, carte ou texte libre)
     Learner->>UI: 1. Clique sur "Ecouter le modele (HD)"
-    UI->>API: Demande l'audio de la phrase
+    UI->>API: Demande l'audio de la phrase (/api/tts/speak)
     API->>Gemini: Genere la voix HD (ou lit le cache disque)
     API-->>UI: Renvoie l'audio WAV de reference
 
     Learner->>UI: 2. Clique sur "Enregistrer et Analyser"
-    UI->>Mic: Active le micro et affiche le niveau sonore en direct
+    UI->>Mic: Active le micro et affiche le VU-metre en direct
     Learner->>Mic: Prononce la phrase puis arrete l'enregistrement
-    Mic-->>UI: Prepare un fichier WAV clair et verifie que le son est audible
+    Mic-->>UI: Normalise le fichier WAV 16 kHz et verifie le signal
 
     UI->>API: Envoie la voix de l'utilisateur et l'audio de reference
-    API->>Praat: Transmet les fichiers apres verification du compte
-    Praat->>Praat: Mesure la melodie, les voyelles (adaptees a la voix) et le rythme
-    Praat->>Gemini: Reconnait les mots prononces
-    Praat-->>API: Renvoie les scores et des conseils simples
-    API-->>UI: Affiche les courbes comparatives, le schema des voyelles et les conseils
+    API->>Praat: Transmet les fichiers apres verification JWT (max 15 Mo)
+    Praat->>Praat: Mesure F0, voyelles normalisees (F3/F0), syllabes et rythme DTW
+    Praat->>Gemini: Transcrit les mots prononces (Gemini 2.5 Flash ASR)
+    Praat-->>API: Renvoie les 3 axes, courbes F0, carte vocalique et conseils
+    API-->>UI: Affiche les graphiques comparatifs et les conseils pratiques
 ```
 
-### 4.7 Profil, thèmes visuels et remise à zéro (`Profile` & `Topbar`)
-Depuis n’importe quel écran, l’utilisateur peut changer d’ambiance visuelle (*Papier*, *Sépia*, *Nuit*) ou gérer ses préférences et réinitialiser uniquement ses propres données.
+### 4.7 Navigation responsive, thèmes visuels et profil (`TopBar`, `RailSidebar` & `Profile`)
+Depuis n’importe quel écran, sur bureau comme sur mobile (dès 375 px), l’utilisateur accède au tiroir de navigation, aux 3 ambiances visuelles et aux réglages de son compte.
 
 ```mermaid
 flowchart LR
-    Topbar["Barre superieure"] --> Theme["Choix du theme : Papier clair, Sepia ou Mode Nuit"]
-    Sidebar["Menu Profil et Parametres"] --> EditProfile["Mise a jour du nom et des langues (FR / DE)"]
+    Shell["Interface Responsive (Desktop et Mobile iPhone SE)"] --> Topbar["Barre superieure : menu mobile, logo BookOpenText et themes"]
+    Topbar --> Theme["3 ambiances : Papier clair, Sepia doux ou Mode Nuit"]
+    Shell --> Sidebar["Rail lateral / Tiroir mobile : 5 espaces et anneau d'activite"]
+    Sidebar --> EditProfile["Profil : nom affiche et langues FR / DE"]
     Sidebar --> ResetOwn["Bouton Reinitialiser ma progression"]
-    ResetOwn --> DeleteScope["Suppression uniquement des livres et cartes du compte connecte"]
+    ResetOwn --> DeleteScope["Suppression uniquement des livres, notes et cartes du compte connecte"]
 ```

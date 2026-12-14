@@ -26,9 +26,9 @@ services:
       - NODE_ENV=production
       - DATABASE_URL=postgresql://wonderword:wonderword@postgres:5432/wonderword
       - JWT_SECRET=${JWT_SECRET:-wonderword-production-secret-2026}
-      - RESEND_API_KEY=${RESEND_API_KEY}
+      - RESEND_API_KEY=${RESEND_API_KEY:-}
       - RESEND_FROM_EMAIL=${RESEND_FROM_EMAIL:-WonderWord <onboarding@resend.dev>}
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_TTS_MODEL=${GEMINI_TTS_MODEL:-gemini-2.5-flash-preview-tts}
       - TTS_CACHE_DIR=/app/tts-cache
       - PHONETICS_SERVICE_URL=http://phonetics:8001
@@ -55,7 +55,7 @@ services:
     environment:
       - PHONETICS_MAX_UPLOAD_MB=15
       - ESPEAK_BIN=espeak-ng
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_ASR_MODEL=${GEMINI_ASR_MODEL:-gemini-2.5-flash}
     networks:
       - wonderword-network

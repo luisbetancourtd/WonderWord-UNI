@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 32 32' fill='none'%3E%3Crect width='32' height='32' rx='8' fill='%23282031'/%3E%3Cg transform='translate(4, 4)' stroke='%23ffcd11' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v16'/%3E%3Cpath d='M16 13h2'/%3E%3Cpath d='M16 9h2'/%3E%3Cpath d='M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z'/%3E%3Cpath d='M6 13h2'/%3E%3Cpath d='M6 9h2'/%3E%3C/g%3E%3C/svg%3E" />
-  <title>WonderWord-UNI — Livraison 04 (Finale) : Révisions FSRS, Liaisons, Voix HD, Studio Praat &amp; Documentation</title>
+  <title>WonderWord-UNI : Livraison 04 (Finale), Révisions FSRS, Liaisons, Voix HD, Studio Praat &amp; Documentation</title>
   <meta name="description" content="Carnet de bord final du projet WonderWord-UNI (Livraison 4) : présentation claire de l'application franco-allemande, révisions espacées FSRS-4.5, liaisons françaises, voix HD, analyse vocale Praat/DTW, schémas Mermaid et guides complets." />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -537,7 +537,7 @@
 
       <h1 class="site-title">WonderWord-UNI : Bilan Final &amp; Documentation</h1>
       <p class="site-subtitle">
-        Ce quatrième et dernier carnet présente la version complète et prête à l’emploi de WonderWord-UNI pour le français et l’allemand : un espace personnel qui démarre réellement à zéro pour chaque nouvel inscrit, l’aide à la lecture et aux liaisons françaises, les voix haute définition, les révisions espacées FSRS-4.5 en contexte et l’atelier de prononciation Praat.
+        Ce quatrième et dernier carnet présente la version complète, responsive (desktop jusqu’à iPhone SE) et prête à l’emploi de WonderWord-UNI pour le français et l’allemand : un espace personnel qui démarre réellement à zéro, le carrousel de lecture et le Mot du jour A1–C2, les liaisons françaises tactiles, les voix haute définition, les révisions espacées FSRS-4.5 avec annulation et le Studio de Shadowing Praat/DTW.
       </p>
 
       <div class="header-pills">
@@ -572,8 +572,45 @@
       </div>
 
       <div class="editorial-card">
+        <h3>1.1 Parcours de création du projet (des Livraisons 01 à 04)</h3>
         <p>
-          Pour rendre l’application directement utilisable par de vrais étudiants ou lecteurs, toutes les données d’exemple autrefois affichées par défaut ont été retirées : <strong>lorsqu’une personne crée son compte, elle commence avec <code>0 livre</code>, <code>0 carte</code> et <code>0 mot lu</code></strong>. Chacun construit ainsi sa propre bibliothèque en français et en allemand à partir du catalogue gratuit (Project Gutenberg &amp; DraCor) ou de ses propres documents.
+          WonderWord-UNI a été conçu de manière incrémentale en quatre étapes documentées dans les Carnets de Bord successifs, depuis les premières maquettes statiques jusqu’à la plateforme web multi-services en production :
+        </p>
+        <table class="specs-table">
+          <thead>
+            <tr>
+              <th>Livraison</th>
+              <th>Carnet</th>
+              <th>Jalons réalisés</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Livraison 01</strong></td>
+              <td><a href="index.html" style="color:var(--prune); font-weight:600; text-decoration:none;">Prototypage</a></td>
+              <td>Genèse pédagogique, direction artistique « Cinq Pigments Littéraires », maquettes HTML statiques (<code>prototype/</code>) et choix de souveraineté acoustique avec Praat.</td>
+            </tr>
+            <tr>
+              <td><strong>Livraison 02</strong></td>
+              <td><a href="index0.html" style="color:var(--prune); font-weight:600; text-decoration:none;">Cloud &amp; Bibliothèque</a></td>
+              <td>VM Linux Azure for Students, Docker Compose, domaine HTTPS (Nginx + Let’s Encrypt), CI/CD GitHub Actions, comptes JWT/Google/Resend et catalogue Project Gutenberg &amp; DraCor.</td>
+            </tr>
+            <tr>
+              <td><strong>Livraison 03</strong></td>
+              <td><a href="index2.html" style="color:var(--prune); font-weight:600; text-decoration:none;">Atelier &amp; Corpus</a></td>
+              <td>Atelier de Lecture dual (Studio + Lecteur d’Ouvrage), ingestion TXT/MD/HTML/EPUB/PDF, transcription API <code>&lt;ruby&gt;</code>, surlignages Prisma et corpus fréquentiel gradué A1–C2.</td>
+            </tr>
+            <tr>
+              <td><strong>Livraison 04</strong></td>
+              <td><strong>Bilan Final (actuel)</strong></td>
+              <td>Espace vierge à 0, liaisons FR phonologiques (+150 familles <em>h aspiré</em>), voix HD Gemini en cache disque, FSRS-4.5 avec annulation <code>Ctrl+Z</code>, Studio Praat/DTW + ASR, refonte responsive iPhone SE, emblème <code>BookOpenText</code> et documentation complète.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>1.2 Espace personnel vierge, sécurité &amp; 4 conteneurs coordonnés</h3>
+        <p>
+          Pour rendre l’application utilisable dès la première connexion, toutes les données d’exemple ont été retirées : <strong>à la création d’un compte, l’utilisateur commence avec <code>0 livre</code>, <code>0 carte</code> et <code>0 mot lu</code></strong>. L’interface s’adapte du grand écran jusqu’à l’iPhone SE (<strong>375 px</strong>) avec l’emblème SVG <code>BookOpenText</code>, un tiroir de navigation mobile, un carrousel <em>Lecture en cours</em> et un <strong>Mot du jour</strong> tiré uniquement des mots non appris du corpus. Côté sécurité, PostgreSQL et Python restent isolés sur le réseau interne Docker, Google OAuth vérifie <code>email_verified</code>, les liens de réinitialisation ne sont jamais exposés en production et le secret JWT est généré localement sur le serveur.
         </p>
 
         <div class="kpi-grid">
@@ -610,13 +647,13 @@
           <tbody>
             <tr>
               <td><code>wonderword-client</code></td>
-              <td>React 19, TypeScript, Vite 8, Nginx</td>
-              <td>Affiche les livres en 3 thèmes visuels, la prononciation au-dessus des mots (<code>&lt;ruby&gt;</code>), enregistre le micro en WAV 16 kHz et dessine les courbes vocales.</td>
+              <td>React 19, TypeScript, Vite 8, Tailwind CSS, Nginx</td>
+              <td>Interface 100 % responsive (desktop jusqu’à iPhone SE), 3 thèmes visuels, emblème <code>BookOpenText</code>, prononciation <code>&lt;ruby&gt;</code>, gestes swipe tactiles, capture micro WAV 16 kHz et courbes SVG.</td>
             </tr>
             <tr>
               <td><code>wonderword-server</code></td>
               <td>Node.js 24, Fastify 5, Prisma 6</td>
-              <td>Gère les comptes (e-mail et Google), importe et découpe les livres en chapitres, calcule les dates de révision FSRS-4.5 et met en cache les voix HD.</td>
+              <td>Gère les comptes (e-mail, Google OAuth vérifié, JWT isolé), importe et chapitre les livres, calcule FSRS-4.5 (avec restauration <code>/restore</code>) et met en cache disque les voix HD.</td>
             </tr>
             <tr>
               <td><code>wonderword-postgres</code></td>
@@ -644,17 +681,17 @@
       <div class="editorial-card">
         <h3>2.1 Repérer les vraies liaisons françaises sans erreurs (<code>frenchLiaison.ts</code>)</h3>
         <p>
-          En français, une lettre finale muette se prononce parfois avec le mot suivant (comme dans <span class="ipa">les‿hommes /le.z‿ɔm/</span>), mais pas toujours. Pour ne jamais induire l’étudiant en erreur pendant sa lecture, le lecteur applique les règles réelles du français :
+          En français, une lettre finale muette se prononce parfois avec le mot suivant (comme dans <span class="ipa">les‿hommes /le.z‿ɔm/</span>), mais pas devant tous les mots. Pour éviter les fausses indications pendant la lecture, le moteur applique les règles phonologiques du français :
         </p>
         <ul class="clean-list">
-          <li><strong>Distinction entre <em>h muet</em> et <em>h aspiré</em> :</strong> Plus de <strong>150 familles de mots à <em>h aspiré</em></strong> (<em>haine, harpie, hasard, haut, héros, hibou, honte, huée, huit…</em>) sont reconnues au singulier comme au pluriel. Ainsi, <span class="ipa">les‿hommes</span> affiche bien l’arc de liaison, tandis que <em>des harpies</em> ou <em>sans haine</em> restent séparés.</li>
-          <li><strong>Respect des interdictions naturelles :</strong> Aucune fausse liaison n’est affichée après <code>et</code> ou <code>ou</code>, devant <em>onze</em> ou <em>huit</em>, après une inversion comme <em>avez-vous eu</em>, ni devant une élision comme <em>dans l’océan</em>.</li>
-          <li><strong>Vérification sur œuvre complète :</strong> Ce système a été testé sur les <strong>23 chapitres des <em>Fleurs du Mal</em></strong> de Baudelaire sans aucun faux positif sur les mots à <em>h aspiré</em>.</li>
+          <li><strong>Distinction entre <em>h muet</em> et <em>h aspiré</em> :</strong> <strong>305 formes et lemmes à <em>h aspiré</em></strong> (<em>haine, harpie, hasard, haut, héros, hibou, honte, huée, huit…</em>) sont reconnus au singulier comme au pluriel. Ainsi, <span class="ipa">les‿hommes</span> affiche l’arc de liaison, tandis que <em>des harpies</em> ou <em>sans haine</em> restent séparés.</li>
+          <li><strong>Respect des interdictions naturelles &amp; usage tactile :</strong> Aucune fausse liaison n’est affichée après <code>et</code> ou <code>ou</code>, devant <em>onze</em> ou <em>huit</em>, après une inversion comme <em>avez-vous eu</em>, ni devant une élision comme <em>dans l’océan</em>. Sur ordinateur comme sur smartphone, chaque arc <code>‿</code> est <strong>survolable et cliquable/tactile</strong> pour afficher le phonème attendu.</li>
+          <li><strong>Confort mobile &amp; vérification sur œuvre complète :</strong> Testé sur les <strong>23 chapitres des <em>Fleurs du Mal</em></strong> de Baudelaire sans aucun faux positif. La Bibliothèque propose en complément une <strong>recherche en direct (320 ms)</strong>, des filtres actifs <code>FR/DE</code> et <code>B1–C1</code>, des puces d’auteurs, le tri et une <strong>4e de couverture avec extrait audio</strong> ; dans l’Atelier, le brouillon Studio est sauvegardé en session et le lecteur prend en charge le <strong>balayage tactile (swipe)</strong> ainsi que l’écoute HD de la phrase directement dans la fiche mot.</li>
         </ul>
 
         <h3>2.2 Écouter sa page avec une voix naturelle mise en cache (<code>tts.ts</code>)</h3>
         <p>
-          Dans le Studio comme dans le Lecteur d’Ouvrage, le lecteur peut écouter sa page lue par une voix haute définition (<code>gemini-2.5-flash-preview-tts</code>, 6 voix au choix) avec réglage de la vitesse (<code>0.8x</code>, <code>1.0x</code>, <code>1.2x</code>). Chaque passage généré est sauvegardé en fichier WAV sur un volume disque dédié : s’il est réécouté, il démarre en moins de <code>200 ms</code> sans rappeler l’API externe. Pour écouter un mot isolé instantanément, l’application utilise la voix intégrée du navigateur.
+          Dans le Studio, le Lecteur d’Ouvrage, la fiche mot et le module de Vocabulaire, l’utilisateur peut écouter le texte lu par une voix haute définition (<code>gemini-2.5-flash-preview-tts</code>, 6 voix : <em>Aoede, Kore, Charon, Puck, Leda, Orus</em>) avec réglage de la vitesse (<code>0.8x</code>, <code>1.0x</code>, <code>1.2x</code>). Chaque passage généré est sauvegardé en fichier WAV 24 kHz en mémoire vive et sur un volume disque persistant : s’il est réécouté, il démarre en moins de <code>200 ms</code> sans rappeler l’API externe.
         </p>
       </div>
     </section>
@@ -669,12 +706,12 @@
 
       <div class="editorial-card">
         <p>
-          Lorsqu’on clique sur un mot pendant sa lecture, le bouton <strong>Ajouter à mes cartes</strong> enregistre non seulement le mot, sa prononciation et son explication simple dans la langue du livre, mais aussi <strong>la phrase exacte où on l’a lu</strong>.
+          Lorsqu’on clique sur un mot pendant la lecture, le bouton <strong>Ajouter à mes cartes</strong> enregistre le mot, sa prononciation, son explication dans la langue du livre et <strong>la phrase exacte où on l’a lu</strong>.
         </p>
         <ul class="clean-list">
           <li><strong>Réviser juste au bon moment :</strong> Côté serveur (<code>server/src/services/fsrs.ts</code>), l’algorithme ouvert <strong>FSRS-4.5</strong> estime l’ancrage en mémoire de chaque carte et programme la prochaine révision au moment où la probabilité de s’en souvenir descend autour de <strong>90 %</strong>.</li>
-          <li><strong>Séance fluide et texte à trous :</strong> Pendant la révision, on peut masquer le mot dans la phrase (option <em>Texte à trous</em>) pour se tester activement, écouter toute la phrase en voix HD, et répondre au clavier (<code>Espace</code> pour retourner, <code>1</code> à <code>4</code> pour <em>À revoir, Difficile, Bien, Facile</em>).</li>
-          <li><strong>Lien direct avec les livres :</strong> Dès qu’un mot dépasse <strong>21 jours d’ancrage</strong> après au moins <strong>4 bonnes réponses</strong> (ou qu’on clique sur <em>Déjà connu</em>), il passe en <strong>Maîtrisé ✓</strong> et cesse immédiatement d’être souligné dans tous les livres.</li>
+          <li><strong>Séance fluide, annulation &amp; révision en avance :</strong> Pendant la révision, on peut filtrer par langue (<code>FR</code> / <code>DE</code>), activer le <em>Texte à trous</em> et l’<em>Audio auto</em>, écouter toute la phrase en voix HD, répondre au clavier (<code>Espace</code>, <code>1</code> à <code>4</code>, <code>A</code> pour l’audio), <strong>annuler la dernière réponse avec <code>Ctrl+Z</code></strong> (<code>POST /api/books/vocabulary/:cardId/restore</code>) ou utiliser le mode <em>Réviser en avance</em> lorsque le paquet du jour est terminé.</li>
+          <li><strong>Lien direct avec les livres et le Tableau de bord :</strong> Dès qu’un mot dépasse <strong>21 jours d’ancrage</strong> après au moins <strong>4 bonnes réponses</strong> (ou qu’on clique sur <em>Déjà connu</em>), il passe en <strong>Maîtrisé ✓</strong> et cesse immédiatement d’être souligné dans tous les livres ainsi que dans le <em>Mot du jour</em>.</li>
         </ul>
       </div>
     </section>
@@ -689,13 +726,13 @@
 
       <div class="editorial-card">
         <p>
-          Le <strong>Studio de Shadowing</strong> permet d’écouter une phrase en français ou en allemand, de la répéter à voix haute, puis d’obtenir en quelques secondes un retour concret et facile à lire grâce au service Python <code>wonderword-phonetics</code> :
+          Dans le <strong>Studio de Shadowing</strong>, l’utilisateur écoute une phrase en français ou en allemand, la répète à voix haute, puis obtient en quelques secondes un retour acoustique lisible calculé par le service Python <code>wonderword-phonetics</code> :
         </p>
         <ul class="clean-list">
           <li><strong>Prise de son claire sur ordinateur portable :</strong> Le navigateur active la réduction de bruit et le réglage automatique du volume, affiche une jauge <strong>Niveau micro</strong> en direct pendant qu’on parle, convertit l’enregistrement en WAV 16 kHz et prévient tout de suite si le micro est coupé.</li>
           <li><strong>Adaptation automatique aux voix féminines et masculines :</strong> Les fréquences brutes d’une voyelle changent selon la taille des cordes vocales et du conduit vocal. Le moteur Praat normalise donc automatiquement les mesures (<span class="ipa">F1 / F2</span> ajustés via <span class="ipa">F3</span> et <span class="ipa">F0</span>) avant de placer les voyelles sur le schéma visuel du français ou de l’allemand (très parlant pour distinguer <em>u</em> <span class="ipa">/y/</span> et <em>ou</em> <span class="ipa">/u/</span>, ou <em>ü</em> et <em>u</em>).</li>
           <li><strong>Comparaison du rythme et des mots prononcés :</strong> L’enregistrement de l’utilisateur est comparé directement au fichier WAV haute définition qu’il vient d’écouter (alignement temporel <strong>DTW</strong>), tandis que la reconnaissance vocale vérifie que chaque mot de la phrase a bien été compris.</li>
-          <li><strong>Entraînement de l’oreille :</strong> En bas du Studio, un exercice interactif fait écouter au hasard un mot parmi deux sons proches (<em>tu / tout, rue / roue, pu / pou, bon / banc, fée / fait, schön / schon</em>) et permet de réécouter les deux mots juste après sa réponse.</li>
+          <li><strong>Entraînement de l’oreille :</strong> En bas du Studio, un exercice interactif fait écouter au hasard un mot parmi deux sons proches (<em>tu / tout, rue / roue, pu / pou, bon / banc, fée / fait, schön / schon</em>), avec réécoute directe des deux mots juste après la réponse.</li>
         </ul>
 
         <div class="callout-box">
@@ -714,31 +751,45 @@
 
       <div class="editorial-card">
         <p>
-          Voici les quatre schémas principaux qui résument l’organisation technique et le parcours d’un utilisateur dans l’application (la collection complète des 10 diagrammes par section est disponible dans le dossier <code>docs/</code>).
+          Voici les cinq schémas principaux qui résument le processus de création du projet, l’organisation technique et le parcours d’un utilisateur dans l’application (la collection complète des <strong>11 diagrammes par section</strong> est disponible dans le dossier <code>docs/</code>).
         </p>
 
         <div class="mermaid-box">
           <div class="mermaid-caption">
+            <i data-lucide="git-branch" width="15" height="15"></i>
+            <span>5.1 Processus de création : des maquettes de la Livraison 01 au produit final</span>
+          </div>
+          <p class="mermaid-desc">Chronologie des quatre livraisons universitaires ayant mené de l’identité visuelle initiale à l’écosystème complet en production.</p>
+          <pre class="mermaid">
+flowchart LR
+    L1["Livraison 01 : Prototypage (5 Pigments, maquettes HTML, Praat)"] --> L2["Livraison 02 : Cloud et Bibliotheque (Azure, Docker, SSL, CI/CD, Gutenberg)"]
+    L2 --> L3["Livraison 03 : Atelier et Corpus (Studio/Lecteur, EPUB/PDF, API ruby, A1-C2)"]
+    L3 --> L4["Livraison 04 Finale : Produit Complet (Compte a 0, FSRS-4.5, Voix HD, Praat/DTW, Mobile)"]
+          </pre>
+        </div>
+
+        <div class="mermaid-box">
+          <div class="mermaid-caption">
             <i data-lucide="network" width="15" height="15"></i>
-            <span>5.1 Vue d’ensemble des 4 services Docker et des ressources externes</span>
+            <span>5.2 Vue d’ensemble des 4 services Docker et des ressources externes</span>
           </div>
           <p class="mermaid-desc">Le navigateur communique uniquement avec Nginx et l’API Node.js ; la base PostgreSQL et le service vocal Python/Praat travaillent à l’abri sur le réseau privé Docker.</p>
           <pre class="mermaid">
 flowchart TB
-    subgraph ClientBrowser["Navigateur de l'utilisateur"]
-        UI["Interface React 19 (Papier, Sepia, Nuit)"]
-        WebAudio["Capture micro WAV 16 kHz et jauge sonore"]
+    subgraph ClientBrowser["Navigateur de l'utilisateur (Desktop et Mobile)"]
+        UI["Interface React 19 (Papier, Sepia, Nuit · Responsive)"]
+        WebAudio["Capture micro WAV 16 kHz et VU-metre"]
     end
 
-    subgraph DockerHost["Serveur Docker Compose (Linux)"]
+    subgraph DockerHost["Serveur Docker Compose (VM Linux Azure)"]
         NginxClient["wonderword-client (Nginx :3000)"]
-        FastifyAPI["wonderword-server (Node.js et Fastify :5000)"]
-        PostgresDB[("wonderword-postgres (PostgreSQL 17)")]
+        FastifyAPI["wonderword-server (Node.js 24 et Fastify 5 :5000)"]
+        PostgresDB[("wonderword-postgres (PostgreSQL 17 · 7 tables)")]
         TTSCache[("Cache disque des voix HD")]
-        PhoneticsLab["wonderword-phonetics (Python et Praat :8001)"]
+        PhoneticsLab["wonderword-phonetics (Python 3.12 et Praat :8001)"]
     end
 
-    subgraph ExternalAPIs["Catalogues publics et Voix IA"]
+    subgraph ExternalAPIs["Catalogues publics et services IA"]
         Gutenberg["Project Gutenberg et DraCor (FR / DE)"]
         Lexicon["Wiktionary et OpenThesaurus"]
         Gemini["Google AI Studio (Voix HD et reconnaissance vocale)"]
@@ -760,44 +811,47 @@ flowchart TB
         <div class="mermaid-box">
           <div class="mermaid-caption">
             <i data-lucide="repeat" width="15" height="15"></i>
-            <span>5.2 Parcours complet d’un lecteur (du compte vide au mot maîtrisé)</span>
+            <span>5.3 Parcours complet d’un lecteur (du compte vide au mot maîtrisé)</span>
           </div>
-          <p class="mermaid-desc">Chaque mot rencontré pendant la lecture peut être révisé en contexte et pratiqué à l’oral jusqu’à être maîtrisé, moment où il cesse d’être souligné dans les livres suivants.</p>
+          <p class="mermaid-desc">Chaque mot rencontré sur le Tableau de bord ou pendant la lecture peut être révisé en contexte et pratiqué à l’oral jusqu’à être maîtrisé, moment où il cesse d’être souligné partout.</p>
           <pre class="mermaid">
 flowchart LR
-    Start(["Nouveau compte (0 livre, 0 carte)"]) --> Dash["1. Tableau de bord"]
+    Start(["Nouveau compte (0 livre, 0 carte, 0 mot lu)"]) --> Dash["1. Tableau de bord (Carrousel et Mot du jour)"]
     Dash --> Lib["2. Bibliotheque (Gutenberg et DraCor)"]
     Dash --> Studio["3a. Studio et Atelier (texte libre)"]
     Lib --> Reader["3b. Lecteur d'Ouvrage (FR et DE)"]
     Studio -->|"Enregistrer"| Reader
 
-    Reader -->|"Clic sur un mot"| WordPanel["Fiche explicative et ecoute"]
-    WordPanel -->|"Ajouter a mes cartes"| FSRS["4. Vocabulaire (FSRS-4.5)"]
+    Reader -->|"Clic sur un mot"| WordPanel["Fiche explicative et phrase HD"]
+    Dash -->|"Ajouter le Mot du jour"| FSRS["4. Vocabulaire (FSRS-4.5)"]
+    WordPanel -->|"Ajouter a mes cartes"| FSRS
     WordPanel -->|"Repeter a l'oral"| Shadow["5. Studio de Shadowing"]
     FSRS -->|"Repeter a l'oral"| Shadow
 
     WordPanel -->|"Deja connu"| Mastered["Mot maitrise"]
     FSRS -->|"4 bonnes reponses et 21 jours min."| Mastered
-    Mastered -->|"Ne plus souligner dans les livres"| Reader
+    Mastered -->|"Exclu des livres et du Mot du jour"| Reader
           </pre>
         </div>
 
         <div class="mermaid-box">
           <div class="mermaid-caption">
             <i data-lucide="book-open-check" width="15" height="15"></i>
-            <span>5.3 De la page de lecture à la séance de révision espacée</span>
+            <span>5.4 De la page de lecture à la séance de révision espacée</span>
           </div>
-          <p class="mermaid-desc">Comment une page affiche les mots utiles de niveau A1 à C2, crée une carte liée à la phrase du livre et ajuste automatiquement les prochaines dates de révision.</p>
+          <p class="mermaid-desc">Comment une page sélectionne les mots de niveau A1 à C2, crée une carte liée à la phrase du livre, restaure l’état précédent sur annulation (Ctrl+Z) et recalcule les prochaines dates de révision.</p>
           <pre class="mermaid">
 flowchart TD
-    SubPage["Page active du chapitre (3 paragraphes)"] --> Filter["Selection des mots cles A1-C2 (hors mots deja connus)"]
-    Filter --> Liaison["Affichage des liaisons francaises reelles"]
-    Liaison --> ClickWord["Clic sur un mot pour voir son sens et ses synonymes"]
+    SubPage["Page active du chapitre (3 paragraphes · clavier et swipe)"] --> Filter["Selection des mots cles A1-C2 (max 5/niveau, hors mots maitrises)"]
+    Filter --> Liaison["Affichage des liaisons francaises tactiles"]
+    Liaison --> ClickWord["Clic sur un mot : sens, synonymes et phrase HD"]
     ClickWord --> AddCard["Ajout a mes cartes avec la phrase exacte du livre"]
-    AddCard --> ReviewSession["Seance de revision : phrase (ou texte a trous) puis reponse"]
+    AddCard --> ReviewSession["Seance FSRS : texte a trous, audio auto ou Reviser en avance"]
     ReviewSession --> Grade{"Reponse de 1 a 4"}
     Grade -->|"1. A revoir"| Requeue["Retour dans 10 min et en fin de seance"]
     Grade -->|"2 a 4. Mot retenu"| CalcDSR["Calcul de la prochaine date (objectif 90 pourcent de rappel)"]
+    Requeue -.->|"Ctrl+Z : Annuler (/restore)"| ReviewSession
+    CalcDSR -.->|"Ctrl+Z : Annuler (/restore)"| ReviewSession
     CalcDSR --> Grad{"4 bonnes reponses et 21 jours d'ancrage ?"}
     Grad -->|"Oui"| HideGlobal["Passe en Mot maitrise et disparait des soulignements"]
     Grad -->|"Non"| ScheduleNext["Sauvegarde de la prochaine date dans PostgreSQL"]
@@ -807,7 +861,7 @@ flowchart TD
         <div class="mermaid-box">
           <div class="mermaid-caption">
             <i data-lucide="mic" width="15" height="15"></i>
-            <span>5.4 Déroulement d’un exercice oral dans le Studio de Shadowing</span>
+            <span>5.5 Déroulement d’un exercice oral dans le Studio de Shadowing</span>
           </div>
           <p class="mermaid-desc">Les étapes entre l’écoute du modèle haute définition, l’enregistrement au microphone et l’affichage des résultats acoustiques.</p>
           <pre class="mermaid">
@@ -848,7 +902,7 @@ sequenceDiagram
         </p>
 
         <div class="terminal-box">
-          <div class="terminal-header">bash — Démarrer les 4 conteneurs en local</div>
+          <div class="terminal-header">bash : démarrer les 4 conteneurs en local</div>
           <div class="terminal-body"><pre>git clone https://github.com/luisbetancourtd/WonderWord-UNI.git
 cd WonderWord-UNI
 docker compose up -d --build</pre></div>
@@ -861,7 +915,7 @@ docker compose up -d --build</pre></div>
               <em>Prise en main</em>
               <strong>Guide Utilisateur (FR / DE)</strong>
             </div>
-            <span>Explication simple et illustrée de chaque écran : Bibliothèque, Studio, Lecteur, Révisions et Shadowing.</span>
+            <span>Explication claire de chaque écran : Bibliothèque, Studio, Lecteur, Révisions et Shadowing.</span>
           </a>
 
           <a href="https://github.com/luisbetancourtd/WonderWord-UNI/blob/main/docs/GUIDE_INSTALLATION.md" target="_blank" class="doc-link-card">
@@ -883,9 +937,9 @@ docker compose up -d --build</pre></div>
           <a href="https://github.com/luisbetancourtd/WonderWord-UNI/blob/main/docs/ARCHITECTURE_ET_FLUX.md" target="_blank" class="doc-link-card">
             <div>
               <em>Schémas visuels</em>
-              <strong>10 Diagrammes Mermaid</strong>
+              <strong>11 Diagrammes Mermaid</strong>
             </div>
-            <span>Tous les diagrammes de l’application globale, de la base de données et de chacune des sections expliqués simplement.</span>
+            <span>Tous les diagrammes du processus de création, de l’application globale, de la BDD (7 tables) et de chaque écran.</span>
           </a>
         </div>
       </div>
@@ -895,7 +949,7 @@ docker compose up -d --build</pre></div>
 
   <footer class="site-footer">
     <p>
-      <strong>WonderWord-UNI</strong> — Projet de Master Humanités Numériques (Parcours NET) · Université Paris 8 Vincennes - Saint-Denis · Réalisé par <strong>Luis Betancourt</strong>.<br />
+      <strong>WonderWord-UNI</strong> · Projet de Master Humanités Numériques (Parcours NET) · Université Paris 8 Vincennes - Saint-Denis · Réalisé par <strong>Luis Betancourt</strong>.<br />
       Application en ligne : <a href="https://wonderword.luisbetancourt.fr" target="_blank">wonderword.luisbetancourt.fr</a> · Code source : <a href="https://github.com/luisbetancourtd/WonderWord-UNI" target="_blank">github.com/luisbetancourtd/WonderWord-UNI</a>
     </p>
   </footer>
