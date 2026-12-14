@@ -98,6 +98,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   // État de la bibliothèque personnelle ("Mes Livres")
   const [books, setBooks] = useState<BookSummary[]>([]);
+  // Nombre total réel de livres (indépendant des filtres de recherche / langue / niveau)
+  const [myBooksTotal, setMyBooksTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
@@ -152,6 +154,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       const data = await apiFetch<BookSummary[]>(`/books/my-library?${params.toString()}`);
       const safe = Array.isArray(data) ? data : [];
       setBooks(safe);
+      if (!q && selectedLevel === 'ALL' && selectedLanguage === 'ALL') {
+        setMyBooksTotal(safe.length);
+      } else {
+        apiFetch<BookSummary[]>('/books/my-library')
+          .then((all) => setMyBooksTotal(Array.isArray(all) ? all.length : null))
+          .catch(() => {});
+      }
       return safe;
     } catch (err) {
       console.error('Erreur chargement bibliothèque personnelle:', err);
@@ -240,14 +249,24 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   // Retirer un livre de "Mes Livres"
   const handleRemoveBook = async (bookId: string) => {
+    const targetBook =
+      books.find((b) => b.id === bookId || b.slug === bookId) ||
+      (selectedBackCoverBook &&
+      (selectedBackCoverBook.id === bookId || selectedBackCoverBook.slug === bookId)
+        ? selectedBackCoverBook
+        : null);
+    const progress =
+      targetBook && 'progressPercent' in targetBook ? targetBook.progressPercent || 0 : 0;
+    if (
+      progress > 0 &&
+      !window.confirm(
+        `Retirer « ${targetBook?.title} » de Mes Livres ? Votre progression (${Math.round(progress)} %) sera perdue.`
+      )
+    ) {
+      return;
+    }
     try {
       setActionLoading(bookId);
-      const targetBook =
-        books.find((b) => b.id === bookId || b.slug === bookId) ||
-        (selectedBackCoverBook &&
-        (selectedBackCoverBook.id === bookId || selectedBackCoverBook.slug === bookId)
-          ? selectedBackCoverBook
-          : null);
 
       const query = targetBook?.title ? `?title=${encodeURIComponent(targetBook.title)}` : '';
       await apiFetch(`/books/${encodeURIComponent(bookId)}/remove-from-library${query}`, {
@@ -276,6 +295,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         );
       }
 
+      setMyBooksTotal((n) => (n === null ? n : Math.max(0, n - 1)));
       onStatsChange?.();
       showToast(
         targetBook?.title
@@ -297,6 +317,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       setConfirmClearAll(false);
       await apiFetch('/books/my-library/clear', { method: 'DELETE' });
       setBooks([]);
+      setMyBooksTotal(0);
       setDiscoverBooks((prev) => prev.map((item) => ({ ...item, isImported: false })));
       onStatsChange?.();
       showToast('Votre bibliothèque personnelle a été vidée.');
@@ -380,8 +401,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   const getColorClasses = (color: string) => {
     switch (color) {
+      // Encre foncée fixe sur les couvertures claires : lisible dans les 3 thèmes (Papier, Sépia, Nuit)
       case 'soleil':
-        return { bg: 'bg-soleil', ink: 'text-soleil-ink', badgeBg: 'bg-black/15 text-soleil-ink' };
+        return { bg: 'bg-soleil', ink: 'text-[#3a2c03]', badgeBg: 'bg-black/10 text-[#3a2c03]' };
       case 'prune':
         return { bg: 'bg-prune', ink: 'text-white', badgeBg: 'bg-black/25 text-white' };
       case 'sauge':
@@ -389,7 +411,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       case 'terre':
         return { bg: 'bg-terre', ink: 'text-white', badgeBg: 'bg-black/25 text-white' };
       case 'bleuet':
-        return { bg: 'bg-bleuet', ink: 'text-bleuet-ink', badgeBg: 'bg-black/15 text-bleuet-ink' };
+        return { bg: 'bg-bleuet', ink: 'text-[#14223f]', badgeBg: 'bg-white/40 text-[#14223f]' };
       default:
         return { bg: 'bg-paper-2', ink: 'text-ink', badgeBg: 'bg-black/10 text-ink' };
     }
@@ -471,20 +493,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('my_books')}
-              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-2.5 sm:py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'my_books'
                   ? 'bg-prune text-white shadow-sm'
                   : 'text-ink-2 hover:text-ink'
               }`}
             >
               <BookMarked size={14} className="flex-shrink-0" />
-              <span className="truncate">Mes Livres ({books.length})</span>
+              <span className="truncate">Mes Livres ({myBooksTotal ?? books.length})</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('discover')}
-              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-2.5 sm:py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'discover'
                   ? 'bg-sauge text-white shadow-sm'
                   : 'text-ink-2 hover:text-ink'
@@ -503,8 +525,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           </div>
 
           {/* Filtres par langue */}
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-            <span className="text-[11px] text-ink-3 font-bold mr-0.5">Langue :</span>
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap sm:flex-wrap overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none]">
+            <span className="text-[11px] text-ink-3 font-bold mr-0.5 flex-shrink-0">Langue :</span>
             {(
               [
                 { label: 'Toutes', value: 'ALL' },
@@ -516,7 +538,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 key={langItem.value}
                 type="button"
                 onClick={() => setSelectedLanguage(langItem.value)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                aria-pressed={selectedLanguage === langItem.value}
+                className={`px-3.5 py-2 sm:px-3 sm:py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer whitespace-nowrap flex-shrink-0 ${
                   selectedLanguage === langItem.value
                     ? 'bg-ink text-paper shadow-sm'
                     : 'bg-paper border border-rule hover:bg-paper-warm text-ink-2'
@@ -530,8 +553,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
         {/* Barre secondaire : Filtres de niveau actifs (B1, B2, C1) + Tri / Actions */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] text-ink-3 font-bold mr-0.5 inline-flex items-center gap-1">
+          <div className="flex items-center gap-1.5 flex-nowrap sm:flex-wrap overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 w-[calc(100%+2rem)] sm:w-auto [scrollbar-width:none]">
+            <span className="text-[11px] text-ink-3 font-bold mr-0.5 inline-flex items-center gap-1 flex-shrink-0">
               <Filter size={12} />
               <span>Niveau :</span>
             </span>
@@ -547,7 +570,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 key={lvl.id}
                 type="button"
                 onClick={() => setSelectedLevel(lvl.id)}
-                className={`px-3 py-1 rounded-full text-[11.5px] font-semibold transition-colors cursor-pointer ${
+                aria-pressed={selectedLevel === lvl.id}
+                className={`px-3.5 py-2 sm:px-3 sm:py-1 rounded-full text-[11.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap flex-shrink-0 ${
                   selectedLevel === lvl.id
                     ? 'bg-prune text-white shadow-sm'
                     : 'bg-paper border border-rule text-ink-2 hover:bg-paper-warm hover:text-ink'
@@ -561,7 +585,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           {/* Contrôles contextuels à droite (Tri & Vidage sécurisé dans Mes Livres, ou Import fichier) */}
           <div className="flex items-center gap-2 flex-wrap">
             {activeTab === 'my_books' && books.length > 1 && (
-              <div className="inline-flex items-center gap-1.5 bg-paper border border-rule rounded-full px-3 py-1 text-[11.5px]">
+              <div className="inline-flex items-center gap-1.5 bg-paper border border-rule rounded-full px-3 py-2 sm:py-1 text-[11.5px]">
                 <ArrowUpDown size={12} className="text-ink-3" />
                 <select
                   value={sortBy}
@@ -579,11 +603,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('reader')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-paper-warm hover:bg-paper-2 border border-rule text-[11.5px] font-semibold text-ink-2 hover:text-ink transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-full bg-paper-warm hover:bg-paper-2 border border-rule text-[11.5px] font-semibold text-ink-2 hover:text-ink transition-colors cursor-pointer"
               title="Coller un texte ou importer un fichier EPUB / TXT dans le Studio"
             >
               <Plus size={13} className="text-sauge" />
-              <span>Mon propre texte / EPUB</span>
+              <span className="sm:hidden">Mon texte</span>
+              <span className="hidden sm:inline">Mon propre texte / EPUB</span>
             </button>
 
             {activeTab === 'my_books' && books.length > 0 && (
@@ -612,7 +637,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setConfirmClearAll(true)}
-                    className="px-3 py-1.5 rounded-full border border-terre bg-terre-wash hover:bg-terre text-terre-ink hover:text-white text-[11.5px] font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-2 sm:py-1.5 rounded-full border border-terre bg-terre-wash hover:bg-terre text-terre-ink hover:text-white text-[11.5px] font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                     title="Retirer tous les livres de Mes Livres"
                   >
                     <Trash2 size={12} />
@@ -741,7 +766,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                           <span
                             className={`text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${colors.badgeBg} truncate`}
                           >
-                            {book.language === 'de' ? '🇩🇪 Deutsch' : '🇫🇷 Français'} ·{' '}
+                            {book.language === 'de' ? '🇩🇪 DE' : '🇫🇷 FR'} ·{' '}
                             {book.cefrLevel}
                           </span>
                           {book.year ? (
@@ -770,7 +795,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
                     {/* Corps de la carte */}
                     <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-4">
-                      <p className="text-xs text-ink-2 line-clamp-2 sm:line-clamp-3 leading-relaxed m-0">
+                      <p className="hidden sm:line-clamp-3 text-xs text-ink-2 leading-relaxed m-0">
                         {book.description || 'Ouvrage classique annoté pour la lecture immersive.'}
                       </p>
 
@@ -807,7 +832,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               e.stopPropagation();
                               handleStartReading(book, curChap);
                             }}
-                            className="flex-1 bg-prune hover:bg-prune-2 text-white text-[11.5px] font-bold uppercase tracking-wider py-2.5 px-3 rounded-full shadow-sm transition-colors text-center flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
+                            className="flex-1 bg-prune hover:bg-prune-2 text-white text-[11.5px] font-bold uppercase tracking-wider py-3 sm:py-2.5 px-3 rounded-full shadow-sm transition-colors text-center flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
                           >
                             <BookOpen size={13} className="flex-shrink-0" />
                             <span className="truncate">{ctaLabel}</span>
@@ -820,7 +845,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               e.stopPropagation();
                               handleRemoveBook(book.id);
                             }}
-                            className="w-9 h-9 rounded-full border border-terre bg-terre-wash text-terre-ink hover:bg-terre hover:text-white transition-colors flex items-center justify-center flex-shrink-0 cursor-pointer disabled:opacity-50"
+                            className="w-11 h-11 sm:w-9 sm:h-9 rounded-full border border-terre bg-terre-wash text-terre-ink hover:bg-terre hover:text-white transition-colors flex items-center justify-center flex-shrink-0 cursor-pointer disabled:opacity-50"
                             title="Retirer de Mes Livres"
                           >
                             {actionLoading === book.id ? (
@@ -861,8 +886,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </div>
 
             {/* Pastilles de recherche rapide par grand auteur */}
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[10.5px] font-bold text-ink-3 mr-1">Accès rapide :</span>
+            <div className="flex items-center gap-1.5 flex-nowrap sm:flex-wrap overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none]">
+              <span className="text-[10.5px] font-bold text-ink-3 mr-1 flex-shrink-0">Accès rapide :</span>
               {QUICK_AUTHOR_SUGGESTIONS.filter(
                 (s) => selectedLanguage === 'ALL' || s.lang === selectedLanguage
               ).map((sug) => {
@@ -879,7 +904,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         setDebouncedQuery(sug.query);
                       }
                     }}
-                    className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
+                    className={`text-[11px] font-semibold px-3 py-2 sm:px-2.5 sm:py-1 rounded-full border transition-colors cursor-pointer whitespace-nowrap flex-shrink-0 ${
                       isActive
                         ? 'bg-sauge text-white border-sauge'
                         : 'bg-paper text-ink-2 border-rule hover:border-sauge hover:text-sauge'
@@ -949,7 +974,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                             <span
                               className={`text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${colors.badgeBg} truncate`}
                             >
-                              {item.language === 'de' ? '🇩🇪 Deutsch' : '🇫🇷 Français'} ·{' '}
+                              {item.language === 'de' ? '🇩🇪 DE' : '🇫🇷 FR'} ·{' '}
                               {item.cefrLevel}
                             </span>
                             <span
@@ -976,7 +1001,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
                       {/* Description */}
                       <div className="p-4 sm:p-5 space-y-3">
-                        <p className="text-xs text-ink-2 line-clamp-2 sm:line-clamp-3 leading-relaxed m-0">
+                        <p className="hidden sm:line-clamp-3 text-xs text-ink-2 leading-relaxed m-0">
                           {item.description}
                         </p>
                         <div className="flex items-center justify-between gap-2 text-[11px] text-ink-3 pt-2 border-t border-rule-soft">
@@ -1006,7 +1031,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                 onNavigate('reader');
                               }
                             }}
-                            className="flex-1 py-2.5 px-3 rounded-full bg-sauge-wash border border-sauge text-sauge hover:bg-sauge hover:text-white text-[11.5px] font-bold text-center flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-w-0"
+                            className="flex-1 py-3 sm:py-2.5 px-3 rounded-full bg-sauge-wash border border-sauge text-sauge hover:bg-sauge hover:text-white text-[11.5px] font-bold text-center flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-w-0"
                           >
                             <Check size={14} className="flex-shrink-0" />
                             <span className="truncate">Dans Mes Livres · Lire</span>
@@ -1019,7 +1044,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               e.stopPropagation();
                               handleRemoveBook(item.slug || item.id);
                             }}
-                            className="w-9 h-9 rounded-full border border-terre bg-terre-wash text-terre-ink hover:bg-terre hover:text-white transition-colors flex items-center justify-center flex-shrink-0 cursor-pointer disabled:opacity-50"
+                            className="w-11 h-11 sm:w-9 sm:h-9 rounded-full border border-terre bg-terre-wash text-terre-ink hover:bg-terre hover:text-white transition-colors flex items-center justify-center flex-shrink-0 cursor-pointer disabled:opacity-50"
                             title="Retirer de Mes Livres"
                           >
                             <Trash2 size={14} />
@@ -1034,7 +1059,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               e.stopPropagation();
                               handleImportBook(item, true, 1);
                             }}
-                            className="flex-1 bg-sauge hover:bg-sauge-2 text-white text-[11.5px] font-bold uppercase tracking-wider py-2.5 px-3.5 rounded-full shadow-sm transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer min-w-0"
+                            className="flex-1 bg-sauge hover:bg-sauge-2 text-white text-[11.5px] font-bold uppercase tracking-wider py-3 sm:py-2.5 px-3.5 rounded-full shadow-sm transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer min-w-0"
                           >
                             {isImporting ? (
                               <>
@@ -1057,7 +1082,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               handleImportBook(item, false, 1);
                             }}
                             title="Ajouter à Mes Livres pour plus tard"
-                            className="w-9 h-9 rounded-full bg-paper-warm hover:bg-sauge-wash border border-rule hover:border-sauge text-ink-2 hover:text-sauge flex items-center justify-center transition-colors flex-shrink-0 cursor-pointer disabled:opacity-50"
+                            className="w-11 h-11 sm:w-9 sm:h-9 rounded-full bg-paper-warm hover:bg-sauge-wash border border-rule hover:border-sauge text-ink-2 hover:text-sauge flex items-center justify-center transition-colors flex-shrink-0 cursor-pointer disabled:opacity-50"
                           >
                             <Download size={14} />
                           </button>

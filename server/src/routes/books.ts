@@ -19,6 +19,43 @@ import {
 const CUSTOM_PUBLISHER = 'Atelier de Lecture & Studio Phonétique';
 const PUBLIC_BOOKS_ONLY = { NOT: { publisher: CUSTOM_PUBLISHER } };
 
+function decodeHtmlEntities(str: string): string {
+  return str
+    .replace(/&#0*39;|&#x0*27;|&apos;/gi, '’')
+    .replace(/&quot;|&#0*34;/gi, '"')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&');
+}
+
+/**
+ * Extrait lisible d'un chapitre : saute la page de titre / mentions d'imprimerie des éditions
+ * numérisées (« ŒUVRES DE VOLTAIRE. TOME XXXIII… », phrases en capitales, numéros de tome)
+ * pour commencer à la première vraie phrase du texte, puis coupe proprement sur un mot.
+ */
+function naturalExcerpt(html: string | null | undefined, max = 280): string | undefined {
+  if (!html) return undefined;
+  const text = decodeHtmlEntities(html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+  if (!text) return undefined;
+
+  const sentences = text.split(/(?<=[.!?…])\s+/);
+  const isFrontMatter = (s: string) => {
+    const letters = s.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, '');
+    if (letters.length < 12) return true; // fragments : « TOME I. », « 1759. », « Chapitre premier. »
+    const upper = letters.replace(/[^A-ZÀ-ÖØ-Þ]/g, '').length;
+    return upper / letters.length > 0.45;
+  };
+  let start = 0;
+  while (start < Math.min(sentences.length - 1, 40) && isFrontMatter(sentences[start])) start++;
+  const body = sentences.slice(start).join(' ');
+
+  if (body.length <= max) return body;
+  const cut = body.slice(0, max);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).replace(/[\s,;:—–-]+$/, '')}…`;
+}
+
 export default async function bookRoutes(server: FastifyInstance) {
   /**
    * Auto-réparation d'un ouvrage en base s'il ne contient qu'un court extrait (ex: 1 seul chapitre issu du seed initial)
@@ -194,10 +231,7 @@ export default async function bookRoutes(server: FastifyInstance) {
 
     return books.map((book: any) => {
       const userBook = book.userBooks && book.userBooks.length > 0 ? book.userBooks[0] : null;
-      const rawText = book.chapters?.[0]?.contentHtml
-        ? book.chapters[0].contentHtml.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
-        : '';
-      const excerpt = rawText ? rawText.slice(0, 280) + '...' : undefined;
+      const excerpt = naturalExcerpt(book.chapters?.[0]?.contentHtml);
 
       const cleanChapters = book.chapters?.map((ch: any) => ({
         id: ch.id,
@@ -386,10 +420,7 @@ export default async function bookRoutes(server: FastifyInstance) {
       });
 
       localCatalogItems = dbBooks.map((b) => {
-        const rawText = b.chapters?.[0]?.contentHtml
-          ? b.chapters[0].contentHtml.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
-          : '';
-        const excerpt = rawText ? rawText.slice(0, 280) + '...' : b.description || undefined;
+        const excerpt = naturalExcerpt(b.chapters?.[0]?.contentHtml) || b.description || undefined;
         const cleanChapters = b.chapters?.map((ch) => ({
           id: ch.id,
           number: ch.number,
@@ -771,21 +802,7 @@ export default async function bookRoutes(server: FastifyInstance) {
         ub.book.chapters?.find((c: any) => c.number === (ub.currentChapter || 1)) ||
         ub.book.chapters?.[0];
 
-      const decodeHtmlEntities = (str: string) =>
-        str
-          .replace(/&#0*39;|&#x0*27;|&apos;/gi, '’')
-          .replace(/&quot;|&#0*34;/gi, '"')
-          .replace(/&lt;/gi, '<')
-          .replace(/&gt;/gi, '>')
-          .replace(/&nbsp;/gi, ' ')
-          .replace(/&amp;/gi, '&');
-
-      const rawText = activeChapterObj?.contentHtml
-        ? decodeHtmlEntities(
-            activeChapterObj.contentHtml.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
-          )
-        : '';
-      const excerpt = rawText ? rawText.slice(0, 280) + (rawText.length > 280 ? '…' : '') : undefined;
+      const excerpt = naturalExcerpt(activeChapterObj?.contentHtml);
 
       const cleanChapters = ub.book.chapters?.map((ch: any) => ({
         id: ch.id,

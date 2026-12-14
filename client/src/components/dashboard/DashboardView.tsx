@@ -728,7 +728,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       case 'terre':
         return { bg: 'bg-terre', text: 'text-white', stroke: 'var(--terre)' };
       case 'bleuet':
-        return { bg: 'bg-bleuet', text: 'text-bleuet-ink', stroke: 'var(--bleuet)' };
+        return { bg: 'bg-bleuet', text: 'text-[#14223f]', stroke: 'var(--bleuet)' };
       default:
         return { bg: 'bg-soleil', text: 'text-soleil-ink', stroke: 'var(--sauge)' };
     }

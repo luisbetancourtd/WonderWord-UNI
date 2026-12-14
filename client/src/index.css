@@ -139,6 +139,14 @@
   --vignette-opacity: 0.35;
 }
 
+/* Mode Nuit : --soleil-ink est clair (lisible sur les fonds « wash »), mais illisible sur le jaune
+   plein. Sur fond soleil plein, on force une encre foncée (pastilles, boutons, couvertures). */
+[data-theme="noche"] .bg-soleil.text-soleil-ink,
+[data-theme="noche"] .bg-soleil .text-soleil-ink,
+[data-theme="noche"] .hover\:bg-soleil:hover {
+  color: #3a2c03;
+}
+
 body {
   background: var(--canvas);
   color: var(--ink);
