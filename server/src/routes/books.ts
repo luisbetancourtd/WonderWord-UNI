@@ -48,7 +48,13 @@ function naturalExcerpt(html: string | null | undefined, max = 280): string | un
   const paragraphs = html
     .split(/(?<=<\/p>)/)
     .map(plain)
-    .filter((p) => p && !/Project Gutenberg|Transkription|Transcription|transcriber|Fraktur/i.test(p));
+    .filter(
+      (p) =>
+        p &&
+        !/Project Gutenberg|Transkription|Transcription|transcriber|Fraktur|We thank|made available|Bibliot?h[eè]que Nationale|gallica|Internet Archive|Distributed Proofread|Produced by/i.test(
+          p
+        )
+    );
   const firstProse = paragraphs.findIndex((p, i) => i < 120 && p.length >= 140);
   const text = (firstProse > 0 ? paragraphs.slice(firstProse) : paragraphs).join(' ');
   if (!text) return undefined;
@@ -60,6 +66,8 @@ function naturalExcerpt(html: string | null | undefined, max = 280): string | un
     if (/Project Gutenberg|Transkription|Transcription|transcriber|Fraktur/i.test(s)) return true;
     // Table des matières en chiffres romains : « VI À toute vapeur VII Une baleine… »
     if ((s.match(/\b[IVXLC]{1,6}\b/g) || []).length >= 2) return true;
+    // Entrée de sommaire isolée : « II Le père et le fils. », « XII. Tout par l'électricité. »
+    if (/^[IVXLC]{1,6}\.?\s/.test(s) && s.length < 90) return true;
     const upper = letters.replace(/[^A-ZÀ-ÖØ-Þ]/g, '').length;
     return upper / letters.length > 0.45;
   };

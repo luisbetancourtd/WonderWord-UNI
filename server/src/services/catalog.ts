@@ -105,7 +105,7 @@ const GUTENBERG_END_REGEX = /\*{3}\s*END OF (?:THE |THIS )?PROJECT GUTENBERG E-?
 type ChapterContent = { number: number; title: string; contentHtml: string; wordCount: number };
 
 const PG_HEADER_LINE =
-  /Project Gutenberg|gutenberg\.org|START OF (?:THE |THIS )?PROJECT GUTENBERG|^\s*\[?E-?Book #|^\s*(?:Title|Author|Translator|Editor|Illustrator|Release Date|Posting Date|Last Updated|Language|Character set encoding|Produced by|Updated editions|Credits)\s*:/i;
+  /Project Gutenberg|gutenberg\.org|START OF (?:THE |THIS )?PROJECT GUTENBERG|^\s*\[?E-?Book #|^\s*(?:Title|Author|Translator|Editor|Illustrator|Release Date|Posting Date|Last Updated|Language|Character set encoding|Produced by|Updated editions|Credits)\s*:|^\s*(?:We thank|Produced by|This file was produced|Distributed Proofread)/i;
 const PG_FOOTER_START =
   /END OF (?:THE |THIS )?PROJECT GUTENBERG|End of (?:the )?Project Gutenberg|End of Project Gutenberg's|THE FULL PROJECT GUTENBERG LICENSE|PROJECT GUTENBERG LICENSE|Project Gutenberg-tm/i;
 
