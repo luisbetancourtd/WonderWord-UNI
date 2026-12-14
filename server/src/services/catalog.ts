@@ -690,7 +690,7 @@ export async function fetchAndSanitizeBookContent(item: {
             `https://www.gutenberg.org/cache/epub/${gutenbergId}/pg${gutenbergId}.txt`,
           ]
         : []),
-    ].filter((u, idx, arr): u is string => Boolean(u) && !u.includes('undefined') && arr.indexOf(u) === idx);
+    ].filter((u, idx, arr): u is string => typeof u === 'string' && u.length > 0 && !u.includes('undefined') && arr.indexOf(u) === idx);
 
     for (const url of candidateUrls) {
       try {

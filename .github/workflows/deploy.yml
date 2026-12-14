@@ -34,6 +34,12 @@ jobs:
             echo "==> Mise à jour des variables d'environnement..."
             echo "RESEND_API_KEY=${{ secrets.RESEND_API_KEY }}" > .env
             echo "GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" >> .env
+            # Secret JWT propre à la VM (généré une seule fois, jamais versionné)
+            if [ ! -s "$HOME/.wonderword_jwt_secret" ]; then
+              openssl rand -hex 48 > "$HOME/.wonderword_jwt_secret"
+              chmod 600 "$HOME/.wonderword_jwt_secret"
+            fi
+            echo "JWT_SECRET=$(cat "$HOME/.wonderword_jwt_secret")" >> .env
             
             echo "==> Reconstruction et redémarrage des conteneurs Docker..."
             docker compose up -d --build

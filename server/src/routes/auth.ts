@@ -20,7 +20,7 @@ export default async function authRoutes(server: FastifyInstance) {
       return reply.status(400).send({ message: 'Format email invalide' });
     }
 
-    if (password.length < 8) {
+    if (typeof password !== 'string' || password.length < 8) {
       return reply.status(400).send({ message: 'Le mot de passe doit contenir au moins 8 caractères' });
     }
 
@@ -223,7 +223,7 @@ export default async function authRoutes(server: FastifyInstance) {
       return reply.status(400).send({ message: 'Adresse email requise' });
     }
 
-    const cleanEmail = email.toLowerCase().trim();
+    const cleanEmail = String(email).toLowerCase().trim();
     const user = await server.prisma.user.findUnique({ where: { email: cleanEmail } });
 
     // Pour la sécurité, on retourne un succès même si l'email n'existe pas
@@ -247,10 +247,12 @@ export default async function authRoutes(server: FastifyInstance) {
 
     const emailResult = await sendPasswordResetEmail(user.email, user.displayName, resetToken);
 
+    // Sécurité : le lien de réinitialisation n'est JAMAIS renvoyé au navigateur en production,
+    // sinon n'importe qui connaissant l'e-mail d'un compte pourrait en prendre le contrôle.
     return {
       success: true,
       emailSent: emailResult.success,
-      resetUrl: emailResult.resetUrl, // Fourni pour test direct / simulation sans attendre
+      ...(config.exposeAuthLinks ? { resetUrl: emailResult.resetUrl } : {}),
       message: 'Si cette adresse email est enregistrée, un lien de réinitialisation a été envoyé.',
     };
   });
@@ -263,7 +265,7 @@ export default async function authRoutes(server: FastifyInstance) {
       return reply.status(400).send({ message: 'Jeton ou nouveau mot de passe manquant' });
     }
 
-    if (newPassword.length < 8) {
+    if (typeof newPassword !== 'string' || newPassword.length < 8) {
       return reply.status(400).send({ message: 'Le mot de passe doit contenir au moins 8 caractères' });
     }
 
@@ -341,6 +343,11 @@ export default async function authRoutes(server: FastifyInstance) {
 
       if (!payload.sub || !payload.email) {
         return reply.status(400).send({ message: 'Données de profil Google incomplètes' });
+      }
+
+      // Ne jamais rattacher un compte à une adresse que Google n'a pas vérifiée
+      if (payload.email_verified !== true && payload.email_verified !== 'true') {
+        return reply.status(401).send({ message: 'Adresse e-mail Google non vérifiée' });
       }
 
       // Vérifier que le jeton s'adresse bien à notre Client ID

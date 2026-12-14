@@ -14,6 +14,11 @@ import {
   type FsrsRating,
 } from '../services/fsrs.js';
 
+// Éditeur réservé aux textes personnels créés depuis le Studio : ils restent privés
+// (jamais listés dans le catalogue public, jamais remplacés par une source externe).
+const CUSTOM_PUBLISHER = 'Atelier de Lecture & Studio Phonétique';
+const PUBLIC_BOOKS_ONLY = { NOT: { publisher: CUSTOM_PUBLISHER } };
+
 export default async function bookRoutes(server: FastifyInstance) {
   /**
    * Auto-réparation d'un ouvrage en base s'il ne contient qu'un court extrait (ex: 1 seul chapitre issu du seed initial)
@@ -31,6 +36,7 @@ export default async function bookRoutes(server: FastifyInstance) {
     }
   ) {
     if (!book) return book;
+    if (book.publisher === CUSTOM_PUBLISHER) return book;
 
     const curatedMatch =
       findCuratedCatalogEntry(book.title, hint?.id) ||
@@ -145,7 +151,7 @@ export default async function bookRoutes(server: FastifyInstance) {
       // Utilisateur anonyme, pas d'erreur
     }
 
-    const whereClause: any = {};
+    const whereClause: any = { ...PUBLIC_BOOKS_ONLY };
     if (level && level !== 'ALL') {
       whereClause.cefrLevel = level.toUpperCase();
     }
@@ -347,7 +353,7 @@ export default async function bookRoutes(server: FastifyInstance) {
     // 1. Récupérer les œuvres du catalogue local uniquement sur la page 1
     let localCatalogItems: any[] = [];
     if (page === 1) {
-      const dbWhere: any = {};
+      const dbWhere: any = { ...PUBLIC_BOOKS_ONLY };
       if (language !== 'all') {
         dbWhere.language = language;
       }
@@ -484,9 +490,14 @@ export default async function bookRoutes(server: FastifyInstance) {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '');
 
+    // Ne jamais laisser un identifiant absent (`{ id: undefined }` = filtre vide pour Prisma) correspondre à n'importe quel livre
+    const lookupFilters: any[] = [{ slug: baseSlug }, { title: { equals: title, mode: 'insensitive' } }];
+    if (id) lookupFilters.push({ id }, { slug: id });
+
     let book = await server.prisma.book.findFirst({
       where: {
-        OR: [{ id }, { slug: id }, { slug: baseSlug }, { title: { equals: title, mode: 'insensitive' } }],
+        ...PUBLIC_BOOKS_ONLY,
+        OR: lookupFilters,
       },
       include: {
         chapters: {
@@ -641,7 +652,7 @@ export default async function bookRoutes(server: FastifyInstance) {
         author: cleanAuthor,
         language: cleanLang,
         cefrLevel: cefrLevel && cefrLevel !== 'A2' ? cefrLevel : computedLevel,
-        publisher: 'Atelier de Lecture & Studio Phonétique',
+        publisher: CUSTOM_PUBLISHER,
         description: contentText.trim().slice(0, 240) + (contentText.trim().length > 240 ? '…' : ''),
         coverColor: chosenColor,
         year: new Date().getFullYear(),
@@ -885,13 +896,13 @@ export default async function bookRoutes(server: FastifyInstance) {
     const { id, number } = request.params as { id: string; number: string };
     const requestedNumber = parseInt(number, 10) || 1;
 
-    let book = await findBookTolerant(id, false);
+    const foundBook = await findBookTolerant(id, false);
 
-    if (!book) {
+    if (!foundBook) {
       return reply.status(404).send({ message: 'Livre introuvable' });
     }
 
-    book = await healBookChaptersIfTruncated(book);
+    const book = (await healBookChaptersIfTruncated(foundBook)) ?? foundBook;
 
     const safeChapterNum = Math.max(
       1,
@@ -1255,10 +1266,21 @@ export default async function bookRoutes(server: FastifyInstance) {
       return reply.status(404).send({ message: 'Carte introuvable' });
     }
 
+    const nextWord = word && word.trim() ? word.trim() : undefined;
+    if (nextWord && nextWord !== existing.word) {
+      const duplicate = await server.prisma.vocabularyCard.findFirst({
+        where: { userId: decoded.id, word: nextWord, language: existing.language, NOT: { id: cardId } },
+        select: { id: true },
+      });
+      if (duplicate) {
+        return reply.status(409).send({ message: `Une carte « ${nextWord} » existe déjà dans votre paquet` });
+      }
+    }
+
     const updated = await server.prisma.vocabularyCard.update({
       where: { id: cardId },
       data: {
-        ...(word && word.trim() && { word: word.trim() }),
+        ...(nextWord && { word: nextWord }),
         ...(ipa !== undefined && { ipa: ipa.trim() || '//' }),
         ...(translation !== undefined && { translation: translation.trim() }),
         ...(definition !== undefined && { definition: definition.trim() }),

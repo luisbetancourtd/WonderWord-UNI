@@ -180,6 +180,7 @@ export function App() {
   const handleLogout = () => {
     localStorage.removeItem('wonderword_token');
     localStorage.removeItem('wonderword_shadowing_target');
+    sessionStorage.removeItem('wonderword_studio_draft');
     setUser(null);
     setActiveBookId('');
     setActiveChapterNumber(1);
@@ -487,8 +488,16 @@ export function App() {
                     <button
                       type="button"
                       onClick={async () => {
+                        if (
+                          !window.confirm(
+                            'Supprimer définitivement vos livres, annotations et cartes de vocabulaire ? Cette action est irréversible.'
+                          )
+                        ) {
+                          return;
+                        }
                         try {
                           await apiFetch('/auth/me/data', { method: 'DELETE' });
+                          sessionStorage.removeItem('wonderword_studio_draft');
                           localStorage.removeItem('wonderword_shadowing_target');
                           setActiveBookId('');
                           setActiveChapterNumber(1);
