@@ -3,8 +3,8 @@ import React from 'react';
 export const PaperBackground: React.FC = () => {
   return (
     <>
-      {/* Filtres SVG pour effet aquarelle */}
-      <svg aria-hidden="true" width="0" height="0" className="absolute pointer-events-none">
+      {/* Filtres SVG pour effet aquarelle (uniquement desktop : évite l'épuisement GPU WebKit iOS) */}
+      <svg aria-hidden="true" width="0" height="0" className="hidden lg:block absolute pointer-events-none">
         <defs>
           <filter id="wc-vignette-heavy" x="-35%" y="-35%" width="170%" height="170%">
             <feGaussianBlur in="SourceGraphic" stdDeviation="14" result="blur" />

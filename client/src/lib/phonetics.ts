@@ -219,6 +219,9 @@ export async function startRecording(options?: {
   if (options?.onLevel && AudioContextClass) {
     try {
       meterCtx = new AudioContextClass();
+      if (meterCtx.state === 'suspended') {
+        void meterCtx.resume().catch(() => {});
+      }
       const source = meterCtx.createMediaStreamSource(stream);
       const analyser = meterCtx.createAnalyser();
       analyser.fftSize = 512;
@@ -247,7 +250,13 @@ export async function startRecording(options?: {
   recorder.addEventListener('dataavailable', (event) => {
     if (event.data.size > 0) chunks.push(event.data);
   });
-  recorder.start(200);
+  // iOS Safari (audio/mp4) produit des fragments illisibles par decodeAudioData avec un timeslice court
+  const actualMime = (recorder.mimeType || mimeType || '').toLowerCase();
+  if (actualMime.includes('mp4') || actualMime.includes('aac')) {
+    recorder.start();
+  } else {
+    recorder.start(200);
+  }
 
   const release = () => {
     if (meterTimer !== null) {
@@ -344,22 +353,28 @@ async function toWav16k(blob: Blob): Promise<{ wav: Blob; peak: number }> {
   }
 
   const frames = Math.max(1, Math.ceil(decoded.duration * TARGET_SAMPLE_RATE));
+  let rawChannel: Float32Array;
+
   const OfflineContext =
     window.OfflineAudioContext ||
     (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext })
       .webkitOfflineAudioContext;
-  if (!OfflineContext) {
-    throw new Error("Le rééchantillonnage audio n'est pas disponible dans ce navigateur.");
+
+  if (OfflineContext) {
+    try {
+      const offline = new OfflineContext(1, frames, TARGET_SAMPLE_RATE);
+      const source = offline.createBufferSource();
+      source.buffer = decoded;
+      source.connect(offline.destination);
+      source.start(0);
+      const rendered = await offline.startRendering();
+      rawChannel = rendered.getChannelData(0);
+    } catch {
+      rawChannel = resampleBufferLinear(decoded, TARGET_SAMPLE_RATE, frames);
+    }
+  } else {
+    rawChannel = resampleBufferLinear(decoded, TARGET_SAMPLE_RATE, frames);
   }
-
-  const offline = new OfflineContext(1, frames, TARGET_SAMPLE_RATE);
-  const source = offline.createBufferSource();
-  source.buffer = decoded;
-  source.connect(offline.destination);
-  source.start(0);
-  const rendered = await offline.startRendering();
-
-  const rawChannel = rendered.getChannelData(0);
   let peak = 0;
   for (let i = 0; i < rawChannel.length; i++) {
     const abs = Math.abs(rawChannel[i]);
@@ -380,6 +395,32 @@ async function toWav16k(blob: Blob): Promise<{ wav: Blob; peak: number }> {
     wav: encodeWav(samples, TARGET_SAMPLE_RATE),
     peak,
   };
+}
+
+function resampleBufferLinear(
+  decoded: AudioBuffer,
+  targetRate: number,
+  targetFrames: number
+): Float32Array {
+  const numChannels = decoded.numberOfChannels;
+  const srcLength = decoded.length;
+  const mono = new Float32Array(srcLength);
+  for (let ch = 0; ch < numChannels; ch++) {
+    const chData = decoded.getChannelData(ch);
+    for (let i = 0; i < srcLength; i++) {
+      mono[i] += chData[i] / numChannels;
+    }
+  }
+  const ratio = decoded.sampleRate / targetRate;
+  const out = new Float32Array(targetFrames);
+  for (let i = 0; i < targetFrames; i++) {
+    const srcPos = i * ratio;
+    const idx = Math.min(srcLength - 1, Math.floor(srcPos));
+    const nextIdx = Math.min(srcLength - 1, idx + 1);
+    const frac = srcPos - idx;
+    out[i] = mono[idx] * (1 - frac) + mono[nextIdx] * frac;
+  }
+  return out;
 }
 
 function encodeWav(samples: Float32Array, sampleRate: number): Blob {

@@ -92,6 +92,21 @@ export interface NeuralAudioResult {
 }
 
 /**
+ * Crée un élément HTMLAudioElement pendant le geste synchrone de l'utilisateur
+ * afin qu'iOS Safari autorise `.play()` même après un `await fetch(...)`.
+ */
+export function createUnlockedAudio(): HTMLAudioElement {
+  const audio = new Audio();
+  audio.preload = 'auto';
+  try {
+    audio.load();
+  } catch {
+    // Ignorer sur les environnements sans média
+  }
+  return audio;
+}
+
+/**
  * Appelle le backend /api/tts/speak (Google AI Studio Gemini 3.8 Flash TTS + cache WAV)
  * Retourne un objectURL et son Blob WAV prêt pour HTMLAudioElement ou référence Praat, ou null si indisponible.
  */

@@ -76,6 +76,9 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
         const btnContainer = document.getElementById('googleSignInBtn');
         if (btnContainer) {
           btnContainer.innerHTML = '';
+          const availableWidth =
+            btnContainer.parentElement?.clientWidth || Math.max(240, window.innerWidth - 88);
+          const buttonWidth = Math.max(220, Math.min(320, Math.floor(availableWidth)));
           google.accounts.id.renderButton(btnContainer, {
             theme: 'outline',
             size: 'large',
@@ -83,7 +86,7 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
             shape: 'pill',
             text: 'continue_with',
             logo_alignment: 'left',
-            width: 320,
+            width: buttonWidth,
             locale: 'fr',
           });
         }
@@ -247,16 +250,18 @@ export function AuthView({ onAuthSuccess }: AuthViewProps) {
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-[#FDFBF7] text-ink relative p-4 sm:p-6">
-      {/* Texture de papier en fond */}
-      <div 
-        className="absolute inset-0 opacity-40 pointer-events-none mix-blend-multiply"
+    <div className="min-h-screen min-h-[100dvh] w-full overflow-x-clip flex items-center justify-center bg-[#FDFBF7] text-ink relative p-4 sm:p-6">
+      {/* Halo aquarelle léger compatible iOS Safari (sans feTurbulence plein écran) */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none opacity-60"
         style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`
+          background:
+            'radial-gradient(circle at 12% 14%, rgba(123, 155, 209, 0.16) 0%, transparent 45%), radial-gradient(circle at 88% 84%, rgba(255, 205, 17, 0.16) 0%, transparent 45%)',
         }}
       />
-      
-      <div className="w-full max-w-md bg-white/85 backdrop-blur-sm rounded-2xl shadow-sm border border-rule p-6 sm:p-8 relative z-10">
+
+      <div className="w-full max-w-md bg-white/92 sm:backdrop-blur-sm rounded-2xl shadow-sm border border-rule p-5 sm:p-8 relative z-10">
         <div className="flex flex-col items-center mb-8">
           <div className="w-16 h-16 bg-prune-wash border border-rule rounded-2xl flex items-center justify-center mb-4 text-prune shadow-sm">
             <BookOpenTextIcon size={32} strokeWidth={1.75} />

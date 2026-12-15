@@ -20,6 +20,7 @@ import {
 import { apiFetch } from '../../lib/api';
 import {
   DEFAULT_GEMINI_VOICES,
+  createUnlockedAudio,
   fetchNeuralTtsAudio,
   speakWithBrowserTts,
 } from '../../lib/tts';
@@ -441,6 +442,7 @@ export const ShadowingView: React.FC = () => {
     stopAllPlayback();
 
     const rate = tempoToNumber(selectedTempo);
+    const unlockedAudio = createUnlockedAudio();
     setIsNativeLoading(true);
     const neural = await fetchNeuralTtsAudio({
       text,
@@ -457,7 +459,8 @@ export const ShadowingView: React.FC = () => {
           blob: neural.blob,
         };
       }
-      const audio = new Audio(neural.audioUrl);
+      const audio = unlockedAudio;
+      audio.src = neural.audioUrl;
       audio.playbackRate = rate;
       audio.onloadedmetadata = () => {
         if (audio.duration && Number.isFinite(audio.duration) && saveAsReference) {
@@ -467,8 +470,12 @@ export const ShadowingView: React.FC = () => {
       };
       nativeAudioRef.current = audio;
       setNativeProvider('gemini');
-      audio.play().catch(() => {});
-      return;
+      try {
+        await audio.play();
+        return;
+      } catch {
+        // Repli voix navigateur si iOS Safari bloque la lecture différée
+      }
     }
 
     setNativeProvider('browser');
@@ -715,6 +722,7 @@ export const ShadowingView: React.FC = () => {
     setHvptPlaying(false);
 
     const carrier = langCode === 'de' ? `Das Wort: ${word}.` : `Le mot : ${word}.`;
+    const unlockedAudio = createUnlockedAudio();
 
     try {
       const neural = await fetchNeuralTtsAudio({
@@ -726,7 +734,8 @@ export const ShadowingView: React.FC = () => {
       setHvptLoading(false);
 
       if (neural) {
-        const audio = new Audio(neural.audioUrl);
+        const audio = unlockedAudio;
+        audio.src = neural.audioUrl;
         nativeAudioRef.current = audio;
         setNativeProvider('gemini');
         audio.onplay = () => {

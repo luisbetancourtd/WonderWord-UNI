@@ -28,6 +28,7 @@ import {
 import { apiFetch } from '../../lib/api';
 import {
   DEFAULT_GEMINI_VOICES,
+  createUnlockedAudio,
   fetchNeuralTtsAudio,
   speakWithBrowserTts,
 } from '../../lib/tts';
@@ -965,6 +966,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       window.speechSynthesis.cancel();
     }
     setIsWordSentenceHdLoading(true);
+    const unlockedAudio = createUnlockedAudio();
     try {
       const neural = await fetchNeuralTtsAudio({
         text: cleanSentence,
@@ -973,11 +975,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         mode: 'reading',
       });
       if (neural) {
-        const audio = new Audio(neural.audioUrl);
-        audio.playbackRate = ttsRate;
-        wordSentenceAudioRef.current = audio;
-        audio.play().catch(() => {});
-        return;
+        unlockedAudio.src = neural.audioUrl;
+        unlockedAudio.playbackRate = ttsRate;
+        wordSentenceAudioRef.current = unlockedAudio;
+        try {
+          await unlockedAudio.play();
+          return;
+        } catch {
+          // Repli voix navigateur si iOS Safari bloque la lecture différée
+        }
       }
       speakWithBrowserTts(cleanSentence, lang, 0.95);
     } finally {
@@ -1045,6 +1051,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     // 3. Nettoyer toute lecture précédente puis demander l'audio Gemini HD (caché côté serveur & client)
     handleStopChapterTts();
     setIsTtsLoading(true);
+    const unlockedAudio = createUnlockedAudio();
 
     const neural = await fetchNeuralTtsAudio({
       text: plainText,
@@ -1056,7 +1063,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     setIsTtsLoading(false);
 
     if (neural) {
-      const audio = new Audio(neural.audioUrl);
+      const audio = unlockedAudio;
+      audio.src = neural.audioUrl;
       audio.playbackRate = ttsRate;
       audio.ontimeupdate = () => {
         if (audio.duration && Number.isFinite(audio.duration) && audio.duration > 0) {
@@ -1075,8 +1083,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       ttsAudioKeyRef.current = playbackKey;
       setTtsActiveProvider('gemini');
       setIsTtsPlaying(true);
-      audio.play().catch(() => setIsTtsPlaying(false));
-      return;
+      try {
+        await audio.play();
+        return;
+      } catch {
+        setIsTtsPlaying(false);
+      }
     }
 
     // 4. Fallback gracieux vers la meilleure voix naturelle du navigateur

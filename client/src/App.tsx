@@ -322,7 +322,7 @@ export function App() {
   // Écran de chargement initial
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-canvas">
+      <div className="min-h-screen min-h-[100dvh] flex items-center justify-center bg-canvas">
         <div className="text-center space-y-3">
           <div className="w-14 h-14 rounded-2xl bg-prune-wash border border-rule text-prune flex items-center justify-center mx-auto shadow-sm">
             <BookOpenTextIcon size={28} strokeWidth={1.8} />
@@ -352,7 +352,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen flex text-ink bg-canvas transition-colors duration-300 relative">
+    <div className="min-h-screen min-h-[100dvh] w-full max-w-[100vw] overflow-x-clip flex text-ink bg-canvas transition-colors duration-300 relative">
       {/* Texture de papier pressé et cadre d'aquarelle */}
       <PaperBackground />
 
@@ -381,7 +381,7 @@ export function App() {
           onToggleMobileMenu={() => setMobileMenuOpen((prev) => !prev)}
         />
 
-        <main className="flex-1">
+        <main className="flex-1 min-w-0 max-w-full overflow-x-clip">
           {currentView === 'dashboard' && (
             <DashboardView
               user={user}

@@ -596,13 +596,30 @@
   --vignette-opacity: 0.24;
 }
 
+html {
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   background: var(--canvas);
   color: var(--ink);
   font-family: var(--font-sans);
   min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
   margin: 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   -webkit-font-smoothing: antialiased;
+}
+
+/* iOS Safari : éviter le zoom automatique (qui décale et coupe l'interface) au toucher d'un champ < 16px */
+@supports (-webkit-touch-callout: none) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
 }
 
 /* ── Typographie Phonétique API & Ruby ── */
@@ -716,7 +733,9 @@ rt {
   z-index: 60;
   mix-blend-mode: multiply;
   opacity: var(--grain);
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  background-repeat: repeat;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 .vignette-container {
@@ -747,4 +766,25 @@ rt {
   position: absolute; right: -70px; bottom: -60px; width: 460px; height: 380px;
   background: radial-gradient(circle at 80% 80%, #f0a818 0%, #f5c448 42%, #fae290 74%, transparent 88%);
   border-radius: 48% 52% 54% 46% / 46% 54% 48% 52%; filter: url(#wc-vignette-heavy); opacity: 0.84;
+}
+
+/* Mobile & iOS Safari (WebKit) : les filtres SVG feTurbulence + feDisplacementMap + mix-blend-mode
+   saturent la mémoire de tuiles GPU sur iPhone (ralentissements et zones coupées au défilement).
+   On conserve les halos aquarelle en dégradés CSS légers sans filtre SVG lourd. */
+@media (max-width: 1023px), (hover: none) and (pointer: coarse) {
+  .paper-texture {
+    display: none;
+  }
+  .vignette-container {
+    mix-blend-mode: normal;
+    opacity: calc(var(--vignette-opacity) * 0.65);
+  }
+  .corner-top-left,
+  .corner-top-right,
+  .corner-bottom-left,
+  .corner-bottom-right {
+    filter: none;
+    width: 260px;
+    height: 220px;
+  }
 }
