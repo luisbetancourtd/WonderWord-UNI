@@ -53,45 +53,12 @@ function wrapPcm16AsWav(pcmBuffer: Buffer, sampleRate = 24000, numChannels = 1):
   return Buffer.concat([header, pcmBuffer]);
 }
 
-function buildDirectorPrompt(text: string, language: string, mode: 'reading' | 'shadowing'): string {
-  const cleanText = text.replace(/\s+/g, ' ').trim();
-  const wordCount = cleanText.split(/\s+/).filter(Boolean).length;
-  if (mode === 'shadowing' && wordCount <= 4) {
-    const shortMap: Record<string, string> = {
-      fr: 'Prononce distinctement et calmement en français standard exactement ce qui suit, sans rien ajouter avant ni après :',
-      de: 'Sprich deutlich und ruhig auf Hochdeutsch genau das Folgende aus, ohne etwas hinzuzufügen:',
-      en: 'Pronounce clearly and calmly in standard English exactly the following, adding nothing before or after:',
-      es: 'Pronuncia con claridad y calma en español exactamente lo siguiente, sin añadir nada antes ni después:',
-      ru: 'Произнеси чётко и спокойно по-русски точно следующее, ничего не добавляя:',
-    };
-    return `${shortMap[language] || shortMap.fr}\n\n${cleanText}`;
-  }
-
-  const langInstructionMap: Record<string, string> = {
-    fr:
-      mode === 'shadowing'
-        ? 'Lis à voix haute exactement le texte français suivant avec un accent français standard très naturel, une articulation nette des voyelles et des liaisons obligatoires, sans rien ajouter avant ni après :'
-        : 'Lis à voix haute exactement le passage littéraire français suivant d’une voix posée, expressive et naturelle comme un livre audio professionnel, sans rien ajouter avant ni après :',
-    de:
-      mode === 'shadowing'
-        ? 'Lies genau den folgenden deutschen Text laut vor, mit sehr natürlicher Hochdeutsch-Aussprache und klarer Artikulation, ohne etwas hinzuzufügen:'
-        : 'Lies genau den folgenden deutschen Literaturauszug laut vor, ruhig, ausdrucksstark und natürlich wie ein professionelles Hörbuch, ohne etwas hinzuzufügen:',
-    en:
-      mode === 'shadowing'
-        ? 'Read aloud the exact following English text with clear, natural native pronunciation and steady cadence, adding nothing before or after:'
-        : 'Read aloud the exact following English literary passage in a calm, expressive audiobook voice, adding nothing before or after:',
-    es:
-      mode === 'shadowing'
-        ? 'Lee en voz alta exactamente el siguiente texto en español con pronunciación nativa clara y natural, sin añadir nada antes ni después:'
-        : 'Lee en voz alta exactamente el siguiente fragmento literario en español con voz natural de audiolibro, sin añadir nada antes ni después:',
-    ru:
-      mode === 'shadowing'
-        ? 'Прочитай вслух точно следующий текст на русском языке с чётким естественным произношением, ничего не добавляя:'
-        : 'Прочитай вслух точно следующий литературный отрывок на русском языке выразительным голосом аудиокниги, ничего не добавляя:',
-  };
-
-  const prefix = langInstructionMap[language] || langInstructionMap.fr;
-  return `${prefix}\n\n${cleanText}`;
+// The 3.x TTS models read any instruction placed before the text aloud
+// ("Lis à voix haute…" ended up in the reference audio and in the DTW).
+// Plain text gives a natural standard reading and an exact Shadowing model;
+// language and mode stay in the cache key only.
+function buildDirectorPrompt(text: string, _language: string, _mode: 'reading' | 'shadowing'): string {
+  return text.replace(/\s+/g, ' ').trim();
 }
 
 async function ensureCacheDir(): Promise<string> {
@@ -146,7 +113,8 @@ export async function synthesizeWithGeminiTts(params: {
 
   const cacheKey = crypto
     .createHash('sha256')
-    .update(`gemini:${config.geminiTtsModel}:${voiceName}:${language}:${mode}:${cleanText}`)
+    // "plain-v2": audio generated before the plain-text request must not be reused.
+    .update(`gemini:plain-v2:${config.geminiTtsModel}:${voiceName}:${language}:${mode}:${cleanText}`)
     .digest('hex');
 
   // 1. Vérifier le cache mémoire
@@ -180,9 +148,9 @@ export async function synthesizeWithGeminiTts(params: {
     // Cache miss
   }
 
-  // 3. Appeler Google AI Studio REST API (gemini-2.5-flash-preview-tts)
-  const model = config.geminiTtsModel || 'gemini-2.5-flash-preview-tts';
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  // 3. Appeler Google AI Studio REST API (clé dans l'en-tête, jamais dans l'URL)
+  const model = config.geminiTtsModel;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const promptText = buildDirectorPrompt(cleanText, language, mode);
   const controller = new AbortController();
@@ -191,7 +159,7 @@ export async function synthesizeWithGeminiTts(params: {
   try {
     const resp = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         contents: [
           {

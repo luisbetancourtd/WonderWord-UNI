@@ -297,7 +297,7 @@ flowchart TD
 ```
 
 ### 4.6 Prononciation et Studio de Shadowing (`ShadowingView` + Praat)
-L’utilisateur écoute d’abord la phrase modèle en voix HD, enregistre sa voix avec contrôle du niveau micro en direct, puis reçoit un diagnostic sur trois axes calculé par Python/Praat, DTW et la reconnaissance vocale Gemini 2.5 Flash. Le serveur Node refuse les textes de plus de 600 caractères et limite chaque compte à 12 analyses par minute ; le service Python refuse tout enregistrement de plus de 45 secondes avec un message explicite.
+L’utilisateur écoute d’abord la phrase modèle en voix HD, enregistre sa voix avec contrôle du niveau micro en direct, puis reçoit un diagnostic sur trois axes calculé par Python/Praat, DTW et la reconnaissance vocale Gemini 3.5 Flash. Le serveur Node refuse les textes de plus de 600 caractères et limite chaque compte à 12 analyses par minute ; le service Python refuse tout enregistrement de plus de 45 secondes avec un message explicite.
 
 ```mermaid
 sequenceDiagram
@@ -322,7 +322,7 @@ sequenceDiagram
     UI->>API: Envoie la voix de l'utilisateur et l'audio de reference
     API->>Praat: Transmet les fichiers apres verification JWT (15 Mo, 600 caracteres, 12 analyses/min)
     Praat->>Praat: Mesure F0, voyelle focale normalisee (F3/F0), /R/, syllabes et rythme DTW (vitesse d'ecoute)
-    Praat->>Gemini: Transcrit les mots prononces (Gemini 2.5 Flash ASR)
+    Praat->>Gemini: Transcrit les mots prononces (Gemini 3.5 Flash ASR)
     Praat->>Gemini: Redige le retour du Coach vocal (repli local Praat hors ligne)
     Praat-->>API: Renvoie les 3 axes, courbes F0, carte vocalique et conseils
     API-->>UI: Affiche les graphiques comparatifs et les conseils pratiques

@@ -92,7 +92,7 @@ export interface NeuralAudioResult {
 }
 
 /**
- * Appelle le backend /api/tts/speak (Google AI Studio Gemini 2.5 Flash TTS + cache WAV)
+ * Appelle le backend /api/tts/speak (Google AI Studio Gemini 3.8 Flash TTS + cache WAV)
  * Retourne un objectURL et son Blob WAV prêt pour HTMLAudioElement ou référence Praat, ou null si indisponible.
  */
 export async function fetchNeuralTtsAudio(params: {

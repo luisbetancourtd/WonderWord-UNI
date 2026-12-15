@@ -29,7 +29,7 @@
   <img src="https://img.shields.io/badge/PostgreSQL_17-7_Tables_·_2_810_Lemmes-282031?style=flat-square&logo=postgresql&logoColor=7b9bd1" alt="PostgreSQL 17" />
   <img src="https://img.shields.io/badge/Python_3.12-FastAPI_·_Praat_DTW-282031?style=flat-square&logo=python&logoColor=ffcd11" alt="Python 3.12" />
   <img src="https://img.shields.io/badge/Docker_Compose-4_Conteneurs_·_CI%2FCD_Azure-282031?style=flat-square&logo=docker&logoColor=2496ed" alt="Docker" />
-  <img src="https://img.shields.io/badge/Tests_Praat-25%2F25_Pass-006a64?style=flat-square" alt="Tests Praat 25/25" />
+  <img src="https://img.shields.io/badge/Tests_Praat-29%2F29_Pass-006a64?style=flat-square" alt="Tests Praat 29/29" />
 </p>
 
 <p>
@@ -168,7 +168,7 @@ L’apparence repose sur deux réglages indépendants, mémorisés sur l’appar
 - **Mesures Praat (`parselmouth`)** :
   - **Normalisation du conduit vocal** (`estimate_vocal_tract_scale` par $F_3$ et $F_0$) et mesure au cœur stable des voyelles (60 % centraux) sur l’inventaire français (12 voyelles orales + nasales) et allemand (15 voyelles dont `/ʏ, ɪ, ʊ, ø, y/`).
   - **Découpage syllabique** par creux d’intensité, calcul des pauses ($\ge 250\text{ ms}$) et **DTW sur MFCC** calibré contre l’audio HD Gemini (`reference_audio`, repli `espeak-ng`).
-  - **Suivi mot à mot (ASR) et Coach vocal** : transcription **Gemini 2.5 Flash** (ou Vosk local) avec mise en couleur mot par mot, puis synthèse pédagogique en langage clair (**Coach vocal Praat + IA**, avec repli local Praat hors ligne).
+  - **Suivi mot à mot (ASR) et Coach vocal** : transcription **Gemini 3.5 Flash** (ou Vosk local) avec mise en couleur mot par mot, puis synthèse pédagogique en langage clair (**Coach vocal Praat + IA**, avec repli local Praat hors ligne).
 - **Mesures prudentes** : la voyelle focale est cherchée là où le mot cible la place, le `/ʁ/` dévoisé après une consonne sourde (*craie*, *quatre*) reste reconnu comme uvulaire, et le rythme tient compte du débit de la voix modèle. Sur un enregistrement trop court, l’axe rythmique affiche *Non noté* au lieu d’un score peu fiable.
 - **Entraînement de l’oreille (HVPT)** : paires minimales (*tu/tout*, *rue/roue*, *pu/pou*, *bon/banc*, *fée/fait*, *schön/schon*). Les réponses restent verrouillées tant que le mot n’a pas été écouté.
 
@@ -311,7 +311,7 @@ docker compose up -d --build
 | **Application React** | [`http://localhost:3000`](http://localhost:3000) | Interface web (Nginx) |
 | **API Fastify (santé)** | [`http://localhost:5000/api/health`](http://localhost:5000/api/health) | Serveur Node.js + Prisma |
 | **Moteur Praat (santé)** | [`http://localhost:5000/api/phonetics/health`](http://localhost:5000/api/phonetics/health) | Microservice Python / Praat / ASR |
-| **Voix HD (statut)** | [`http://localhost:5000/api/tts/status`](http://localhost:5000/api/tts/status) | Gemini 2.5 Flash TTS + cache WAV |
+| **Voix HD (statut)** | [`http://localhost:5000/api/tts/status`](http://localhost:5000/api/tts/status) | Gemini 3.8 Flash TTS + cache WAV |
 
 > [!NOTE]
 > **Clonage sans blocage :** le projet démarre sans fichier `.env` ni clé API grâce aux valeurs par défaut de [`docker-compose.yml`](docker-compose.yml), au modèle [`.env.example`](.env.example), à la synchronisation Prisma dans [`docker-entrypoint.sh`](server/docker-entrypoint.sh) et aux replis automatiques sur Web Speech API et `espeak-ng`. Renseignez `GEMINI_API_KEY` dans `.env` pour activer les 6 voix HD et la transcription ASR. Détails du mode développeur et du serveur Linux dans [`docs/GUIDE_INSTALLATION.md`](docs/GUIDE_INSTALLATION.md).
@@ -319,7 +319,7 @@ docker compose up -d --build
 ### Vérification qualité et tests automatiques
 
 ```bash
-# 1. 25 tests unitaires Python / Praat (DSP 50 Hz, voyelles FR/DE, voix aiguës, /ʁ/ dévoisé, DTW, clips courts, diff lexical, coach)
+# 1. 29 tests unitaires Python / Praat (DSP 50 Hz, voyelles FR/DE, voix aiguës, /ʁ/ dévoisé, DTW, clips courts, diff lexical, coach)
 python -m unittest discover -s phonetics/tests -v
 
 # 2. Compilation TypeScript stricte et bundle Vite
@@ -354,7 +354,7 @@ WonderWord-UNI/
 │       └── services/                # catalog.ts, corpusLexicon.ts, fsrs.ts, linguistics.ts, tts.ts, email.ts
 ├── phonetics/                       # Microservice Python 3.12 + FastAPI + Praat (parselmouth)
 │   ├── app/                         # main.py, analysis.py (F0, formants normalisés, DTW, Gemini/Vosk ASR)
-│   ├── tests/test_analysis.py       # 25 tests unitaires acoustiques (25/25 OK)
+│   ├── tests/test_analysis.py       # 29 tests unitaires acoustiques (29/29 OK)
 │   └── README.md / ROADMAP.md       # Documentation du labo vocal et feuille de route acoustique
 ├── .github/workflows/deploy.yml     # CI/CD automatique sur VM Azure à chaque push sur main
 ├── .env.example                     # Modèle de configuration prêt à copier (clés optionnelles)
@@ -373,7 +373,7 @@ WonderWord-UNI/
 - [x] **Bibliothèque connectée** (Gutenberg/Waterloo et DraCor) : recherche live `320 ms`, filtres `FR/DE` et `B1–C1`, puces d’auteurs, tri, 4e de couverture avec extrait audio et chapitrage automatique.
 - [x] **Atelier de Lecture complet** : Studio (brouillon en session, onglets mobiles) et Lecteur (swipe tactile, `305` formes *h aspiré*, liaisons tactiles `‿`, mots-clés A1–C2, voix HD Gemini en cache disque).
 - [x] **Révisions FSRS-4.5 en contexte** : texte à trous, audio auto, annulation `Ctrl+Z` (`/restore`), *Réviser en avance* et masquage global des mots maîtrisés.
-- [x] **Studio de Shadowing Praat + DTW + Gemini ASR & Coach** : filtre DSP (`75–7800 Hz`), mesure SNR micro, normalisation conduit vocal ($F_3/F_0$), suivi mot à mot, retour coach en langage clair, HVPT et **25/25 tests unitaires**.
+- [x] **Studio de Shadowing Praat + DTW + Gemini ASR & Coach** : filtre DSP (`75–7800 Hz`), mesure SNR micro, normalisation conduit vocal ($F_3/F_0$), suivi mot à mot, retour coach en langage clair, HVPT et **29/29 tests unitaires**.
 
 ### 8.2 Limites actuelles assumées
 

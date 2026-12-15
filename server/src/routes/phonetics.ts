@@ -128,6 +128,20 @@ export default async function phoneticsRoutes(server: FastifyInstance) {
       return reply.status(400).send({ message: 'Enregistrement audio manquant.' });
     }
 
+    // Langue maternelle de l'apprenant : le coach adapte ses conseils aux
+    // interférences typiques (ex. hispanophone : /y/ prononcé /u/).
+    try {
+      const learner = await server.prisma.user.findUnique({
+        where: { id: userId },
+        select: { nativeLang: true },
+      });
+      if (learner?.nativeLang) {
+        form.append('native_language', learner.nativeLang.slice(0, 5));
+      }
+    } catch {
+      // Le profil est facultatif pour l'analyse.
+    }
+
     try {
       const response = await fetch(`${config.phoneticsServiceUrl}/analyze`, {
         method: 'POST',

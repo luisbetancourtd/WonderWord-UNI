@@ -697,7 +697,7 @@
 
         <h3>2.2 Écouter sa page avec une voix naturelle mise en cache (<code>tts.ts</code>)</h3>
         <p>
-          Dans le Studio, le Lecteur d’Ouvrage, la fiche mot et le module de Vocabulaire, l’utilisateur peut écouter le texte lu par une voix haute définition (<code>gemini-2.5-flash-preview-tts</code>, 6 voix : <em>Aoede, Kore, Charon, Puck, Leda, Orus</em>) avec réglage de la vitesse (<code>0.8x</code>, <code>1.0x</code>, <code>1.2x</code>). Chaque passage généré est sauvegardé en fichier WAV 24 kHz en mémoire vive et sur un volume disque persistant : s’il est réécouté, il démarre en moins de <code>200 ms</code> sans rappeler l’API externe.
+          Dans le Studio, le Lecteur d’Ouvrage, la fiche mot et le module de Vocabulaire, l’utilisateur peut écouter le texte lu par une voix haute définition (<code>gemini-3.8-flash-tts</code>, 6 voix : <em>Aoede, Kore, Charon, Puck, Leda, Orus</em>) avec réglage de la vitesse (<code>0.8x</code>, <code>1.0x</code>, <code>1.2x</code>). Chaque passage généré est sauvegardé en fichier WAV 24 kHz en mémoire vive et sur un volume disque persistant : s’il est réécouté, il démarre en moins de <code>200 ms</code> sans rappeler l’API externe.
         </p>
       </div>
     </section>
@@ -744,7 +744,7 @@
         </ul>
 
         <div class="callout-box">
-          <strong>Fiabilité vérifiée par tests automatiques :</strong> 25 tests unitaires Python (<code>phonetics/tests/test_analysis.py</code>) contrôlent le filtrage DSP (<code>75–7800 Hz</code>), la reconnaissance des voyelles françaises et allemandes, l’adaptation aux voix aiguës et graves, le rythme DTW, l’alignement mot à mot, le retour coach, la gestion des silences et les cas propres à la phrase complète (voyelle focale, <em>r</em> dévoisé, clips courts, vitesse d’écoute, enregistrements trop longs).
+          <strong>Fiabilité vérifiée par tests automatiques :</strong> 29 tests unitaires Python (<code>phonetics/tests/test_analysis.py</code>) contrôlent le filtrage DSP (<code>75–7800 Hz</code>), la reconnaissance des voyelles françaises et allemandes, l’adaptation aux voix aiguës et graves, le rythme DTW, l’alignement mot à mot, le retour coach, la gestion des silences et les cas propres à la phrase complète (voyelle focale, <em>r</em> dévoisé, clips courts, vitesse d’écoute, enregistrements trop longs).
         </div>
       </div>
     </section>

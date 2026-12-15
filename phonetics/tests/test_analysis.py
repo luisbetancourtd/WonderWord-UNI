@@ -414,6 +414,43 @@ class SentenceRobustnessTests(unittest.TestCase):
         self.assertLessEqual(unrelated, 0.32)
         self.assertGreater(native_like - unrelated, 0.50)
 
+    def test_word_alignment_handles_hyphens_and_elisions(self) -> None:
+        from app.analysis import compute_word_alignment
+
+        aligned = compute_word_alignment(
+            "La lune brille au-dessus de l'eau tranquille.",
+            "La lombrilla au-dessus de l'eau tranquille",
+        )
+        by_word = {item["word"]: item for item in aligned}
+        self.assertEqual(by_word["au-dessus"]["status"], "matched")
+        self.assertEqual(by_word["l'eau"]["status"], "matched")
+        self.assertEqual(by_word["tranquille."]["status"], "matched")
+        self.assertNotEqual(by_word["lune"]["status"], "matched")
+        self.assertEqual(len(aligned), 7)
+
+    def test_final_contour_and_pause_location_for_the_coach(self) -> None:
+        from app.analysis import Frame, final_contour, pause_locations
+
+        def frames(f0_start: float, f0_end: float) -> list[Frame]:
+            # Flat melody, then the final syllable (last 300 ms) moves to f0_end.
+            out = []
+            for i in range(100):
+                t = i * 0.01
+                progress = max(0.0, (i - 70) / 29)
+                f0 = f0_start + (f0_end - f0_start) * progress
+                out.append(Frame(t, f0, 70.0, 500.0, 1500.0, 2500.0, 80.0, 0.05, 1500.0))
+            return out
+
+        self.assertEqual(final_contour(frames(120.0, 170.0), 0.0, 0.99), "montante")
+        self.assertEqual(final_contour(frames(170.0, 110.0), 0.0, 0.99), "descendante")
+        self.assertEqual(final_contour(frames(140.0, 141.0), 0.0, 0.99), "plate")
+        self.assertIsNone(final_contour(frames(140.0, 141.0), 0.0, 0.3))
+
+        places = pause_locations([(1.0, 1.4)], 0.0, 4.0, "Le petit chat dort sur la chaise")
+        self.assertEqual(len(places), 1)
+        self.assertIn("petit", places[0])
+        self.assertIn("400 ms", places[0])
+
     def test_cross_speaker_phrase_outscores_different_phrase(self) -> None:
         def make_phrase(seq: list[tuple[float, float]], f0: float, scale: float) -> np.ndarray:
             parts = []

@@ -14,7 +14,7 @@ export default async function ttsRoutes(server: FastifyInstance) {
     };
   });
 
-  // 2. Synthèse vocale haute définition (Gemini 2.5 Flash TTS + cache disque WAV)
+  // 2. Synthèse vocale haute définition (Gemini 3.8 Flash TTS + cache disque WAV)
   server.post('/speak', async (request, reply) => {
     // Réservé aux sessions connectées : évite que n'importe qui consomme le quota Gemini
     try {

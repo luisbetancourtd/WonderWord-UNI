@@ -18,7 +18,9 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 import wave
@@ -1094,14 +1096,19 @@ def compute_word_alignment(reference: str, hypothesis: str) -> list[dict[str, An
     """Align expected words against ASR hypothesis for clear word-by-word UI feedback."""
 
     raw_tokens = [tok for tok in (reference or "").strip().split() if tok]
-    expected: list[tuple[str, str]] = []
-    for tok in raw_tokens:
+    # Align on the same units as the hypothesis: « au-dessus » and « l'eau »
+    # are two units each, then regrouped under the written token below.
+    expected: list[tuple[int, str]] = []
+    for index, tok in enumerate(raw_tokens):
         norm = _normalise_words(tok)
-        expected.append((tok, norm[0] if norm else ""))
+        if not norm:
+            expected.append((index, ""))
+        for sub in norm:
+            expected.append((index, sub))
 
     observed = _normalise_words(hypothesis)
     n, m = len(expected), len(observed)
-    if n == 0:
+    if not raw_tokens:
         return []
 
     dp = [[0] * (m + 1) for _ in range(n + 1)]
@@ -1120,29 +1127,47 @@ def compute_word_alignment(reference: str, hypothesis: str) -> list[dict[str, An
                 dp[i - 1][j - 1] + cost,
             )
 
-    aligned: list[dict[str, Any]] = []
+    units: list[tuple[int, str, str | None]] = []  # (token index, status, heard)
     i, j = n, m
     while i > 0:
-        orig_tok, exp_norm = expected[i - 1]
+        tok_index, exp_norm = expected[i - 1]
         if not exp_norm:
-            aligned.append({"word": orig_tok, "status": "matched", "heard": None})
+            units.append((tok_index, "matched", None))
             i -= 1
             continue
         if j > 0 and exp_norm == observed[j - 1] and dp[i][j] == dp[i - 1][j - 1]:
-            aligned.append({"word": orig_tok, "status": "matched", "heard": observed[j - 1]})
+            units.append((tok_index, "matched", observed[j - 1]))
             i -= 1
             j -= 1
         elif j > 0 and dp[i][j] == dp[i - 1][j - 1] + 1:
-            aligned.append({"word": orig_tok, "status": "substituted", "heard": observed[j - 1]})
+            units.append((tok_index, "substituted", observed[j - 1]))
             i -= 1
             j -= 1
         elif dp[i][j] == dp[i - 1][j] + 1:
-            aligned.append({"word": orig_tok, "status": "missed", "heard": None})
+            units.append((tok_index, "missed", None))
             i -= 1
         else:
             j -= 1
+    units.reverse()
 
-    aligned.reverse()
+    aligned: list[dict[str, Any]] = []
+    for index, tok in enumerate(raw_tokens):
+        parts = [unit for unit in units if unit[0] == index]
+        statuses = {status for _, status, _ in parts}
+        heard_parts = [heard for _, _, heard in parts if heard]
+        if statuses <= {"matched"}:
+            status = "matched"
+        elif statuses == {"missed"}:
+            status = "missed"
+        else:
+            status = "substituted"
+        aligned.append(
+            {
+                "word": tok,
+                "status": status,
+                "heard": " ".join(heard_parts) if heard_parts else None,
+            }
+        )
     return aligned
 
 
@@ -1168,22 +1193,21 @@ def _sound_to_wav_bytes(sound: parselmouth.Sound) -> bytes:
 
 
 def _gemini_models_to_try() -> list[str]:
-    preferred = (
-        os.environ.get("GEMINI_ASR_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
-    )
+    preferred = os.environ.get("GEMINI_ASR_MODEL", "").strip()
     if preferred.startswith("models/"):
         preferred = preferred[len("models/") :]
-    # Ne plus inclure gemini-2.0-flash (retiré par Google -> HTTP 404).
+    # Les modèles 2.x sont fermés aux nouvelles clés (HTTP 404 « no longer
+    # available to new users ») : une ancienne valeur du .env est ignorée.
     candidates = [
         preferred,
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
+        "gemini-3.5-flash",
         "gemini-flash-latest",
+        "gemini-3.5-flash-lite",
     ]
     seen: set[str] = set()
     ordered: list[str] = []
     for item in candidates:
-        if item and item != "gemini-2.0-flash" and item not in seen:
+        if item and not item.startswith("gemini-2.") and item not in seen:
             seen.add(item)
             ordered.append(item)
     return ordered
@@ -1197,11 +1221,20 @@ def _call_gemini_generate(
     max_output_tokens: int = 512,
     response_mime_type: str | None = None,
     timeout: int = 16,
+    budget_seconds: float = 25.0,
 ) -> tuple[str, str]:
-    """Call Google AI Studio generateContent across current Flash models with clean fallback."""
+    """Call Google AI Studio generateContent across current Flash models with clean fallback.
 
+    The whole fallback chain shares one time budget: the Node proxy aborts the
+    analysis after 90 s, and the ASR and coach calls run one after the other.
+    """
+
+    deadline = time.monotonic() + budget_seconds
     last_error = "service indisponible"
     for model in _gemini_models_to_try():
+        if deadline - time.monotonic() < 3.0:
+            last_error = f"{last_error} (délai dépassé)"
+            break
         configs_to_try: list[dict[str, Any]] = []
         base_cfg: dict[str, Any] = {
             "temperature": temperature,
@@ -1210,10 +1243,15 @@ def _call_gemini_generate(
         if response_mime_type:
             base_cfg["responseMimeType"] = response_mime_type
 
-        if "2.5" in model and "lite" not in model:
-            with_thinking = dict(base_cfg)
+        # Reasoning tokens count against maxOutputTokens: left on, they can eat
+        # the whole budget and return a cut JSON. 2.5 models take a budget,
+        # newer "latest" aliases take a level; a 400 retries without it.
+        with_thinking = dict(base_cfg)
+        if "2.5" in model:
             with_thinking["thinkingConfig"] = {"thinkingBudget": 0}
-            configs_to_try.append(with_thinking)
+        else:
+            with_thinking["thinkingConfig"] = {"thinkingLevel": "low"}
+        configs_to_try.append(with_thinking)
         configs_to_try.append(base_cfg)
 
         url = (
@@ -1222,6 +1260,9 @@ def _call_gemini_generate(
         )
 
         for cfg_idx, gen_config in enumerate(configs_to_try):
+            remaining = deadline - time.monotonic()
+            if remaining < 3.0:
+                break
             body = json.dumps(
                 {"contents": contents, "generationConfig": gen_config}
             ).encode("utf-8")
@@ -1232,18 +1273,20 @@ def _call_gemini_generate(
                 method="POST",
             )
             try:
-                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                with urllib.request.urlopen(req, timeout=min(float(timeout), remaining)) as resp:
                     payload = json.loads(resp.read().decode("utf-8"))
-                parts = (
-                    payload.get("candidates", [{}])[0]
-                    .get("content", {})
-                    .get("parts", [])
-                )
+                candidate = (payload.get("candidates") or [{}])[0]
+                parts = candidate.get("content", {}).get("parts", [])
                 text = " ".join(
                     str(p.get("text", "")).strip()
                     for p in parts
                     if p.get("text") and not p.get("thought")
                 ).strip()
+                if candidate.get("finishReason") == "MAX_TOKENS" and response_mime_type:
+                    # A cut JSON cannot be parsed: try the next model instead.
+                    last_error = f"{model}: réponse tronquée"
+                    logger.warning("Gemini (%s) truncated output (MAX_TOKENS)", model)
+                    break
                 if text:
                     return text, model
                 last_error = f"{model}: réponse vide"
@@ -1312,8 +1355,9 @@ def _transcribe_with_gemini(
                 }
             ],
             temperature=0.0,
-            max_output_tokens=512,
+            max_output_tokens=1024,
             timeout=18,
+            budget_seconds=26.0,
         )
         text = raw_text.strip("«»\"' ")
         if not text:
@@ -1475,6 +1519,59 @@ def _frames_track(
     }
 
 
+def _f0_range_st(frames: list[Frame], start: float, end: float) -> float:
+    voiced = [f.f0 for f in frames if f.f0 > 0 and start - 0.05 <= f.t <= end + 0.05]
+    if len(voiced) < 5:
+        return 0.0
+    low, high = float(np.percentile(voiced, 5)), float(np.percentile(voiced, 95))
+    return 12.0 * math.log2(high / low) if low > 0 and high > low else 0.0
+
+
+def final_contour(frames: list[Frame], start: float, end: float) -> str | None:
+    """Direction of the melody on the last part of the utterance.
+
+    Compares the median pitch of the end of the final stretch with its start,
+    in semitones: 'montante', 'descendante' or 'plate'. None when the last
+    stretch has too few voiced frames to judge.
+    """
+
+    span = end - start
+    if span <= 0.4:
+        return None
+    window_start = end - max(0.35, span * 0.3)
+    voiced = [f for f in frames if f.f0 > 0 and window_start <= f.t <= end]
+    if len(voiced) < 6:
+        return None
+    third = max(2, len(voiced) // 3)
+    head = float(np.median([f.f0 for f in voiced[:third]]))
+    tail = float(np.median([f.f0 for f in voiced[-third:]]))
+    if head <= 0 or tail <= 0:
+        return None
+    delta = 12.0 * math.log2(tail / head)
+    if delta >= 1.5:
+        return "montante"
+    if delta <= -1.5:
+        return "descendante"
+    return "plate"
+
+
+def pause_locations(
+    pauses_at: list[tuple[float, float]], start: float, end: float, text: str
+) -> list[str]:
+    """Approximate word after which each long pause happens (time-proportional)."""
+
+    words = re.findall(r"[\wÀ-ÿ'’-]+", text)
+    span = end - start
+    if not words or span <= 0:
+        return []
+    located: list[str] = []
+    for pause_start, pause_end in pauses_at:
+        fraction = ((pause_start + pause_end) / 2 - start) / span
+        index = min(len(words) - 1, max(0, int(round(fraction * len(words))) - 1))
+        located.append(f"vers « {words[index]} » ({round((pause_end - pause_start) * 1000)} ms)")
+    return located
+
+
 def _reference_track(sound: parselmouth.Sound, frames: list[Frame]) -> dict[str, Any]:
     threshold = speech_threshold(frames)
     segments = speech_segments(frames, threshold)
@@ -1498,8 +1595,10 @@ def analyze_shadowing(
     reference_audio: bytes | None = None,
     reference_filename: str = "reference.wav",
     reference_rate: float = 1.0,
+    native_language: str = "",
 ) -> dict[str, Any]:
     language = language if language in SUPPORTED_LANGUAGES else "fr"
+    native_language = (native_language or "").strip().lower()[:5]
     target_text = (target_text or "").strip()[:MAX_TARGET_TEXT_CHARS]
     requested_targets = target_vowels(target_ipa)
     # Tempo at which the learner listened to the model (0.75x / 1.0x / 1.25x).
@@ -1595,11 +1694,15 @@ def analyze_shadowing(
 
     # En phonétique acoustique, les occlusives sourdes (/p, t, k/) créent des silences
     # naturels de 80–220 ms ; seules les coupures >= 250 ms comptent comme pauses d'hésitation.
-    pauses = [
-        (segments[index][0] - segments[index - 1][1])
+    pause_spans = [
+        (segments[index - 1][1], segments[index][0])
         for index in range(1, len(segments))
         if segments[index][0] - segments[index - 1][1] >= 0.25
     ]
+    pauses = [end - start for start, end in pause_spans]
+    learner_contour = final_contour(frames, speech_start, speech_end)
+    reference_contour: str | None = None
+    reference_f0_range = 0.0
 
     # Reference + DTW -----------------------------------------------------
     reference: dict[str, Any] = {
@@ -1649,6 +1752,8 @@ def analyze_shadowing(
             sum(end - start for start, end in reference_segments), 2
         )
         reference["rate"] = reference_rate
+        reference_contour = final_contour(reference_frames, ref_start, ref_end)
+        reference_f0_range = _f0_range_st(reference_frames, ref_start, ref_end)
         if reference["speechDuration"] and reference["speechDuration"] > 0:
             reference["durationRatio"] = round(
                 speech_duration / (reference["speechDuration"] / reference_rate), 2
@@ -1795,6 +1900,12 @@ def analyze_shadowing(
         advice=advice,
         f0_range_st=f0_range,
         articulation_rate=articulation_rate,
+        native_language=native_language,
+        learner_contour=learner_contour,
+        reference_contour=reference_contour,
+        learner_f0_range_st=_f0_range_st(frames, speech_start, speech_end),
+        reference_f0_range_st=reference_f0_range,
+        pause_places=pause_locations(pause_spans, speech_start, speech_end, target_text),
     )
 
     return {
@@ -2036,6 +2147,41 @@ def _build_advice(
     return advice[:5]
 
 
+def _describe_duration_ratio(ratio: Any, reliable: bool) -> str:
+    if not reliable or not isinstance(ratio, (int, float)) or ratio <= 0:
+        return "non évaluée"
+    if ratio > 1.20:
+        return f"plus lent que le modèle ({round((ratio - 1) * 100)} % de temps en plus)"
+    if ratio < 0.80:
+        return f"plus rapide que le modèle ({round((1 - ratio) * 100)} % de temps en moins)"
+    return "proche du modèle"
+
+
+def _describe_tempo_profile(profile: Any) -> list[str] | None:
+    if not isinstance(profile, list) or len(profile) != 3:
+        return None
+    names = ["début", "milieu", "fin"]
+    out: list[str] = []
+    for name, value in zip(names, profile):
+        if not isinstance(value, (int, float)):
+            continue
+        if value >= 1.18:
+            out.append(f"{name} : ralenti")
+        elif value <= 0.85:
+            out.append(f"{name} : accéléré")
+    return out or ["régulier du début à la fin"]
+
+
+def _describe_pitch_range(learner: float, reference: float) -> str | None:
+    if learner <= 0 or reference <= 0:
+        return None
+    if learner < reference * 0.6:
+        return "mélodie nettement plus plate que le modèle"
+    if learner > reference * 1.6:
+        return "mélodie nettement plus ample que le modèle"
+    return "relief mélodique comparable au modèle"
+
+
 def _phoneme_physical_tip(target: str | None, detected: str | None) -> str | None:
     if not target:
         return None
@@ -2087,6 +2233,9 @@ def _build_deterministic_coach(
     audio_quality: dict[str, Any],
     advice: list[str],
     f0_range_st: float = 0.0,
+    learner_contour: str | None = None,
+    reference_contour: str | None = None,
+    pause_places: list[str] | None = None,
 ) -> dict[str, Any]:
     """Warm, concrete plain-language coaching built directly from Praat + ASR measurements."""
 
@@ -2183,12 +2332,27 @@ def _build_deterministic_coach(
         elif not pauses and (sim_pct is None or sim_pct >= 75):
             parts.append("Votre rythme et votre phrasé suivent fidèlement la voix de référence.")
 
-    if pauses:
+    if pause_places:
+        tips.append(
+            f"Une coupure s'entend {pause_places[0]} : reliez ce mot au suivant d'un seul souffle."
+        )
+    elif pauses:
         tips.append(
             f"Une coupure d'environ {round(max(pauses) * 1000)} ms interrompt la phrase : essayez de la dire en un seul souffle fluide."
         )
 
-    if f0_range_st > 0 and f0_range_st < 3.2:
+    if (
+        learner_contour
+        and reference_contour
+        and learner_contour != reference_contour
+        and reference_contour in {"montante", "descendante"}
+    ):
+        direction = "monter" if reference_contour == "montante" else "descendre"
+        tips.append(
+            f"Sur la fin de la phrase, le modèle fait {direction} la voix alors que la vôtre est "
+            f"{learner_contour} : imitez ce mouvement sur le dernier mot."
+        )
+    elif f0_range_st > 0 and f0_range_st < 3.2:
         tips.append(
             "Osez un peu plus de relief mélodique : montez légèrement en fin de membre de phrase et redescendez franchement sur le dernier mot."
         )
@@ -2251,6 +2415,12 @@ def _build_coach_feedback(
     advice: list[str],
     f0_range_st: float = 0.0,
     articulation_rate: float = 0.0,
+    native_language: str = "",
+    learner_contour: str | None = None,
+    reference_contour: str | None = None,
+    learner_f0_range_st: float = 0.0,
+    reference_f0_range_st: float = 0.0,
+    pause_places: list[str] | None = None,
 ) -> dict[str, Any]:
     """Translate Praat & ASR measurements into encouraging, actionable coaching via Gemini."""
 
@@ -2272,6 +2442,9 @@ def _build_coach_feedback(
         audio_quality=audio_quality,
         advice=advice,
         f0_range_st=f0_range_st,
+        learner_contour=learner_contour,
+        reference_contour=reference_contour,
+        pause_places=pause_places or [],
     )
 
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -2303,44 +2476,77 @@ def _build_coach_feedback(
         ),
         "voyelle_mesuree": (
             {
+                "dans_le_mot": target_word or None,
                 "detectee": described_primary.get("detected"),
                 "cible": described_primary.get("target"),
                 "conforme": described_primary.get("match"),
+                "repere_articulatoire": _phoneme_physical_tip(
+                    described_primary.get("target"), described_primary.get("detected")
+                ),
             }
             if described_primary
             else None
         ),
-        "r_francais": r_analysis.get("verdict") if r_analysis else None,
-        "nasalite": (
+        "r_francais": (
+            {
+                "uvular_like": "r du fond de la gorge, correct",
+                "alveolar_like": "r probablement roulé avec la pointe de la langue (indice, pas certitude)",
+            }.get(str(r_analysis.get("verdict")))
+            if r_analysis
+            else None
+        ),
+        "nasalite_voyelle_cible": (
             nasality.get("verdict")
             if nasality and nasality.get("targetNasal")
             else None
         ),
-        "ratio_duree_vs_modele": reference.get("durationRatio"),
-        "profil_tempo_3_tiers": reference.get("tempoProfile"),
-        "etendue_melodique_demi_tons": round(f0_range_st, 1),
-        "debit_syllabes_par_sec": round(articulation_rate, 1),
-        "nb_pauses_longues": len(pauses),
+        "vitesse": _describe_duration_ratio(reference.get("durationRatio"), rhythm_reliable),
+        "vitesse_par_tiers_de_phrase": _describe_tempo_profile(reference.get("tempoProfile")),
+        "intonation_finale": {
+            "apprenant": learner_contour,
+            "modele": reference_contour,
+        },
+        "relief_melodique": _describe_pitch_range(learner_f0_range_st, reference_f0_range_st),
+        "pauses_longues": pause_places or [],
         "qualite_micro": audio_quality.get("label"),
     }
 
+    native_name = _GEMINI_LANG_NAMES.get(native_language)
+    l1_rule = (
+        f"6. La langue maternelle de l'apprenant est le {native_name} : quand une erreur mesurée "
+        "correspond à une interférence typique de cette langue, nomme-la en une demi-phrase "
+        "(ex. « comme en espagnol, le /y/ glisse vers /u/ ») et donne le geste qui la corrige.\n"
+        if native_name and native_language != language
+        else ""
+    )
+
     prompt = (
-        "Tu es un coach de phonétique expérimenté, chaleureux et très concret pour un apprenant de langue "
-        "(niveau B1-C1). À partir UNIQUEMENT des mesures réelles Praat + ASR ci-dessous, rédige un retour "
-        "en français clair, incarné et directement actionnable.\n"
-        "Règles strictes :\n"
-        "1. Zéro jargon acoustique (interdiction d'écrire MFCC, DTW, Hz, F1, F2, formant, bandwidth, Praat).\n"
-        "2. Ne jamais inventer une erreur absente des données. Si tout est déjà très bon (>= 82), félicite "
-        "franchement et propose un raffinement fin (intonation, liaisons ou expressivité).\n"
-        "3. Si des mots ont été manqués ou modifiés dans la transcription, cite-les explicitement.\n"
-        "4. Donne des repères physiques concrets : position exacte de la langue, arrondissement des lèvres, "
-        "ouverture de mâchoire, souffle ou enchaînement de syllabes.\n"
-        "5. Réponds uniquement en JSON valide avec exactement ces 3 clés :\n"
-        '{"summary": "Un paragraphe fluide de 3 à 4 phrases : d\'abord ce qui est réussi, puis la priorité '
-        'principale pour passer au palier suivant.", '
-        '"tips": ["Conseil physique précis 1", "Conseil physique précis 2", "Conseil rythme/intonation 3"], '
-        '"exercise": "Un micro-exercice guidé de 10 secondes prêt à faire tout de suite sur cette phrase."}\n\n'
-        f"Données mesurées :\n{json.dumps(facts, ensure_ascii=False)}"
+        "Tu es un professeur de phonétique corrective. Ton retour doit permettre à l'apprenant de "
+        "faire MIEUX dès l'essai suivant : il lit ton texte, puis il réenregistre la même phrase.\n"
+        "Tu disposes uniquement des mesures ci-dessous (analyse acoustique et transcription "
+        "automatique de ce qu'il a dit).\n\n"
+        "Règles :\n"
+        "1. Choisis UNE priorité : le défaut mesuré qui coûte le plus à la compréhension, dans cet "
+        "ordre : mots manqués ou déformés > voyelle cible non conforme > r > nasale > pauses > "
+        "vitesse > intonation. Le résumé l'annonce clairement.\n"
+        "2. Chaque conseil s'appuie sur une mesure fournie et cite le mot concerné de la phrase "
+        "entre « ». Interdit : conseils génériques (« entraînez-vous », « écoutez bien », "
+        "« soyez confiant »), erreurs absentes des données, jargon (MFCC, DTW, Hz, formant, F0, "
+        "Praat, score).\n"
+        "3. Un conseil = un geste physique observable (langue, lèvres, mâchoire, souffle, "
+        "enchaînement) ou un repère d'écoute précis. 30 mots maximum par conseil.\n"
+        "4. Si une valeur est absente (null) ou si la vitesse est « non évaluée », n'en parle pas. "
+        "Si la voyelle mesurée est conforme, n'en fais pas un conseil. Tu ne vois que cet essai : "
+        "ne mentionne jamais d'essai précédent.\n"
+        "5. Si la prise est déjà très bonne (score global >= 82 et aucun mot manqué), dis-le en une "
+        "phrase et propose un seul raffinement (liaison, enchaînement, intonation finale).\n"
+        f"{l1_rule}"
+        "Réponds uniquement en JSON valide avec exactement ces 3 clés :\n"
+        '{"summary": "2 ou 3 phrases : ce qui est réussi (concret), puis la priorité unique.", '
+        '"tips": ["2 ou 3 conseils, le premier sur la priorité"], '
+        '"exercise": "Un exercice de 10 à 15 secondes sur un mot ou un groupe de mots de cette '
+        'phrase, en étapes numérotées (1. … 2. … 3. …)."}\n\n'
+        f"Mesures :\n{json.dumps(facts, ensure_ascii=False)}"
     )
 
     try:
@@ -2348,13 +2554,16 @@ def _build_coach_feedback(
             api_key,
             [{"role": "user", "parts": [{"text": prompt}]}],
             temperature=0.3,
-            max_output_tokens=700,
+            max_output_tokens=1600,
             response_mime_type="application/json",
             timeout=14,
+            budget_seconds=16.0,
         )
-        if raw_text.startswith("```"):
-            raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.DOTALL).strip()
-        parsed = json.loads(raw_text)
+        # Tolerate code fences or a sentence around the JSON object.
+        start, end = raw_text.find("{"), raw_text.rfind("}")
+        if start < 0 or end <= start:
+            raise ValueError("réponse sans objet JSON")
+        parsed = json.loads(raw_text[start : end + 1])
         summary = str(parsed.get("summary") or "").strip()
         tips_raw = parsed.get("tips")
         tips = (
@@ -2373,5 +2582,7 @@ def _build_coach_feedback(
             }
     except Exception as error:
         logger.warning("Gemini coach feedback failed (using Praat fallback): %s", error)
+        # Short technical reason, kept out of the UI, to diagnose from the API.
+        return {**fallback, "fallbackReason": str(error)[:160]}
 
     return fallback

@@ -65,6 +65,7 @@ async def analyze(
     target_ipa: str = Form(default=""),
     language: str = Form(default="fr"),
     reference_rate: float = Form(default=1.0),
+    native_language: str = Form(default=""),
 ) -> JSONResponse:
     if language not in SUPPORTED_LANGUAGES:
         raise HTTPException(status_code=422, detail=f"Langue non prise en charge : {language}")
@@ -105,6 +106,7 @@ async def analyze(
             reference_audio=reference_bytes,
             reference_filename=reference_name,
             reference_rate=reference_rate,
+            native_language=native_language.strip()[:5],
         )
     except AudioDecodeError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error

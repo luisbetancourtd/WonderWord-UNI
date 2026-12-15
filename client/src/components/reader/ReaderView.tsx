@@ -999,7 +999,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     setTtsProgress(0);
   };
 
-  // Lecture haute définition de la page courante (Google AI Studio Gemini 2.5 Flash TTS + fallback navigateur)
+  // Lecture haute définition de la page courante (Google AI Studio Gemini 3.8 Flash TTS + fallback navigateur)
   const handleToggleChapterTts = async () => {
     if (isTtsLoading) return;
 
