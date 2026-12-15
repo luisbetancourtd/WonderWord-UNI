@@ -15,6 +15,9 @@
   <a href="https://wonderword.luisbetancourt.fr">
     <img src="https://img.shields.io/badge/Application_en_ligne-wonderword.luisbetancourt.fr-ffcd11?style=for-the-badge&logo=googlechrome&logoColor=282031" alt="Application en ligne" />
   </a>
+  <a href="presentation.pdf">
+    <img src="https://img.shields.io/badge/Présentation_Orale-presentation.pdf-c4632f?style=for-the-badge&logo=adobeacrobatreader&logoColor=white" alt="Présentation Orale (PDF)" />
+  </a>
   <a href="https://luisbetancourtd.github.io/WonderWord-UNI/index3.html">
     <img src="https://img.shields.io/badge/Carnet_de_Bord-Livraison_04_Finale-53335a?style=for-the-badge&logo=githubpages&logoColor=white" alt="Carnet de Bord Final" />
   </a>
@@ -51,6 +54,7 @@
 | Ressource | Contenu | Lien |
 | :--- | :--- | :--- |
 | **🌐 Application en production** | VM Linux Azure, HTTPS, comptes vierges à `0`, **Accès évaluateur sans mot de passe (48 h)**, Google OAuth ou e-mail | [**wonderword.luisbetancourt.fr**](https://wonderword.luisbetancourt.fr) |
+| **🎤 Présentation orale (PDF)** | Support de soutenance en 8 diapositives : problématique, flux complet, démo, choix techniques, limites et feuille de route | [**`presentation.pdf`**](presentation.pdf) |
 | **📖 Livraison 01** | Genèse, direction artistique « Cinq Pigments », maquettes HTML et choix Praat | [Carnet 01 (`index.html`)](https://luisbetancourtd.github.io/WonderWord-UNI/index.html) |
 | **☁️ Livraison 02** | VM Azure, Docker Compose, Nginx SSL, CI/CD, comptes et Bibliothèque | [Carnet 02 (`index0.html`)](https://luisbetancourtd.github.io/WonderWord-UNI/index0.html) |
 | **📚 Livraison 03** | Atelier de Lecture dual, EPUB/PDF, transcription API `<ruby>` et corpus A1–C2 | [Carnet 03 (`index2.html`)](https://luisbetancourtd.github.io/WonderWord-UNI/index2.html) |
@@ -335,6 +339,7 @@ npm --prefix server run db:generate
 
 ```text
 WonderWord-UNI/
+├── presentation.pdf                 # Support de présentation orale (8 diapositives)
 ├── index.html / index0.html / index2.html / index3.html  # 4 Carnets de Bord (Livraisons 01 à 04)
 ├── assets/ & prototype/             # Maquettes HTML statiques et captures (Livraison 01)
 ├── docs/                            # Guides + miroir GitHub Pages synchronisé
